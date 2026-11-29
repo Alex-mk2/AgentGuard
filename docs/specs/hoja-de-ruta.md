@@ -8,7 +8,7 @@
 
 | Orden | Spec | Qué resuelve | Tamaño | Origen |
 |---|---|---|---|---|
-| 1 | **SPEC-0007 — Servidor MCP (JSON-RPC)** | Hoy un agente habla REST con AgentGuard. Con un servidor MCP (Streamable HTTP: `initialize`, `tools/list`, `tools/call`, `ping`), cualquier cliente MCP (Claude Desktop, Claude Code, Cursor o un agente propio) se conecta como a un servidor más, y cada llamada pasa por los 5 módulos. Decisión clave: cómo se ve una aprobación humana dentro de MCP (mantener la llamada abierta, devolver «pendiente» o usar tareas asíncronas). | Medio | SPEC-0004 (catálogo MCP sin ejecución JSON-RPC) |
+| 1 | **[SPEC-0007 — Servidor MCP (JSON-RPC)](0007-servidor-mcp/spec.md)** · en curso (`feat/servidor-mcp`) | Hoy un agente habla REST con AgentGuard. Con un servidor MCP (Streamable HTTP: `initialize`, `tools/list`, `tools/call`, `ping`), cualquier cliente MCP (Claude Desktop, Claude Code, Cursor o un agente propio) se conecta como a un servidor más, y cada llamada pasa por los 5 módulos. Decisión tomada (D-01): devuelve «pendiente» y la misma llamada consume el boleto por huella al aprobarse. | Medio | SPEC-0004 (catálogo MCP sin ejecución JSON-RPC) |
 | 2 | **Despliegue con red aislada** | Un `docker-compose` de ejemplo donde el runtime del agente solo alcanza a AgentGuard por la red. Demuestra que el control de egresos no se puede saltar saliendo directo. | Chico | Supuesto de SPEC-0004 |
 
 ## Etapa 2 — Cerrar huecos de seguridad

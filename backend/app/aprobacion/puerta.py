@@ -104,8 +104,12 @@ class Puerta:
         parametros: Mapping[str, Any],
         motivo: Motivo,
         boleto: str | None,
+        por_huella: bool = False,
     ) -> None:
-        """Vuelve solo si el boleto es válido y se consumió. Si no, lanza (E3, E8, E9)."""
+        """Vuelve solo si el boleto es válido y se consumió. Si no, lanza (E3, E8, E9).
+
+        `por_huella` (solo el servidor MCP, SPEC-0007 D-01): sin boleto, consume el aprobado y
+        vigente de esta misma huella y sesión, si hay; si no, sigue como siempre."""
         if self.error is not None or self.almacen is None:
             _auditar(agente, destino, "403-no-disponible", nivel=logging.WARNING)
             raise Rechazada(403, NO_DISPONIBLE)
@@ -121,6 +125,11 @@ class Puerta:
                 raise Rechazada(403, APROBACION_NO_VALIDA)
             _auditar(agente, destino, "boleto-usado", solicitud=boleto[:8])
             return
+        if por_huella:
+            usado = await self.almacen.consumir_por_huella(agente, de_sesion, firma, ahora)
+            if usado is not None:
+                _auditar(agente, destino, "boleto-usado", solicitud=usado[:8])
+                return
         nueva = Solicitud(
             id=secrets.token_urlsafe(24),
             agente=agente,

@@ -5,13 +5,15 @@ SPEC-0005 suma `inyeccion`: `secretos → {egresos, inyeccion}`, `egresos → in
 `inyeccion → agentes` (RF-03).
 
 SPEC-0006 suma `aprobacion`: `secretos` y `egresos` la llaman, y ella solo usa `agentes`, `base` e
-`inyeccion` (RF-03). `inyeccion` no la conoce: le avisa por un callback al cerrar una sesión."""
+`inyeccion` (RF-03). `inyeccion` no la conoce: le avisa por un callback al cerrar una sesión.
+
+SPEC-0007 suma `mcp`: usa los módulos por su parte pública y ninguno lo importa (RF-01)."""
 
 import ast
 from pathlib import Path
 
 APP = Path(__file__).resolve().parents[1] / "app"
-MODULOS = ("agentes", "aprobacion", "egresos", "inyeccion", "secretos", "triada")
+MODULOS = ("agentes", "aprobacion", "egresos", "inyeccion", "mcp", "secretos", "triada")
 
 
 def _importados(archivo: Path) -> set[str]:
@@ -26,12 +28,13 @@ def _importados(archivo: Path) -> set[str]:
 
 def test_spec0004_dependencias_en_un_sentido() -> None:
     prohibido = {
-        "agentes": {"aprobacion", "egresos", "inyeccion", "secretos", "triada"},
-        "aprobacion": {"egresos", "secretos", "triada"},
-        "egresos": {"secretos", "triada"},
-        "inyeccion": {"aprobacion", "egresos", "secretos", "triada"},
-        "secretos": {"triada"},
-        "triada": {"agentes", "aprobacion", "egresos", "inyeccion", "secretos"},
+        "agentes": {"aprobacion", "egresos", "inyeccion", "mcp", "secretos", "triada"},
+        "aprobacion": {"egresos", "mcp", "secretos", "triada"},
+        "egresos": {"mcp", "secretos", "triada"},
+        "inyeccion": {"aprobacion", "egresos", "mcp", "secretos", "triada"},
+        "mcp": {"triada"},
+        "secretos": {"mcp", "triada"},
+        "triada": {"agentes", "aprobacion", "egresos", "inyeccion", "mcp", "secretos"},
     }
     infractores = []
     for modulo, vetados in prohibido.items():

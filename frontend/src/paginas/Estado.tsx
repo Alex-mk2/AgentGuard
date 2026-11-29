@@ -4,6 +4,7 @@ import { obtener } from "../api/cliente.ts";
 import { Cifras, Ficha, Icono, TituloPagina } from "../componentes.tsx";
 import { cifrasSistema, interpretarDependencias, interpretarVersion, tonoSistema } from "../estado.ts";
 import type { EstadoSistema } from "../estado.ts";
+import { comandoClaudeCode, urlMcp } from "../mcp.ts";
 import { MODULOS } from "../modulos.ts";
 import { paginaDe } from "../rutas.ts";
 
@@ -66,6 +67,21 @@ export function Estado() {
           </li>
         ))}
       </ol>
+
+      <h2 className="rotulo">Conectar un agente</h2>
+      <section className="tarjeta" aria-labelledby="titulo-mcp">
+        <div className="tarjeta-cabecera">
+          <h2 id="titulo-mcp">Servidor MCP</h2>
+          <Ficha tono="permitir">Activo</Ficha>
+        </div>
+        <p className="ayuda">
+          Cualquier cliente MCP se conecta con el token de su agente y cada llamada pasa por los 5 módulos. Las
+          acciones que esperan aprobación se reintentan con los mismos argumentos.
+        </p>
+        <pre className="manifiesto">{urlMcp(window.location.origin)}</pre>
+        <p className="evidencia">Claude Code:</p>
+        <pre className="manifiesto">{comandoClaudeCode(window.location.origin)}</pre>
+      </section>
     </>
   );
 }
