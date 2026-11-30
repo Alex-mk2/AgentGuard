@@ -84,8 +84,10 @@ usar los productos de Google Cloud.
   DLP sin enviar) → `Puerta.exigir` (sin boleto `202`, boleto válido sigue, si no `403`) → enviar.
   Sin almacén, con base caída o `APROBACION_CONFIG` inválido, nunca se ejecuta (`403`/`503`). Sin `INYECCION_CONFIG`
   valen los valores por defecto: la contención no depende de que alguien la active.
-- **Secretos de terceros** (SPEC-0003): solo por variables de entorno, se retiran de `os.environ` al
-  leerlos y nunca aparecen en logs, errores, `repr` ni respuestas. La imagen arranca con
+- **Secretos de terceros** (SPEC-0003): por variables de entorno o `<VARIABLE>_FILE`, se retiran de
+  `os.environ` al leerlos y nunca aparecen en logs, errores, `repr` ni respuestas. `app.arranque`
+  se vuelve a ejecutar sin lo sensible (secretos, tokens, `DATABASE_URL`), pasándolo por un `memfd`:
+  borrar de `os.environ` no lo saca de `/proc/self/environ` (fix/entorno-secretos). La imagen arranca con
   `python -m app.arranque` (sin shell), que desactiva *core dumps* y deja el proceso no *dumpable*;
   se corre con `--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges`.
   La base final es **distroless** (`python3-debian13`, sin shell ni apt; usuario 65532): el venv se

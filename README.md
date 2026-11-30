@@ -217,8 +217,10 @@ sequenceDiagram
   seguir redirecciones y sin usar proxies del entorno.
 - **Configuración versionada:** las acciones y los permisos viven en un JSON que pasa por PR
   ([ejemplo](config/acciones.ejemplo.json)); los secretos y tokens, en variables de entorno
-  (`AGENTGUARD_SECRETO_<NOMBRE>`, `AGENTGUARD_AGENTE_<ID>`, `AGENTGUARD_ADMIN_TOKEN`), que se
-  retiran del entorno al leerlas.
+  (`AGENTGUARD_SECRETO_<NOMBRE>`, `AGENTGUARD_AGENTE_<ID>`, `AGENTGUARD_ADMIN_TOKEN`) o en archivos
+  con `<VARIABLE>_FILE` (los *secrets* de Docker o Compose, que no aparecen en `docker inspect`).
+  Al arrancar, la imagen se vuelve a ejecutar sin ellos en su entorno: no quedan en
+  `/proc/self/environ`, solo en la memoria del proceso.
 - **Si AgentGuard cae, el daño es acotado:** sin *core dumps*, proceso no *dumpable* (otro proceso no
   lee su memoria ni su entorno), sistema de archivos de solo lectura y sin *capabilities*.
 
