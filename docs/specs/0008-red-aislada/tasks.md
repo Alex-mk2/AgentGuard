@@ -15,7 +15,7 @@
 | T9 | Dependabot: ecosistema `docker-compose` en `/despliegue/red-aislada`, con el mismo `ignore` de mayores | `.github/dependabot.yml` | T4 | RF-02 | ✅ |
 | T10 | Documentación: sección «Despliegue con red aislada» en el README (qué protege, cómo levantarlo, cómo poner el agente propio, qué no cubre, Kubernetes/nube); enlace desde el supuesto de SPEC-0004; hoja de ruta, `context.md` y bitácora | `README.md`, `docs/specs/0004-sealed-tools-egresos/spec.md`, `docs/specs/hoja-de-ruta.md`, `.claude/context.md`, `.claude/PROGRESS.md` | T6 | E9, E10 | ✅ |
 | T11 | Suite completa sin cambios (`pytest`, `npm test`) — RF-01: no se toca código | — | T1–T10 | RF-01 | ✅ 664 unitarias, 62 de frontend, gitleaks |
-| T12 | CI en verde: las 5 capas en el PR, con los pasos nuevos de `imagen` | — | T8–T11 | E8, criterios de éxito | |
+| T12 | CI en verde: las 5 capas en el PR, con los pasos nuevos de `imagen` | — | T8–T11 | E8, criterios de éxito | ✅ PR #19: 5 capas en verde; `verificar.sh` 10/10 en el runner (Docker 29.4) |
 
 ## Análisis
 - **Ruta crítica:** T2/T3 → T4 → T5 → T6 → T8 → T12. Todo depende de que el compose y la
