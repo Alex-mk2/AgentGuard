@@ -1,6 +1,8 @@
 # Entorno local (SPEC-0001 H1): `docker compose up --build` y abrir http://localhost:8000
 # Credenciales solo de desarrollo; los puertos se publican solo en 127.0.0.1.
 # Postgres usa 5434 en el equipo: 5432 suele ser un PostgreSQL instalado y 5433 el de CondorForge.
+# Despliegue con el agente en red aislada: despliegue/red-aislada/compose.yml (SPEC-0008). Repite
+# el servicio `app`: un cambio aquí se revisa allá.
 services:
   db:
     image: postgres:16.16

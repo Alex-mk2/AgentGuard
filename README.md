@@ -427,6 +427,54 @@ cd frontend
 npm ci && npm run dev
 ```
 
+## Despliegue con red aislada
+
+Los 5 módulos protegen lo que pasa **por** AgentGuard. Si el runtime del agente tuviera salida
+directa a Internet, una inyección le bastaría para pedir un `fetch` propio y saltarse el control de
+egresos, el DLP y la contención. En este despliegue lo impide **la red**, y el CI lo comprueba en
+cada PR ([SPEC-0008](docs/specs/0008-red-aislada/spec.md)).
+
+```mermaid
+flowchart LR
+    A["agente<br/>(runtime)"] -->|"red agente (internal)"| G["AgentGuard"]
+    G -->|"red datos (internal)"| D[("Postgres")]
+    G -->|"red salida<br/>allowlist · DLP"| I["Internet"]
+    A -. "✗ Internet · ✗ DNS externo · ✗ host · ✗ db" .-> I
+```
+
+```bash
+cp config/acciones.ejemplo.json config/acciones.json
+cp config/egresos.ejemplo.json config/egresos.json
+despliegue/red-aislada/preparar.sh       # secretos al azar en despliegue/red-aislada/secretos/
+docker compose -f despliegue/red-aislada/compose.yml up --build --wait
+despliegue/red-aislada/verificar.sh      # comprueba el aislamiento desde el propio agente
+```
+
+Requiere **Docker Engine 28 o superior**. El dashboard queda en `http://127.0.0.1:8000`
+(`APP_PUERTO` para cambiarlo). En Windows, `up --build` se corre desde PowerShell: en Git Bash,
+Compose no logra construir. Los guiones sí corren en Git Bash.
+
+- **Tres redes.** `agente` y `datos` son `internal` (sin ruta a Internet ni DNS externo) y además
+  llevan `com.docker.network.bridge.inhibit_ipv4`. Sin esa opción, el host conserva una IP en la
+  red y el agente alcanza por ella cualquier servicio del host que escuche en `0.0.0.0`. `salida`
+  es la única con Internet, y solo AgentGuard está en ella.
+- **Secretos por archivo.** `preparar.sh` genera el token de administración, el del agente `demo`,
+  la contraseña de Postgres y la `DATABASE_URL`. Se entregan como *secrets* de Compose y se leen
+  con `<VARIABLE>_FILE`, así que no aparecen en el compose ni en `docker inspect`. Si un archivo
+  ya existe, no lo pisa; para rotar un secreto, borra su archivo y vuelve a correr el guion.
+- **Tu agente.** Reemplaza la imagen del servicio `agente` (hoy un `curl` mínimo) por tu runtime. Le
+  habla a `http://agentguard:8000` con el token de `/run/secrets/agente_demo`, por REST o MCP
+  (`/api/v1/mcp`). No lo sumes a otra red ni le pongas `network_mode` ni `extra_hosts`: cualquiera
+  de esas cosas le abre una salida que no pasa por AgentGuard, y `verificar.sh` lo detecta.
+- **Qué comprueba `verificar.sh`.** Que el agente llegue a AgentGuard, también con su token. Que
+  **no** resuelva nombres públicos ni el de la base, y que no alcance una IP pública, la IP de
+  metadatos de nube ni un servidor de prueba que levanta en el host. Que AgentGuard **sí** tenga
+  salida, para que nada pase solo porque falta la red.
+- **Qué no cubre.** Es Docker en un solo host: en Kubernetes, el equivalente es una
+  `NetworkPolicy` de egreso; en la nube, los grupos de seguridad. Tampoco aísla lo que el agente
+  ejecute dentro de su contenedor (sandbox, SPEC-0005 D-03) ni limita la salida del propio
+  AgentGuard más allá de su allowlist.
+
 ## Calidad y CI
 
 Cada cambio entra a `main` por un pull request, y `main` está protegida: solo se integra con las
@@ -438,7 +486,7 @@ flowchart LR
     PR --> C1["backend-tests<br/>ruff · mypy strict · pip-audit · bandit · pytest"]
     PR --> C2["frontend<br/>npm audit · tsc · pruebas · build"]
     PR --> C3["integracion<br/>pytest contra PostgreSQL real"]
-    PR --> C4["imagen<br/>build · Trivy · arranque · contenido"]
+    PR --> C4["imagen<br/>build · Trivy · arranque · contenido · red aislada"]
     PR --> C5["gitleaks<br/>historial completo"]
     C1 & C2 & C3 & C4 & C5 --> M["main protegida"]
 ```
@@ -469,4 +517,5 @@ config/              ejemplos de acciones del broker, allowlist de egresos, cont
 docs/specs/          especificación, plan y tareas de cada funcionalidad
 Dockerfile           imagen única (Node construye, Python sirve)
 docker-compose.yml   app + PostgreSQL local
+despliegue/           red-aislada/: agente encerrado + AgentGuard + Postgres, y su verificación
 ```

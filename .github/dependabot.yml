@@ -42,3 +42,13 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: node
         update-types: ["version-update:semver-major"]
+
+  # SPEC-0008: curl y Postgres del despliegue con red aislada, fijados por digest.
+  - package-ecosystem: docker-compose
+    directory: /despliegue/red-aislada
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
+    ignore:
+      # Postgres 16 como en desarrollo: el salto de versión mayor se hace a mano, en los dos.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]

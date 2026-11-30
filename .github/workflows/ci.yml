@@ -291,3 +291,31 @@ jobs:
           curl -fsS http://127.0.0.1:8000/modulos/triada | grep -q '<div id="raiz">'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/v1/no-existe)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/v1/health/dependencias)" = "503"
+
+      - name: Despliegue con red aislada
+        # SPEC-0008: el agente solo alcanza a AgentGuard. Usa la imagen recién construida y
+        # escaneada; los secretos se generan al azar en cada corrida. El 8000 ya lo usa `app`.
+        if: steps.check.outputs.exists == 'true'
+        env:
+          APP_PUERTO: "8001"
+        run: |
+          cp config/acciones.ejemplo.json config/acciones.json
+          cp config/egresos.ejemplo.json config/egresos.json
+          despliegue/red-aislada/preparar.sh
+          docker compose -f despliegue/red-aislada/compose.yml up -d --wait --no-build
+
+      - name: Verificar el aislamiento
+        if: steps.check.outputs.exists == 'true'
+        env:
+          APP_PUERTO: "8001"
+        run: |
+          if ! despliegue/red-aislada/verificar.sh; then
+            docker compose -f despliegue/red-aislada/compose.yml logs
+            exit 1
+          fi
+
+      - name: Bajar el despliegue aislado
+        if: always() && steps.check.outputs.exists == 'true'
+        env:
+          APP_PUERTO: "8001"
+        run: docker compose -f despliegue/red-aislada/compose.yml down -v

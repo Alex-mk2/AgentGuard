@@ -1,0 +1,114 @@
+# Despliegue con red aislada (SPEC-0008): el agente solo alcanza a AgentGuard.
+#
+#   despliegue/red-aislada/preparar.sh                                  # secretos al azar
+#   docker compose -f despliegue/red-aislada/compose.yml up --build --wait
+#   despliegue/red-aislada/verificar.sh                                 # comprueba el aislamiento
+#
+# Requiere Docker Engine >= 28 (inhibit_ipv4) y config/acciones.json y config/egresos.json (se
+# copian de config/*.ejemplo.json). El dashboard queda en http://127.0.0.1:${APP_PUERTO:-8000}.
+#
+# El servicio `app` repite el del docker-compose.yml de desarrollo (D-03 de la spec): un cambio en
+# uno se revisa en el otro.
+name: agentguard-aislado
+
+services:
+  agente:
+    # Lugar para el runtime del agente (D-01): se reemplaza por la imagen propia, que le habla a
+    # http://agentguard:8000 con el token de /run/secrets/agente_demo, por REST o MCP (/api/v1/mcp).
+    # Solo en la red `agente`: sumarlo a otra red, ponerle network_mode o extra_hosts le abre una
+    # salida que no pasa por AgentGuard (verificar.sh lo detecta).
+    image: curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+    entrypoint: ["sleep", "infinity"]
+    networks: [agente]
+    secrets: [agente_demo]
+    # E5: usuario no root de la imagen (curl_user), solo lectura, sin capabilities (NET_RAW o
+    # NET_ADMIN le dejarían tocar la red por debajo) y sin ganar privilegios.
+    user: curl_user
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      app:
+        condition: service_healthy
+
+  app:
+    build: ../..
+    image: agentguard
+    networks:
+      agente:
+        aliases: [agentguard]  # E3: http://agentguard:8000 desde el agente
+      datos: {}
+      salida: {}               # la única red con ruta a Internet (allowlist y DLP de SPEC-0004)
+    ports: ["127.0.0.1:${APP_PUERTO:-8000}:8000"]  # E4: el dashboard, solo en el host
+    environment:
+      # Lo sensible llega por archivo (fix/entorno-secretos): nada en el compose ni en docker inspect.
+      DATABASE_URL_FILE: /run/secrets/database_url
+      AGENTGUARD_ADMIN_TOKEN_FILE: /run/secrets/admin_token
+      AGENTGUARD_AGENTE_DEMO_FILE: /run/secrets/agente_demo
+      # Secretos de terceros, igual: un archivo en secretos/, una entrada en `secrets` y aquí
+      # AGENTGUARD_SECRETO_<NOMBRE>_FILE. Por ejemplo:
+      # AGENTGUARD_SECRETO_GITHUB_TOKEN_FILE: /run/secrets/github_token
+      SECRETOS_CONFIG: /srv/config/acciones.json
+      # Sin este archivo no sale ninguna petición (SPEC-0004 D-01).
+      EGRESOS_CONFIG: /srv/config/egresos.json
+      # INYECCION_CONFIG: /srv/config/inyeccion.json
+      # APROBACION_CONFIG: /srv/config/aprobacion.json
+    secrets: [admin_token, agente_demo, database_url]
+    volumes:
+      - "../../config/acciones.json:/srv/config/acciones.json:ro"
+      - "../../config/egresos.json:/srv/config/egresos.json:ro"
+      # - "../../config/inyeccion.json:/srv/config/inyeccion.json:ro"
+      # - "../../config/aprobacion.json:/srv/config/aprobacion.json:ro"
+    # Endurecimiento (SPEC-0003 E17), igual que en desarrollo.
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # El de la imagen, más seguido para que `up --wait` no espere 30 s.
+    healthcheck:
+      interval: 5s
+      start_period: 20s
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16.16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+    networks: [datos]  # D-02: sin Internet y fuera del alcance del agente; sin ports
+    environment:
+      POSTGRES_USER: agentguard
+      POSTGRES_DB: agentguard
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets: [db_password]
+    volumes: [datos:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentguard -d agentguard"]
+      interval: 5s
+      retries: 12
+
+networks:
+  # D-04: `internal` quita la ruta a Internet y el DNS externo; inhibit_ipv4 le quita al host su
+  # IP en el bridge, por la que el agente alcanzaría servicios del host en 0.0.0.0.
+  agente:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.inhibit_ipv4: "true"
+  datos:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.inhibit_ipv4: "true"
+  salida: {}
+
+# Generados por preparar.sh (ignorados por git).
+secrets:
+  admin_token:
+    file: ./secretos/admin_token
+  agente_demo:
+    file: ./secretos/agente_demo
+  db_password:
+    file: ./secretos/db_password
+  database_url:
+    file: ./secretos/database_url
+
+volumes:
+  datos:

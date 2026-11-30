@@ -248,3 +248,5 @@ Thumbs.db
 
 # Build del frontend (lo genera la imagen; nunca se versiona)
 frontend/dist/
+# Secretos generados por despliegue/red-aislada/preparar.sh (SPEC-0008 D-05).
+despliegue/red-aislada/secretos/
