@@ -14,7 +14,7 @@ RUN npm run build
 
 # Mismo Debian y mismo paquete python3.13 que la base distroless: el venv apunta a /usr/bin/python3
 # y las extensiones compiladas quedan con la ABI exacta del intérprete final.
-FROM debian:13.7-slim AS python
+FROM debian:13.8-slim AS python
 RUN apt-get update \
     && apt-get install -y --no-install-recommends python3-venv \
     && rm -rf /var/lib/apt/lists/*

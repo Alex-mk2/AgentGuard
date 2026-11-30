@@ -26,7 +26,7 @@ backend/app/mcp/                  servidor MCP (nuevo)
                                   error, versiones soportadas y negociación; sin FastAPI
   herramientas.py                 tools/list (catalogo_mcp + agentguard_web) y la traducción de
                                   RespuestaAccion / ErrorBroker / ErrorEgreso / Pendiente a un
-                                  resultado de herramienta (content, structuredContent, isError)
+                                  resultado de herramienta (content, isError)
   servidor.py                     ServidorMcp: initialize, ping, tools/list, tools/call, cerrar,
                                   estado y contadores; recibe broker, egreso web, contención y
                                   registro de agentes por constructor (sin app.state)
@@ -111,21 +111,29 @@ poda con `Contencion.al_cerrar`, que ya admite varios observadores.
 | `GET /mcp` | HTTP `405` + `Allow: POST, DELETE` |
 
 Dentro de `tools/call`, todo `ErrorBroker`/`ErrorEgreso` (403, 409, 422, 429, 502, 503, 504) →
-`isError: true`, `content` con `detail` como texto y `structuredContent: {"estado": <código>}`; el
+`isError: true`, `content` con los metadatos `{"agentguard": {"estado": <código>}}` y el `detail`
+como texto; el
 `422` incluye la lista `loc/msg/type` del broker, que ya no refleja valores. `Pendiente` → resultado
 no error con la solicitud (E14). `ServicioNoDisponible` dentro de la llamada → `isError` con el
 mensaje de 503. Cualquier otra excepción sube al manejador de 500 con `id_error`.
 
 ### 5. Resultado de herramienta (E11)
 ```json
-{"content": [{"type": "text", "text": "<marcado o cuerpo>"}],
- "structuredContent": {"estado": 200, "limpiado": false, "origen": "no_confiable"},
+{"content": [
+   {"type": "text", "text": "{\"agentguard\": {\"estado\": 200, \"limpiado\": false, \"origen\": \"no_confiable\"}}"},
+   {"type": "text", "text": "<marcado o cuerpo>"}],
  "isError": false}
 ```
-El texto es `marcado` cuando existe (respuesta no confiable, ya envuelta por la contención); si no,
-el cuerpo serializado como JSON o `cuerpo_base64` con un aviso de binario. No se declara
-`outputSchema`: el contenido del destino no tiene forma fija. `inspeccion` (señales) va en
-`structuredContent` solo con ids y conteos, como en REST.
+El segundo texto es `marcado` cuando existe (respuesta no confiable, ya envuelta por la
+contención); si no, el cuerpo serializado como JSON o `cuerpo_base64` con un aviso de binario; si
+está vacío, no hay segundo bloque. No se declara `outputSchema`: el contenido del destino no tiene
+forma fija. `inspeccion` (señales) va en los metadatos solo con ids y conteos, como en REST.
+
+**Sin `structuredContent` (fix/mcp-contenido).** La versión inicial ponía los metadatos ahí y el
+cuerpo en `content`. MCP trata `structuredContent` como el resultado completo y `content` como su
+copia en texto, así que Claude Code le pasaba al modelo solo los metadatos y la página nunca
+llegaba. Los metadatos van primero para que el contenido no confiable, que viene después y
+envuelto, no pueda hacerse pasar por ellos.
 
 ### 6. Origin (E6)
 `MCP_ORIGENES` separado de `FRONTEND_ORIGIN`: el dashboard y un cliente MCP en navegador son cosas
