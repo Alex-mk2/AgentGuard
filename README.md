@@ -68,6 +68,7 @@ adelante no exige rehacerlo.
 flowchart LR
     N["Navegador"] --> MW
     C["Agente o pipeline"] --> MW
+    M["Cliente MCP<br/>Claude Code · Cursor · propio"] --> MW
 
     subgraph IMG["Imagen Docker única · usuario no root"]
         MW["Middlewares<br/>registro de acceso sin IP · tope de 1 MB"]
@@ -80,6 +81,7 @@ flowchart LR
             E["egresos · módulo 3<br/>única salida de red"]
             I["inyeccion · módulo 4<br/>sesiones · inspección"]
             A["aprobacion · módulo 5<br/>solicitudes · boletos"]
+            MC["mcp · JSON-RPC<br/>solo traduce"]
         end
     end
 
@@ -90,6 +92,8 @@ flowchart LR
     B --> A
     E --> I
     E --> A
+    MC --> B
+    MC --> E
     E -->|"allowlist · DLP · solo IP públicas"| X["APIs externas y web"]
 ```
 
@@ -112,6 +116,9 @@ flowchart LR
 | `POST /api/v1/aprobacion/solicitudes/{id}/decision` | Aprueba o niega una pendiente (token de administración; el de un agente da `401`). |
 | `GET /api/v1/aprobacion/solicitudes/{id}` | Estado de una solicitud propia, para esperar la decisión (token de agente). |
 | `GET /api/v1/aprobacion/estado` | Vencimientos, topes, aviso por webhook y contadores (token de administración). |
+| `POST /api/v1/mcp` | Servidor MCP (JSON-RPC sobre Streamable HTTP): `initialize`, `tools/list`, `tools/call`, `ping` (token de agente). |
+| `DELETE /api/v1/mcp` | Cierra la sesión MCP y cancela sus aprobaciones pendientes (token de agente). |
+| `GET /api/v1/mcp/estado` | Versiones, sesiones por agente y llamadas por resultado (token de administración). |
 
 Los errores tienen formato fijo `{"detail": ...}`: `422` entrada inválida (sin repetir el valor
 recibido), `413` cuerpo de más de 1 MB, `503` dependencia caída (reintentable) y `500` con un
@@ -350,6 +357,49 @@ if r.status_code == 202:
 
 Bandeja de aprobación en `/modulos/aprobacion`.
 
+## Conectar un agente por MCP
+
+AgentGuard es también un **servidor MCP**: cualquier cliente MCP se conecta con el token de su
+agente, sin adaptador propio, y cada `tools/call` pasa por los 5 módulos igual que la API REST
+([SPEC-0007](docs/specs/0007-servidor-mcp/spec.md)).
+
+```bash
+claude mcp add --transport http agentguard http://localhost:8000/api/v1/mcp   --header "Authorization: Bearer <token del agente>"
+```
+
+```mermaid
+sequenceDiagram
+    participant M as Modelo (cliente MCP)
+    participant G as AgentGuard
+    participant P as Persona (dashboard)
+    M->>G: initialize → Mcp-Session-Id (sesión de contención)
+    M->>G: tools/list → acciones selladas del agente (+ agentguard_web)
+    M->>G: tools/call agentguard_web · lee una página
+    G-->>M: contenido envuelto como no confiable · la sesión queda contaminada
+    M->>G: tools/call github__crear_issue
+    G-->>M: «pendiente de aprobación» · no sale nada
+    P->>G: aprobar
+    M->>G: tools/call github__crear_issue · mismos argumentos
+    G->>G: consume el boleto de esa huella (una vez)
+    G-->>M: resultado de la acción
+```
+
+- **Solo traduce:** `tools/call` entra por el mismo camino que `POST /secretos/acciones/{accion}` y
+  `POST /egresos/peticion`; no hay un segundo camino de ejecución.
+- **Las herramientas** son las acciones del agente (`github.crear_issue` → `github__crear_issue`) y,
+  si tiene allowlist `web`, `agentguard_web`. Los ids de acción que empiezan con `agentguard` están
+  reservados.
+- **Una sesión MCP es una sesión de contención:** lo que lee la contamina y lo que haga después con
+  efecto pide aprobación. `DELETE /api/v1/mcp` la cierra.
+- **Aprobación sin boleto a la vista:** el modelo no maneja el id. Aprobada la solicitud, la misma
+  llamada (mismo agente, sesión y argumentos) consume el boleto una sola vez; otra llamada pide su
+  propia aprobación.
+- **Rechazos como resultado:** lo que AgentGuard bloquea (DLP, allowlist, argumentos inválidos)
+  vuelve con `isError: true` y el mismo `detail` que por REST, para que el modelo sepa que no ocurrió.
+- **Transporte:** solo respuestas `application/json` (sin SSE), versiones `2025-11-25` y
+  `2025-06-18`. Un `Origin` de navegador se rechaza salvo que esté en `MCP_ORIGENES`. La
+  autorización OAuth de MCP queda fuera: se usa el token estático del agente.
+
 ## Puesta en marcha
 
 Con Docker:
@@ -409,6 +459,7 @@ backend/
     egresos/         módulo 3: única salida de red · allowlist · DNS · DLP · limpieza · egreso web
     inyeccion/       módulo 4: sesiones · contaminación · reglas de inspección · envoltorio
     aprobacion/      módulo 5: solicitudes · huella · boleto de un solo uso · aviso por webhook
+    mcp/             servidor MCP: JSON-RPC · transporte · traducción al broker y al egreso web
   db/postgres/       migraciones NNN_nombre.sql; la app las aplica al arrancar
   tests/             unitarias con dobles; integración marcada `integracion`
 frontend/src/        React + TypeScript: página de estado y pantallas de los módulos

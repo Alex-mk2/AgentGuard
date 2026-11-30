@@ -4,12 +4,15 @@ import { obtener } from "../api/cliente.ts";
 import { AccesoAdmin, Cifras, Esqueleto, Ficha, TituloPagina, Vacio } from "../componentes.tsx";
 import { cabeceraAdmin, cifrasBroker, estadoAccion, interpretarEstado, resumen, tonoAccion } from "../secretos.ts";
 import type { EstadoBroker } from "../secretos.ts";
+import { cifrasMcp, interpretarEstadoMcp } from "../mcp.ts";
+import type { EstadoMcp } from "../mcp.ts";
 
 /** Estado del Secret Broker (SPEC-0003 E11, E13). El token de administración vive solo en este
  * componente: no se guarda en localStorage ni en la URL. Nunca se muestran valores de secretos. */
 export function Secretos() {
   const [token, setToken] = useState("");
   const [estado, setEstado] = useState<EstadoBroker | null>(null);
+  const [mcp, setMcp] = useState<EstadoMcp | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [consultando, setConsultando] = useState(false);
 
@@ -20,7 +23,13 @@ export function Secretos() {
       return;
     }
     setConsultando(true);
-    const resultado = interpretarEstado(await obtener("/secretos/estado", cabeceras));
+    const [broker, servidor] = await Promise.all([
+      obtener("/secretos/estado", cabeceras),
+      obtener("/mcp/estado", cabeceras),
+    ]);
+    const resultado = interpretarEstado(broker);
+    const deMcp = interpretarEstadoMcp(servidor);
+    setMcp(deMcp.ok ? deMcp.estado : null);
     setConsultando(false);
     if (resultado.ok) {
       setEstado(resultado.estado);
@@ -54,7 +63,7 @@ export function Secretos() {
       )}
 
       {estado ? (
-        <VistaEstado estado={estado} />
+        <VistaEstado estado={estado} mcp={mcp} />
       ) : consultando ? (
         <Esqueleto />
       ) : (
@@ -68,7 +77,7 @@ export function Secretos() {
   );
 }
 
-function VistaEstado({ estado }: { estado: EstadoBroker }) {
+function VistaEstado({ estado, mcp }: { estado: EstadoBroker; mcp: EstadoMcp | null }) {
   return (
     <div role="status" aria-label={resumen(estado)}>
       {estado.error && <p className="error">{estado.error}</p>}
@@ -85,6 +94,7 @@ function VistaEstado({ estado }: { estado: EstadoBroker }) {
       ) : (
         <>
           <Cifras cifras={cifrasBroker(estado)} etiqueta="Resumen del broker" />
+          {mcp && <Cifras cifras={cifrasMcp(mcp)} etiqueta="Servidor MCP (SPEC-0007)" />}
 
           <section className="tarjeta" aria-labelledby="titulo-acciones">
             <h2 id="titulo-acciones">Acciones</h2>

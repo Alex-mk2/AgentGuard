@@ -14,12 +14,14 @@ from app.egresos.modelos import (
 from app.egresos.red import Resolutor
 from app.egresos.rutas import router
 from app.egresos.salida import USER_AGENT_POR_DEFECTO, Salida, Transporte, crear_salida
-from app.egresos.web import EgresoWeb
+from app.egresos.web import MAX_URL, EgresoWeb, ErrorEgreso
 
 __all__ = [
+    "MAX_URL",
     "USER_AGENT_POR_DEFECTO",
     "Bloqueado",
     "EgresoWeb",
+    "ErrorEgreso",
     "ErrorExterno",
     "PeticionSaliente",
     "Resolutor",

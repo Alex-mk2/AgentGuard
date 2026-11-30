@@ -3,7 +3,8 @@
 Las garantías que importan las da la base y no el código que la llama:
 - una sola pendiente por agente, sesión y huella (índice único parcial, E4);
 - un boleto se consume una sola vez (`UPDATE … WHERE estado = 'aprobada' … RETURNING`: Postgres
-  serializa la fila, así que de dos reintentos simultáneos gana uno, E8).
+  serializa la fila, así que de dos reintentos simultáneos gana uno, E8), también cuando se busca
+  por huella (SPEC-0007 D-01).
 Si la base no responde, `ConexionPostgres` lanza `ServicioNoDisponible` (503).
 """
 
@@ -50,6 +51,13 @@ class Almacen(Protocol):
         self, id_solicitud: str, agente: str, sesion: bytes, huella: bytes, ahora: datetime
     ) -> bool:
         """True una sola vez, si todo coincide con lo aprobado y no venció (E8, E9)."""
+        ...
+
+    async def consumir_por_huella(
+        self, agente: str, sesion: bytes, huella: bytes, ahora: datetime
+    ) -> str | None:
+        """SPEC-0007 D-01: consume el boleto aprobado y vigente de esa huella, si hay; devuelve su
+        id. Una sola vez por boleto y uno por llamada, aunque compitan dos llamadas iguales."""
         ...
 
     async def vencer(self, ahora: datetime) -> int: ...
@@ -214,6 +222,25 @@ class AlmacenPostgres:
             ahora,
         )
         return fila is not None
+
+    async def consumir_por_huella(
+        self, agente: str, sesion: bytes, huella: bytes, ahora: datetime
+    ) -> str | None:
+        # FOR UPDATE: de dos llamadas iguales, la segunda espera la fila, la reevalúa y ya la ve
+        # `usada`; el `estado` repetido afuera es la segunda guarda. LIMIT 1: un boleto por llamada.
+        fila = await self.base.fetchrow(
+            "UPDATE aprobaciones SET estado = 'usada', usada = $4"
+            " WHERE id = (SELECT id FROM aprobaciones"
+            " WHERE agente = $1 AND sesion = $2 AND huella = $3"
+            " AND estado = 'aprobada' AND vence > $4"
+            " ORDER BY decidida LIMIT 1 FOR UPDATE)"
+            " AND estado = 'aprobada' RETURNING id",
+            agente,
+            sesion,
+            huella,
+            ahora,
+        )
+        return None if fila is None else str(fila["id"])
 
     async def vencer(self, ahora: datetime) -> int:
         resultado = await self.base.execute(

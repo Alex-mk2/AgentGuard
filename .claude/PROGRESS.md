@@ -4,6 +4,7 @@
 > código → `graphify query`. Esta bitácora → en qué vamos y por qué.
 
 ## Estado actual
+- `feat/servidor-mcp` (Alex) — [SPEC-0007](../docs/specs/0007-servidor-mcp/spec.md), servidor MCP: `POST /api/v1/mcp` (JSON-RPC, Streamable HTTP solo JSON), `app/mcp` solo traduce hacia el broker y el egreso web. T1–T15 hechas: 652 unitarias, 11 de integración, 62 de frontend, ruff, mypy y bandit en verde. T16 con `curl` contra httpbin real y la imagen endurecida: 16/16, sin el secreto ni argumentos en respuestas ni logs. Falta la prueba con Claude Code real y el PR. — Alex, 2026-11-29
 - `feat/diseno-tactical` mergeada (#15, integrada por Alex) — rediseño del frontend con el sistema «Tactical Terminal» (elegido entre 3 bocetos): menú lateral con íconos y estado de la API, panel de inicio, las 6 pantallas con encabezado, cifras, fichas por tono, estados vacíos y esqueleto de carga; editor JSON de Tríada con números de línea y resaltado. Piezas en `src/componentes.tsx`, lógica con pruebas en `src/diseno.ts`. 57 pruebas y build en verde; revisado por Alex en el navegador. — Alex, 2026-11-28
 - `chore/imagen-distroless` (Alex) — imagen final sobre `gcr.io/distroless/python3-debian13` (fijada por digest): sin shell, apt, dpkg, Node ni pip; usuario 65532. El venv se arma en `debian:13.7-slim` con el mismo paquete de Python. El backend pasa a **Python 3.13** (pyproject, mypy, ruff, CI, Dependabot). La capa `imagen` lee el contenido con `docker export` y el proceso con `python`; de paso se corrigen los `! cmd` que con `set -e` nunca fallaban. En local: ruff, mypy, pip-audit, bandit, 584 unitarias y 8 de integración en 3.13; Trivy sin HIGH/CRITICAL con arreglo; el paso nuevo pasa con la imagen nueva y falla con la anterior; compose con base real `healthy`. Integrado en `main` (#10). — Alex, 2026-11-26
 - `chore/fundacion` mergeada (#1, integrada por Alex) — base del repo tomada de CondorForge: skills, hooks, gitleaks, CI con las 5 capas, Dependabot y protección de `main`. — Alex, 2026-11-24
@@ -17,6 +18,8 @@
 - `feat/detector-triada` mergeada (#4, integrada por Alex) — [SPEC-0002](../docs/specs/0002-detector-triada/spec.md), módulo 1: `POST /api/v1/triada/analisis` (MCP `tools/list` y formato propio), 23 reglas por palabras con evidencia, peor caso para lo sin clasificar, tope global de 1 MB y pantalla `/modulos/triada`. Probado con la imagen: los 6 manifiestos de referencia, 422/413, y servidores MCP reales (filesystem → baja, fetch → media, juntos → crítica). — Alex, 2026-11-25
 
 ## Decisiones
+- 2026-11-29 — SPEC-0007: una sesión MCP es una sesión de contención y la aprobación se consume **por huella** (la misma llamada, una vez), no con un id que maneje el modelo; REST sigue con `X-AgentGuard-Aprobacion`. Por qué: los clientes MCP no dejan al modelo escribir `_meta` y mantener la llamada abierta ya se descartó en SPEC-0006 D-02 (detalle en la spec, D-01 a D-03). — Alex
+- 2026-11-29 — SPEC-0007: JSON-RPC a mano, sin el SDK `mcp`. Por qué: el SDK trae servidor HTTP, SSE y OAuth que no se usan y amplían la superficie. — Alex
 - 2026-11-28 — Hoja de ruta tras los 5 módulos: primero proteger agentes reales (MCP, red aislada), después cerrar huecos (identidad, broker aparte, gestor externo) y luego integrar LLM, solo para sumar señales. Por qué: la SPEC-0007 es la base del agente de referencia con LLM, y la identidad desbloquea tres pendientes a la vez. — Alex
 - 2026-11-28 — Frontend **solo oscuro**, con fuentes empaquetadas (`@fontsource`, Inter y JetBrains Mono) y una regla de color: verde solo para permitir, rojo solo para negar o bloquear, ámbar para lo pendiente, cian para la marca y el agente. Por qué: la paleta elegida no trae variante clara, y una herramienta de seguridad no debe pedir recursos a terceros (Google Fonts). — Alex
 - 2026-11-28 — El menú no muestra cuántas aprobaciones esperan. Por qué: exigiría compartir el token de administración fuera de la página que lo pide; hoy vive solo en el estado de cada componente. — Alex
@@ -31,10 +34,11 @@
 - 2026-11-25 — La prueba de rendimiento de SPEC-0002 (500 herramientas < 200 ms) solo exige el tiempo en el CI. Por qué: en local con Docker y CondorForge corriendo varió entre 190 y 380 ms en corridas seguidas; una prueba que falla al azar es peor que no tenerla. — Alex
 
 ## Pendientes
-- [ ] Siguiente: SPEC-0007, servidor MCP (JSON-RPC). Lo primero es decidir cómo se ve la aprobación humana en MCP. Orden completo y resto de specs candidatas → [hoja de ruta](../docs/specs/hoja-de-ruta.md).
+- [ ] SPEC-0007 T16: probar con Claude Code real (contaminar → pendiente → aprobar → reintento); luego PR. Siguiente spec → [hoja de ruta](../docs/specs/hoja-de-ruta.md).
 - [ ] Prueba manual que faltó de SPEC-0006: reintentar con un boleto vencido (esperado `403`). Las demás pruebas HITL pasaron el 2026-11-27.
 
 ## Trampas conocidas
+- Sin Python 3.13 en el equipo (solo 3.12, sin venv): las pruebas del backend corren en `python:3.13-slim` con el venv en el volumen `agentguard-venv313`, montando **el repo entero** (algunas pruebas leen `config/`). Integración: `--network container:<id de agentguard-db-1>` para llegar por `localhost`, que es lo único que acepta `url_integracion`. — Alex, 2026-11-29
 - El editor de Tríada pinta los colores en un `<pre>` bajo un `textarea` transparente: ambos deben tener la misma fuente, padding y `white-space: pre` (sin envolver), o el resaltado se desalinea del texto. — Alex, 2026-11-28
 - asyncpg espera **60 s** por defecto al conectar: con una base que no responde, el arranque y cada consulta quedaban colgados. El pool usa `timeout=5` y la migración del arranque va con `wait_for` de 5 s (lo mostró el paso «Levantar sin base» del CI). — Alex, 2026-11-26
 - Bandit avisa «nosec encountered (B608), but no failed test» en una f-string SQL con `# nosec`, pero si se quita el `# nosec` sí la marca: el aviso engaña. Probar quitándolo antes de borrarlo. — Alex, 2026-11-26

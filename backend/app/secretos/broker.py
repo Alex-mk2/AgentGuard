@@ -115,10 +115,12 @@ class SecretBroker:
         cuerpo: Any,
         id_sesion: str | None = None,
         boleto: str | None = None,
+        por_huella: bool = False,
     ) -> RespuestaAccion:
         """`boleto`: la cabecera `X-AgentGuard-Aprobacion` del reintento (SPEC-0006 E8). Si la
         acción pide aprobación, lanza `Pendiente` (la ruta responde 202) o sigue con un boleto
-        válido."""
+        válido. `por_huella`: el servidor MCP no tiene boleto; se busca el aprobado de esta
+        misma llamada (SPEC-0007 D-01)."""
         if self.config is None:
             raise ErrorBroker(503, "Secret Broker no configurado")
         agente = self.agentes.identificar(token)
@@ -179,7 +181,7 @@ class SecretBroker:
                 # SPEC-0006 E3: lo que igual no saldría se bloquea antes de pedir aprobación.
                 await self.salida.revisar(peticion, agente.id)
                 await self._aprobar(
-                    agente, sesion, accion.id, accion.metodo, valores, motivo, boleto
+                    agente, sesion, accion.id, accion.metodo, valores, motivo, boleto, por_huella
                 )
             respuesta = await self.salida.enviar(peticion, agente.id)
         except DestinoAlterado:
@@ -229,6 +231,7 @@ class SecretBroker:
         valores: Mapping[str, Any],
         motivo: Motivo,
         boleto: str | None,
+        por_huella: bool = False,
     ) -> None:
         """La huella lleva los valores ya validados: el reintento debe pedir exactamente lo
         aprobado (E8). `Pendiente` sube hasta la ruta, que responde 202."""
@@ -242,6 +245,7 @@ class SecretBroker:
                 valores,
                 motivo,
                 boleto,
+                por_huella,
             )
         except Rechazada as error:
             self._auditar(agente.id, id_accion, f"{error.codigo}-aprobacion", nivel=logging.WARNING)

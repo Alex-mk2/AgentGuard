@@ -15,6 +15,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from app.agentes import Agente
 
 ID_ACCION = r"^[a-z0-9][a-z0-9._-]{0,63}$"
+# SPEC-0007: los nombres de herramienta propios del servidor MCP (p. ej. `agentguard_web`).
+PREFIJO_RESERVADO = "agentguard"
 NOMBRE_SECRETO = r"^[a-z0-9_]{1,64}$"
 NOMBRE_PARAMETRO = r"^[a-z][a-z0-9_]{0,63}$"
 CABECERA = r"^[A-Za-z0-9-]{1,64}$"
@@ -119,6 +121,8 @@ class Accion(_Estricto):
             raise ValueError("`secreto` e `inyeccion` van los dos o ninguno")
         if self.aprobacion == "siempre" and self.metodo == "GET":
             raise ValueError("una acción GET no tiene efecto: `aprobacion: siempre` no aplica")
+        if self.nombre_mcp.startswith(PREFIJO_RESERVADO):
+            raise ValueError(f"los ids que empiezan con «{PREFIJO_RESERVADO}» son de AgentGuard")
         if len(self.nombre_mcp) > 64:
             raise ValueError("el id es muy largo como herramienta MCP (cada `.` cuenta como `__`)")
         partes = urlsplit(self.url)

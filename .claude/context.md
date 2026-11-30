@@ -27,6 +27,12 @@ proyecto separado; no se mezclan.
 | 4 | Contención de prompt injection y rogue actions ✅ | `app/inyeccion` | Una sesión que ingirió contenido no confiable (web, respuesta de una acción, memoria, otro agente) queda contaminada y pierde las acciones con efecto, se detecte o no la inyección. Inspección determinista (invisibles, frases, rol, herramienta, HTML oculto) y envoltorio. Sesiones por `X-AgentGuard-Sesion`; `POST /api/v1/inyeccion/sesiones`, `/inspeccion`, `GET /estado`, pantalla `/modulos/inyeccion` (SPEC-0005). El sandbox de ejecución de código va en una spec propia (D-03). |
 | 5 | Human-in-the-Loop Gate ✅ | `app/aprobacion` | Pausa toda acción `aprobacion: siempre` (irreversible o del plano de control del destino) y toda acción con efecto de una sesión contaminada (`si_contaminada`, por defecto): `202` con una solicitud, decisión en el dashboard y reintento con `X-AgentGuard-Aprobacion`. El boleto vale una vez y solo para esa huella; si nadie decide, vence y se niega. Aviso opcional por webhook (una acción del broker, sin parámetros). `GET/POST /api/v1/aprobacion/solicitudes…`, `GET /estado`, pantalla `/modulos/aprobacion` (SPEC-0006). |
 
+**Servidor MCP** (`app/mcp`, SPEC-0007): `POST /api/v1/mcp` (JSON-RPC, Streamable HTTP solo JSON)
+deja que cualquier cliente MCP use AgentGuard con el token del agente. Solo traduce: `tools/call`
+entra por el broker o el egreso web; una sesión MCP es una sesión de contención, y la aprobación
+se consume por huella (la misma llamada, una vez) en vez de por cabecera. `MCP_ORIGENES` acota el
+`Origin`; `GET /api/v1/mcp/estado`.
+
 Origen: evento de Deloitte y charlas de Google Cloud sobre Securing AI (2026-11). La lámina «Cómo
 podemos proteger la AI» divide la defensa en aplicación, datos, modelo e infraestructura;
 AgentGuard construye equivalentes propios de los controles de aplicación, datos y modelo en vez de
@@ -67,7 +73,8 @@ usar los productos de Google Cloud.
   `AGENTGUARD_USER_AGENT` (ASCII imprimible, máx. 200; si no, el de por defecto).
 - **Dependencias en un solo sentido:** `secretos → {egresos, inyeccion, aprobacion}`,
   `egresos → {inyeccion, aprobacion}`, `aprobacion → {agentes, base, inyeccion}`,
-  `inyeccion → agentes`; `app/agentes` (identidad, tokens, límite por minuto) no importa ningún
+  `inyeccion → agentes`, `mcp → {secretos, egresos, inyeccion, aprobacion, agentes}` (nadie importa
+  `mcp`); `app/agentes` (identidad, tokens, límite por minuto) no importa ningún
   módulo. `inyeccion` avisa a `aprobacion` por un callback (`Contencion.al_cerrar`). Desde otro módulo se importa solo `app.<modulo>`, nunca su interior
   (`test_spec0004_sistema.py`).
 - **Contención (SPEC-0005):** el broker y el egreso web llaman a `Contencion` en orden fijo:

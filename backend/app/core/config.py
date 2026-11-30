@@ -40,9 +40,21 @@ class Settings(BaseSettings):
     # Human-in-the-Loop (SPEC-0006). Opcional: sin archivo, valores por defecto.
     aprobacion_config: Path | None = None
 
+    # Servidor MCP (SPEC-0007 E6). Orígenes de navegador permitidos, separados por comas. Vacío:
+    # se rechaza todo `Origin` y se aceptan los clientes que no lo envían (CLI y escritorio).
+    mcp_origenes: str = ""
+
     @property
     def origenes_frontend(self) -> list[str]:
-        return [origen.strip() for origen in self.frontend_origin.split(",") if origen.strip()]
+        return _lista(self.frontend_origin)
+
+    @property
+    def origenes_mcp(self) -> list[str]:
+        return _lista(self.mcp_origenes)
+
+
+def _lista(valor: str) -> list[str]:
+    return [parte.strip() for parte in valor.split(",") if parte.strip()]
 
 
 def cargar_settings(env_file: Path | None = ENV_RAIZ) -> Settings:

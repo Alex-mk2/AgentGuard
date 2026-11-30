@@ -92,7 +92,10 @@ class EgresoWeb:
         cuerpo: Any,
         id_sesion: str | None = None,
         boleto: str | None = None,
+        por_huella: bool = False,
     ) -> dict[str, Any]:
+        """`por_huella`: sin boleto, el servidor MCP consume el aprobado de esta misma petición
+        (SPEC-0007 D-01)."""
         if self.salida.error is not None:
             raise ErrorEgreso(503, "Control de egresos no configurado: toda salida está bloqueada")
         agente = self.registro.identificar(token)
@@ -151,7 +154,9 @@ class EgresoWeb:
             if motivo is not None:
                 # SPEC-0006 E3: lo que igual no saldría se bloquea antes de pedir aprobación.
                 await self.salida.revisar(peticion, agente.id)
-                await self._aprobar(agente, sesion, final.host, metodo, url, datos, motivo, boleto)
+                await self._aprobar(
+                    agente, sesion, final.host, metodo, url, datos, motivo, boleto, por_huella
+                )
             respuesta = await self.salida.enviar(peticion, agente.id)
         except Bloqueado as error:
             raise ErrorEgreso(403, error.detalle) from None
@@ -192,6 +197,7 @@ class EgresoWeb:
         datos: Any,
         motivo: Motivo,
         boleto: str | None,
+        por_huella: bool = False,
     ) -> None:
         try:
             await self.puerta.exigir(
@@ -203,6 +209,7 @@ class EgresoWeb:
                 {"url": url, "cuerpo": datos},
                 motivo,
                 boleto,
+                por_huella,
             )
         except Rechazada as error:
             self._auditar(agente.id, host, f"{error.codigo}-aprobacion", nivel=logging.WARNING)

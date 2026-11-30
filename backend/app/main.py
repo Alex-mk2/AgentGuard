@@ -24,6 +24,8 @@ from app.egresos import EgresoWeb, Resolutor, Transporte, crear_salida
 from app.egresos import router as router_egresos
 from app.inyeccion import crear_contencion
 from app.inyeccion import router as router_inyeccion
+from app.mcp import crear_servidor_mcp
+from app.mcp import router as router_mcp
 from app.secretos import SecretBroker, crear_broker
 from app.secretos import router as router_secretos
 from app.triada import router as router_triada
@@ -81,6 +83,8 @@ def crear_app(
         puerta,
     )
     egreso_web = EgresoWeb(salida, broker.agentes, contencion, puerta)
+    # SPEC-0007: solo traduce MCP hacia el broker y el egreso web; no ejecuta nada por su cuenta.
+    servidor_mcp = crear_servidor_mcp(broker, egreso_web, contencion, settings.origenes_mcp)
     _conectar_puerta(puerta, broker)
     # SPEC-0006 E11: cerrar o vencer una sesión cancela sus solicitudes pendientes.
     contencion.al_cerrar(puerta.cancelar_sesion)
@@ -114,6 +118,7 @@ def crear_app(
     app.state.contencion = contencion
     app.state.puerta = puerta
     app.state.agentes = broker.agentes
+    app.state.servidor_mcp = servidor_mcp
     registrar_manejadores(app)
     # Orden: el último agregado envuelve a los demás. Tope adentro de CORS (el 413 sale con CORS) y
     # el registro de acceso afuera de todo (también registra los 413).
@@ -133,6 +138,7 @@ def crear_app(
     app.include_router(router_egresos, prefix=PREFIJO_API)  # módulo 3 (SPEC-0004)
     app.include_router(router_inyeccion, prefix=PREFIJO_API)  # módulo 4 (SPEC-0005)
     app.include_router(router_aprobacion, prefix=PREFIJO_API)  # módulo 5 (SPEC-0006)
+    app.include_router(router_mcp, prefix=PREFIJO_API)  # servidor MCP (SPEC-0007)
 
     # Siempre al final: el frontend responde solo lo que ninguna ruta de la API tomó (RF-03).
     if frontend_disponible(settings.frontend_dist):

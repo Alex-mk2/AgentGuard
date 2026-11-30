@@ -96,6 +96,27 @@ class AlmacenMemoria:
         self.filas[id_solicitud] = replace(fila, estado="usada", usada=ahora)
         return True
 
+    async def consumir_por_huella(
+        self, agente: str, sesion: bytes, huella: bytes, ahora: datetime
+    ) -> str | None:
+        # Sin `await` entre buscar y marcar: atómico en el bucle de eventos, como `consumir`.
+        self._base()
+        candidatas = sorted(
+            (
+                f
+                for f in self.filas.values()
+                if f.estado == "aprobada"
+                and f.vence > ahora
+                and (f.agente, f.sesion, f.huella) == (agente, sesion, huella)
+            ),
+            key=lambda f: f.decidida or f.creada,
+        )
+        if not candidatas:
+            return None
+        fila = candidatas[0]
+        self.filas[fila.id] = replace(fila, estado="usada", usada=ahora)
+        return fila.id
+
     async def vencer(self, ahora: datetime) -> int:
         self._base()
         vencidas = [
