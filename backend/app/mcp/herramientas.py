@@ -66,14 +66,14 @@ def exito(respuesta: dict[str, Any]) -> dict[str, Any]:
         texto = "Respuesta binaria en base64: " + str(respuesta["cuerpo_base64"])
     else:
         texto = _texto(respuesta.get("cuerpo"))
-    estructurado: dict[str, Any] = {
+    metadatos: dict[str, Any] = {
         "estado": respuesta.get("estado"),
         "limpiado": respuesta.get("limpiado", False),
         "origen": respuesta.get("origen", "no_confiable"),
     }
     if respuesta.get("inspeccion") is not None:
-        estructurado["inspeccion"] = respuesta["inspeccion"]
-    return _resultado(texto, estructurado, error=False)
+        metadatos["inspeccion"] = respuesta["inspeccion"]
+    return _resultado(texto, metadatos, error=False)
 
 
 def fallo(codigo: int, detalle: Any) -> dict[str, Any]:
@@ -95,9 +95,12 @@ def _texto(valor: Any) -> str:
     return json.dumps(valor, ensure_ascii=False)
 
 
-def _resultado(texto: str, estructurado: dict[str, Any], error: bool) -> dict[str, Any]:
-    return {
-        "content": [{"type": "text", "text": texto}],
-        "structuredContent": estructurado,
-        "isError": error,
-    }
+def _resultado(texto: str, metadatos: dict[str, Any], error: bool) -> dict[str, Any]:
+    """Todo en `content`, sin `structuredContent` (fix/mcp-contenido): un cliente que encuentra
+    `structuredContent` puede pasarle al modelo solo eso (Claude Code lo hace), y el cuerpo se
+    perdería. Los metadatos van en el primer bloque, antes del cuerpo: el contenido no confiable
+    viene después y envuelto, así que no puede hacerse pasar por ellos."""
+    bloques = [{"type": "text", "text": json.dumps({"agentguard": metadatos}, ensure_ascii=False)}]
+    if texto:
+        bloques.append({"type": "text", "text": texto})
+    return {"content": bloques, "isError": error}

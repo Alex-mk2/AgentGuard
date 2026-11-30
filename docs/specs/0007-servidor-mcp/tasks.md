@@ -19,7 +19,7 @@
 | T13 | Integración: `consumir_por_huella` contra Postgres, con dos conexiones compitiendo | `tests/test_spec0007_integracion.py` | T1 | D-01 | ✅ |
 | T14 | Frontend: estado del servidor MCP con lógica probada y tarjeta en el panel de inicio | `frontend/src/{mcp,mcp.test}.ts`, `frontend/src/paginas/Estado.tsx` | T9 | E18 | ✅ |
 | T15 | Documentación: cómo conectar un cliente (Claude Code, `curl`), fila y diagrama en el README, `context.md` §1–§2, hoja de ruta y bitácora | `README.md`, `.claude/context.md`, `docs/specs/hoja-de-ruta.md`, `.claude/PROGRESS.md` | T1–T14 | — | ✅ |
-| T16 | Validación manual: `curl` contra httpbin con la imagen endurecida y Claude Code real (contaminar → pendiente → aprobar → reintento) | — | T1–T15 | criterios de éxito | ◐ `curl`: 16/16 con httpbin real (2026-11-29); falta Claude Code |
+| T16 | Validación manual: `curl` contra httpbin con la imagen endurecida y Claude Code real (contaminar → pendiente → aprobar → reintento) | — | T1–T15 | criterios de éxito | ✅ `curl`: 16/16 con httpbin real (2026-11-29). Claude Code real (2026-11-30), con la red aislada de SPEC-0008: la página llegó al modelo tras fix/mcp-contenido; contaminada → pendiente → aprobada → reintento `200` con `Bearer [SECRETO]`; la misma llamada otra vez → solicitud nueva; negada → no se ejecuta; el token no aparece en los logs |
 
 ## Análisis
 - **Ruta crítica:** T1 → T2 → T3/T4 → T8 → T9 → T10/T11. El resto cuelga de ahí.

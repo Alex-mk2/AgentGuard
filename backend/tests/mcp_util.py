@@ -1,5 +1,6 @@
 """Ayudas para las pruebas de SPEC-0007: un cliente MCP mínimo sobre el `TestClient`."""
 
+import json
 from itertools import count
 from typing import Any
 
@@ -84,3 +85,14 @@ class ClienteMcp:
     def cerrar(self) -> httpx.Response:
         respuesta: httpx.Response = self.cliente.delete(MCP, headers=self.cabeceras())
         return respuesta
+
+
+def metadatos(resultado: dict[str, Any]) -> dict[str, Any]:
+    """Lo que AgentGuard dice del resultado: el primer bloque de `content` (fix/mcp-contenido)."""
+    datos: dict[str, Any] = json.loads(resultado["content"][0]["text"])["agentguard"]
+    return datos
+
+
+def cuerpo(resultado: dict[str, Any]) -> str:
+    """El texto del resultado (cuerpo, aviso o detalle), después de los metadatos."""
+    return str(resultado["content"][1]["text"])
