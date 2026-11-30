@@ -31,6 +31,8 @@ class FuenteEntorno:
 
     Se leen una vez al crear la fuente. Si el entorno es mutable (el `os.environ` real), las
     variables se retiran después de leerlas: ni un subproceso ni un volcado de `os.environ` las ve.
+    Borrarlas de `os.environ` no las saca de `/proc/self/environ`: de eso se encarga el arranque
+    de la imagen (`app.arranque`), que se vuelve a ejecutar sin ellas.
     """
 
     def __init__(self, entorno: Mapping[str, str]) -> None:
