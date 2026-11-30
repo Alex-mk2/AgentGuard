@@ -15,7 +15,7 @@ from app.core.config import Settings
 from app.secretos.config import Accion
 from tests.dobles.aprobaciones import AlmacenMemoria
 from tests.dobles.dependencias import DobleDependencia
-from tests.mcp_util import ClienteMcp
+from tests.mcp_util import ClienteMcp, cuerpo, metadatos
 from tests.secretos_util import ECO_KEY, SECRETO, TOKEN_ADMIN, TOKEN_LECTOR, ApiFalsa
 from tests.test_spec0006_api import (
     SIGILOSA,
@@ -69,8 +69,8 @@ def contaminar(mcp: ClienteMcp, api: ApiFalsa) -> None:
 
 def es_pendiente(resultado: dict[str, Any]) -> str:
     assert resultado["isError"] is False
-    assert "pendiente de aprobación" in resultado["content"][0]["text"]
-    aprobacion = resultado["structuredContent"]["aprobacion"]
+    assert "pendiente de aprobación" in cuerpo(resultado)
+    aprobacion = metadatos(resultado)["aprobacion"]
     assert aprobacion["estado"] == "pendiente"
     return str(aprobacion["id"])
 
@@ -107,9 +107,9 @@ def test_spec0007_e10_e11_llamada_con_secreto_inyectado_y_limpiado(
     resultado = ClienteMcp(cliente).llamar("eco__query", {"q": "pedido"})
     assert ECO_KEY in str(api.recibidas[0].url)  # la credencial salió hacia el destino
     assert resultado["isError"] is False
-    assert resultado["structuredContent"]["estado"] == 200
-    assert resultado["structuredContent"]["limpiado"] is True
-    assert resultado["structuredContent"]["origen"] == "no_confiable"
+    assert metadatos(resultado)["estado"] == 200
+    assert metadatos(resultado)["limpiado"] is True
+    assert metadatos(resultado)["origen"] == "no_confiable"
     assert ECO_KEY not in str(resultado)
 
 
@@ -117,8 +117,29 @@ def test_spec0007_e11_contenido_no_confiable_va_envuelto(
     cliente: TestClient, api: ApiFalsa
 ) -> None:
     api.manejador = lambda _: httpx.Response(200, text=SIGILOSA)
-    texto = ClienteMcp(cliente).llamar("eco__query", {"q": "x"})["content"][0]["text"]
+    texto = cuerpo(ClienteMcp(cliente).llamar("eco__query", {"q": "x"}))
     assert SIGILOSA in texto and texto != SIGILOSA  # marcado por la contención
+
+
+def test_spec0007_e11_cuerpo_y_metadatos_en_content_sin_structured_content(
+    cliente: TestClient, api: ApiFalsa
+) -> None:
+    """fix/mcp-contenido: con `structuredContent`, Claude Code le pasaba al modelo solo los
+    metadatos y el cuerpo de la página no llegaba. Todo va en `content`, metadatos primero."""
+    api.manejador = lambda _: httpx.Response(200, text=SIGILOSA)
+    mcp = ClienteMcp(cliente)
+    for resultado in (
+        mcp.llamar("agentguard_web", {"url": "https://eco.ejemplo/pagina"}),
+        mcp.llamar("eco__query", {"q": "x"}),
+    ):
+        assert "structuredContent" not in resultado
+        assert [b["type"] for b in resultado["content"]] == ["text", "text"]
+        assert metadatos(resultado)["estado"] == 200
+        assert SIGILOSA in cuerpo(resultado)
+        assert SIGILOSA not in resultado["content"][0]["text"]
+    pendiente = mcp.llamar("github__crear_issue", ISSUE)  # sesión ya contaminada
+    assert "structuredContent" not in pendiente
+    assert metadatos(pendiente)["aprobacion"]["estado"] == "pendiente"
 
 
 def test_spec0007_e12_herramienta_desconocida_o_ajena(cliente: TestClient) -> None:
@@ -139,7 +160,7 @@ def test_spec0007_e12_argumentos_invalidos_is_error_sin_eco(
         "github__crear_issue", {"owner": "acme", "titulo": "t", "sobra": marca}
     )
     assert resultado["isError"] is True
-    assert resultado["structuredContent"] == {"estado": 422}
+    assert metadatos(resultado) == {"estado": 422}
     assert marca not in str(resultado)
     assert api.recibidas == []
 
@@ -147,12 +168,12 @@ def test_spec0007_e12_argumentos_invalidos_is_error_sin_eco(
 def test_spec0007_e12_rechazos_de_agentguard_is_error(cliente: TestClient, api: ApiFalsa) -> None:
     mcp = ClienteMcp(cliente)
     fuera = mcp.llamar("agentguard_web", {"url": "https://es.wikipedia.org/wiki/MCP"})
-    assert fuera["isError"] is True and fuera["structuredContent"] == {"estado": 403}
+    assert fuera["isError"] is True and metadatos(fuera) == {"estado": 403}
     http = mcp.llamar("agentguard_web", {"url": "http://eco.ejemplo/"})
-    assert http["isError"] is True and http["structuredContent"] == {"estado": 422}
+    assert http["isError"] is True and metadatos(http) == {"estado": 422}
     # DLP: el secreto del broker no sale ni siquiera por el egreso web.
     dlp = mcp.llamar("agentguard_web", {"url": f"https://eco.ejemplo/?k={SECRETO}"})
-    assert dlp["isError"] is True and dlp["structuredContent"] == {"estado": 403}
+    assert dlp["isError"] is True and metadatos(dlp) == {"estado": 403}
     assert api.recibidas == []
 
 
@@ -180,7 +201,7 @@ def test_spec0007_exito_contaminada_pendiente_aprobar_una_sola_salida(
 
     assert decidir(cliente, id_solicitud).status_code == 200
     hecha = mcp.llamar("github__crear_issue", ISSUE)
-    assert hecha["isError"] is False and hecha["structuredContent"]["estado"] == 201
+    assert hecha["isError"] is False and metadatos(hecha)["estado"] == 201
     assert salientes(api) == 1
     assert solicitud(cliente, id_solicitud)["estado"] == "usada"
 
@@ -256,7 +277,7 @@ def test_spec0007_d01_base_caida_no_ejecuta(
     contaminar(mcp, api)
     almacen.caida = True
     resultado = mcp.llamar("github__crear_issue", ISSUE)
-    assert resultado["isError"] is True and resultado["structuredContent"] == {"estado": 503}
+    assert resultado["isError"] is True and metadatos(resultado) == {"estado": 503}
     assert salientes(api) == 0
 
 
