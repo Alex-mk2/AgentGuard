@@ -139,7 +139,8 @@ para no darle salida libre a Internet.
 ## Supuestos
 - El runtime del agente solo alcanza a AgentGuard por la red (p. ej. una red Docker interna). Si el
   agente tiene salida directa a Internet, se salta este módulo. Forzar eso a nivel de red es del
-  despliegue, no de esta spec.
+  despliegue, no de esta spec: lo hace y lo comprueba en el CI la
+  [SPEC-0008](../0008-red-aislada/spec.md).
 - Las herramientas selladas son las acciones del módulo 2: se ejecutan con
   `POST /api/v1/secretos/acciones/{accion}` y se definen en el mismo JSON.
 - **Fuera de esta spec:** un servidor MCP completo (JSON-RPC) delante de las acciones, la inspección

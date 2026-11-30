@@ -1,0 +1,2 @@
+# Los guiones de shell corren en Linux (CI) y en Git Bash: siempre con LF.
+*.sh text eol=lf

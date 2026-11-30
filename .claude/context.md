@@ -94,6 +94,10 @@ usar los productos de Google Cloud.
   arma en `debian` con el mismo paquete de Python. Por eso el backend va en **Python 3.13**, el de
   Debian 13; las verificaciones de la capa `imagen` leen el contenido con `docker export` y el
   proceso con `python`, nunca con `sh` ni `test`.
+- **Red aislada (SPEC-0008):** `despliegue/red-aislada/` pone al agente en una red `internal` con
+  `inhibit_ipv4` (sin eso el host conserva una IP en el bridge y el agente le llega), Postgres en
+  otra y solo AgentGuard en la red con salida. `verificar.sh` lo comprueba desde el agente al final
+  de la capa `imagen`; requiere Docker ≥ 28.
 - **Sin IA en las decisiones de seguridad** mientras puedan ser deterministas: un clasificador con
   LLM es atacable con la misma inyección que se busca detectar (SPEC-0002 D-02). Un modelo local
   podría sumar señales, nunca quitarlas.
@@ -109,6 +113,7 @@ backend/
 frontend/         # React + Vite + TypeScript; cliente REST único en src/api/cliente.ts
 Dockerfile        # imagen única del monolito
 docker-compose.yml
+despliegue/red-aislada/  # compose con el agente sin más salida que AgentGuard (SPEC-0008)
 ```
 
 | Para | Comando |
@@ -156,7 +161,7 @@ un commit nuevo cancela la corrida anterior del mismo PR: los minutos de Actions
 | `backend-tests` | ruff (lint y formato), mypy, pip-audit, bandit y pytest |
 | `frontend` | npm audit, pruebas y build |
 | `integracion` | pruebas `integracion` contra un Postgres desechable |
-| `imagen` | build de la imagen, Trivy, arranque sin base, usuario no root y sin archivos privados |
+| `imagen` | build de la imagen, Trivy, arranque sin base, usuario no root, sin archivos privados y red aislada (SPEC-0008) |
 | `gitleaks` | ningún secreto en todo el historial (respaldo del hook de pre-commit) |
 
 Mientras una parte no exista, su job pasa con un aviso (`::notice::`); se activa sola cuando llega
