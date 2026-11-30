@@ -4,7 +4,8 @@
 > código → `graphify query`. Esta bitácora → en qué vamos y por qué.
 
 ## Estado actual
-- `feat/red-aislada` (Alex) — [SPEC-0008](../docs/specs/0008-red-aislada/spec.md), despliegue con red aislada: `despliegue/red-aislada/` (compose, `preparar.sh`, `verificar.sh`) y pasos al final de la capa `imagen`. T1–T10 hechas; `verificar.sh` 10/10 en local (Docker Desktop 29.8) y las dos pruebas negativas fallan como deben. PR #19 con las 5 capas en verde (`verificar.sh` 10/10 en el runner, Docker 29.4); falta la revisión y el merge de Alex. — Alex, 2026-11-30
+- `fix/mcp-contenido` (Alex) — [SPEC-0007](../docs/specs/0007-servidor-mcp/spec.md) E11: los resultados MCP van solo en `content` (bloque 0 = metadatos `{"agentguard": …}`, bloque 1 = cuerpo), sin `structuredContent`, porque Claude Code le pasaba al modelo solo eso y el cuerpo se perdía. Prueba de regresión E11; 665 unitarias, ruff y mypy en verde. Con el fix, T16 con Claude Code real pasó completa. Falta commit y PR. — Alex, 2026-11-30
+- `feat/red-aislada` mergeada (#19, integrada por Alex) — [SPEC-0008](../docs/specs/0008-red-aislada/spec.md), despliegue con red aislada: `despliegue/red-aislada/` (compose, `preparar.sh`, `verificar.sh`) y pasos al final de la capa `imagen`; `verificar.sh` 10/10 en local y en el runner. — Alex, 2026-11-30
 - `fix/entorno-secretos` mergeada (#18, integrada por Alex) — secretos, tokens y `DATABASE_URL` fuera de `/proc/self/environ` (re-exec con `memfd`) y `<VARIABLE>_FILE`. — Alex, 2026-11-30
 - `feat/servidor-mcp` mergeada (#17, integrada por Alex) — [SPEC-0007](../docs/specs/0007-servidor-mcp/spec.md), servidor MCP: `POST /api/v1/mcp` (JSON-RPC, Streamable HTTP solo JSON), `app/mcp` solo traduce hacia el broker y el egreso web. T1–T15 hechas: 652 unitarias, 11 de integración, 62 de frontend, ruff, mypy y bandit en verde. T16 con `curl` contra httpbin real y la imagen endurecida: 16/16, sin el secreto ni argumentos en respuestas ni logs. Falta la prueba con Claude Code real. — Alex, 2026-11-29
 - `feat/diseno-tactical` mergeada (#15, integrada por Alex) — rediseño del frontend con el sistema «Tactical Terminal» (elegido entre 3 bocetos): menú lateral con íconos y estado de la API, panel de inicio, las 6 pantallas con encabezado, cifras, fichas por tono, estados vacíos y esqueleto de carga; editor JSON de Tríada con números de línea y resaltado. Piezas en `src/componentes.tsx`, lógica con pruebas en `src/diseno.ts`. 57 pruebas y build en verde; revisado por Alex en el navegador. — Alex, 2026-11-28
@@ -37,10 +38,10 @@
 - 2026-11-25 — La prueba de rendimiento de SPEC-0002 (500 herramientas < 200 ms) solo exige el tiempo en el CI. Por qué: en local con Docker y CondorForge corriendo varió entre 190 y 380 ms en corridas seguidas; una prueba que falla al azar es peor que no tenerla. — Alex
 
 ## Pendientes
-- [ ] SPEC-0007 T16: probar con Claude Code real (contaminar → pendiente → aprobar → reintento). Siguiente spec → [hoja de ruta](../docs/specs/hoja-de-ruta.md).
-- [ ] Prueba manual que faltó de SPEC-0006: reintentar con un boleto vencido (esperado `403`). Las demás pruebas HITL pasaron el 2026-11-27.
+- [ ] Commit y PR de `fix/mcp-contenido`. Siguiente spec → [hoja de ruta](../docs/specs/hoja-de-ruta.md).
 
 ## Trampas conocidas
+- Un resultado MCP con `structuredContent` llega al modelo en Claude Code **solo** como ese objeto: el `content` no se ve. Lo que el modelo deba leer va en `content` (fix/mcp-contenido). Por MCP, reintentar una solicitud negada no da `403`: no hay boleto que consumir y se abre otra pendiente (SPEC-0007 E15). — Alex, 2026-11-30
 - En una red Docker `internal`, el DNS no contesta «no existe»: agota el tiempo. Para probar que un nombre no resuelve se usa `getent` (sale con 2), no curl. Con `inhibit_ipv4`, Docker informa el gateway como «invalid» y da la primera IP de la subred a un contenedor.
 - En Git Bash, `docker compose … up --build` falla con «failed to execute bake»; desde PowerShell construye. `MSYS_NO_PATHCONV=1` rompe rutas absolutas `/c/…` que se le pasen a Docker: usar rutas relativas.
 - `del os.environ[x]` no borra `/proc/self/environ`: ese archivo muestra el entorno que el kernel copió al iniciar el proceso. Para sacar algo de ahí hay que volver a ejecutar el proceso sin la variable (`app.arranque`). Un `docker exec` hereda el entorno del contenedor, y `docker inspect` lo muestra: para eso está `_FILE`. — Alex, 2026-11-30
