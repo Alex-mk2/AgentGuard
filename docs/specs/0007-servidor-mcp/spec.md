@@ -63,10 +63,12 @@ y nada más.
   la sesión MCP y los `arguments`, en el mismo orden fijo que la API REST (sesión → autorizar →
   aprobación → enviar → ingerir). No hay un segundo camino de ejecución: el servidor MCP solo
   traduce.
-- **E11.** Resultado exitoso → `content` con un bloque `text`: el cuerpo **envuelto** (`marcado`,
-  SPEC-0005 E3) cuando la respuesta no es confiable, o el cuerpo tal cual si es `confiable`; además
-  `structuredContent` con `estado` y `limpiado`. El secreto nunca aparece (SPEC-0003): la limpieza
-  es la del broker.
+- **E11.** Resultado exitoso → `content` con dos bloques `text`: primero los metadatos
+  `{"agentguard": {"estado", "limpiado", "origen", "inspeccion"}}` y después el cuerpo **envuelto**
+  (`marcado`, SPEC-0005 E3) cuando la respuesta no es confiable, o el cuerpo tal cual si es
+  `confiable`. Sin `structuredContent`: un cliente que lo encuentra puede pasarle al modelo solo
+  eso, y el cuerpo se pierde (Claude Code lo hace; fix/mcp-contenido). El secreto nunca aparece
+  (SPEC-0003): la limpieza es la del broker.
 - **E12.** Los rechazos de AgentGuard (DLP, allowlist, contención, límite por minuto, sesión
   contaminada sin aprobación, error del destino) se devuelven como **resultado de herramienta con
   `isError: true`** y el mismo `detail` que daría la API REST, para que el modelo entienda que no
@@ -78,8 +80,8 @@ y nada más.
 ### H4 (P1) — La aprobación humana funciona dentro de MCP
 - **E14.** Una llamada que necesita aprobación (SPEC-0006 E1, E2) devuelve un resultado de
   herramienta **no error** con el texto «Acción pendiente de aprobación humana; vuelve a llamar a la
-  herramienta con los mismos argumentos después de que se apruebe» y en `structuredContent`
-  `{"aprobacion": {"id", "estado": "pendiente", "vence"}}`. **No se envía nada.**
+  herramienta con los mismos argumentos después de que se apruebe» y, en el bloque de metadatos
+  (E11), `{"aprobacion": {"id", "estado": "pendiente", "vence"}}`. **No se envía nada.**
 - **E15.** Reintento (D-01): aprobada la solicitud, la **misma llamada** (mismo agente, misma
   sesión MCP y misma huella, SPEC-0006 E8) consume el boleto sola, sin que el modelo pase ningún
   id. El consumo es una sola sentencia atómica (`UPDATE … WHERE estado = 'aprobada' AND vence > now

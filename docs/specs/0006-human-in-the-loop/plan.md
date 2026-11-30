@@ -196,3 +196,5 @@ antes la sesión y responde `409`.
   uso → `403`; con el boleto → `200` y httpbin recibió el título; `POST` web → `202`; `DELETE`
   `siempre` en sesión limpia → `202`; tras reiniciar, la pendiente sigue. En el log: auditoría sin
   parámetros ni tokens. Capa `imagen` en local: health en 2 s sin base, contenido y Trivy en 0.
+  **Boleto vencido (2026-11-30):** aprobado y reintentado después de `minutos_boleto` (1 min en
+  la prueba) → `403 Aprobación no válida para esta acción`, sin ejecutar.
