@@ -22,6 +22,8 @@ from app.core.tope import TopePeticion
 from app.core.web import FrontendEstatico, frontend_disponible
 from app.egresos import EgresoWeb, Resolutor, Transporte, crear_salida
 from app.egresos import router as router_egresos
+from app.identidad import AlmacenPersonasPostgres, Identidad, SinCache, registrar
+from app.identidad import router as router_identidad
 from app.inyeccion import crear_contencion
 from app.inyeccion import router as router_inyeccion
 from app.mcp import crear_servidor_mcp
@@ -45,12 +47,14 @@ def crear_app(
     transporte_saliente: Transporte | None = None,
     resolutor: Resolutor | None = None,
     aprobaciones: Almacen | None = None,
+    identidad: Identidad | None = None,
 ) -> FastAPI:
     """Sin argumentos usa la configuración y la base reales; los tests pasan settings y dobles.
 
     `entorno` es de donde el Secret Broker lee secretos y tokens (por defecto `os.environ`, del que
     los retira al leerlos); `transporte_saliente` y `resolutor` permiten simular las APIs externas y
-    el DNS en las pruebas; `aprobaciones`, el almacén de solicitudes (por defecto, Postgres).
+    el DNS en las pruebas; `aprobaciones`, el almacén de solicitudes (por defecto, Postgres);
+    `identidad`, las cuentas de personas (por defecto, en Postgres; SPEC-0009).
 
     Cada módulo nuevo agrega aquí su router bajo `PREFIJO_API`, antes del montaje del frontend.
     """
@@ -63,6 +67,7 @@ def crear_app(
     # Con dependencias de prueba y sin almacén, la conexión nunca se abre: lo que pide aprobación
     # responde 503, que es lo que pasaría con la base caída.
     puerta = crear_puerta(settings.aprobacion_config, aprobaciones or AlmacenPostgres(conexion))
+    identidad = identidad or Identidad(AlmacenPersonasPostgres(conexion))
     # Toda salida de red pasa por aquí (SPEC-0004 RF-02); el broker y el egreso web la comparten.
     salida = crear_salida(
         settings.egresos_config,
@@ -101,6 +106,7 @@ def crear_app(
             except (ServicioNoDisponible, TimeoutError):
                 # Arranca igual (SPEC-0001 RF-04): migra antes de la primera consulta.
                 logger.warning("Base caída al arrancar: las migraciones quedan para después")
+            await _avisar_sin_cuentas(identidad)
         # Registra en el DLP las variantes de los secretos antes de la primera petición.
         await broker.preparar()
         try:
@@ -119,9 +125,12 @@ def crear_app(
     app.state.puerta = puerta
     app.state.agentes = broker.agentes
     app.state.servidor_mcp = servidor_mcp
+    app.state.identidad = identidad
     registrar_manejadores(app)
+    registrar(app)  # 401 y 403 de las personas (SPEC-0009)
     # Orden: el último agregado envuelve a los demás. Tope adentro de CORS (el 413 sale con CORS) y
     # el registro de acceso afuera de todo (también registra los 413).
+    app.add_middleware(SinCache)  # SPEC-0009 E19
     app.add_middleware(TopePeticion)
     if settings.origenes_frontend:  # RF-07: sin origen configurado, sin CORS
         app.add_middleware(
@@ -139,11 +148,24 @@ def crear_app(
     app.include_router(router_inyeccion, prefix=PREFIJO_API)  # módulo 4 (SPEC-0005)
     app.include_router(router_aprobacion, prefix=PREFIJO_API)  # módulo 5 (SPEC-0006)
     app.include_router(router_mcp, prefix=PREFIJO_API)  # servidor MCP (SPEC-0007)
+    app.include_router(router_identidad, prefix=PREFIJO_API)  # personas (SPEC-0009)
 
     # Siempre al final: el frontend responde solo lo que ninguna ruta de la API tomó (RF-03).
     if frontend_disponible(settings.frontend_dist):
         app.mount("/", FrontendEstatico(directory=settings.frontend_dist), name="frontend")
     return app
+
+
+async def _avisar_sin_cuentas(identidad: Identidad) -> None:
+    """SPEC-0009: sin cuentas nadie entra al dashboard; se avisa una vez, al arrancar."""
+    try:
+        if not await asyncio.wait_for(identidad.hay_cuentas(), MIGRAR_AL_ARRANCAR_S):
+            logger.warning(
+                "No hay cuentas de personas: crea la primera con "
+                "`python -m app.identidad crear <usuario> --rol aprobador`"
+            )
+    except (ServicioNoDisponible, TimeoutError):
+        pass
 
 
 def _conectar_puerta(puerta: Puerta, broker: SecretBroker) -> None:

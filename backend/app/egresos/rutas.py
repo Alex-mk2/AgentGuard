@@ -2,12 +2,13 @@
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Body, Header, Request
+from fastapi import APIRouter, Body, Depends, Header, Request
 from fastapi.responses import JSONResponse
 
 from app.agentes import token_bearer
 from app.aprobacion import CABECERA_APROBACION, Pendiente
 from app.egresos.web import EgresoWeb, ErrorEgreso
+from app.identidad import Persona, lector
 from app.inyeccion import CABECERA_SESION
 
 router = APIRouter(prefix="/egresos", tags=["egresos"])
@@ -47,16 +48,8 @@ async def peticion(
 
 
 @router.get("/estado", responses={401: {}})
-async def estado(
-    request: Request, authorization: Annotated[str | None, Header()] = None
-) -> JSONResponse:
+async def estado(request: Request, _: Annotated[Persona, Depends(lector)]) -> JSONResponse:
     egreso = _egreso(request)
-    if not egreso.registro.es_admin(token_bearer(authorization)):
-        return JSONResponse(
-            status_code=401,
-            content={"detail": "Token de administración inválido"},
-            headers={"WWW-Authenticate": "Bearer"},
-        )
     contenido = egreso.salida.estado()
     contenido["web"] = {
         id_agente: [str(entrada) for entrada in egreso.permitidos(agente).entradas]

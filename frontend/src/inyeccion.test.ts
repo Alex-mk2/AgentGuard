@@ -70,7 +70,8 @@ test("spec0005_e12_singular", () => {
 test("spec0005_e12_401_sin_respuesta_y_forma_rara", () => {
   const sinToken = interpretarInyeccion({ tipo: "ok", status: 401, cuerpo: { detail: "x" } });
   const caida = interpretarInyeccion({ tipo: "sin_respuesta" });
-  assert.ok(!sinToken.ok && sinToken.error.includes("Token"));
+  // SPEC-0009: un 401 ahora es la sesión de la persona que venció, no un token inválido.
+  assert.ok(!sinToken.ok && sinToken.error.includes("sesión venció"));
   assert.ok(!caida.ok && caida.error.includes("no responde"));
   assert.equal(interpretarInyeccion({ tipo: "ok", status: 200, cuerpo: { configurado: true } }).ok, false);
   assert.equal(interpretarInyeccion({ tipo: "ok", status: 503, cuerpo: ESTADO }).ok, false);

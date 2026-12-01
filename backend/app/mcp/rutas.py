@@ -6,10 +6,11 @@ antes de autenticar no revela nada del protocolo ni de las herramientas.
 
 from typing import Annotated
 
-from fastapi import APIRouter, Header, Request, Response
+from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.responses import JSONResponse
 
 from app.agentes import Agente, token_bearer
+from app.identidad import Persona, lector
 from app.inyeccion import Contenida
 from app.mcp.protocolo import (
     VERSIONES,
@@ -144,11 +145,6 @@ async def cerrar(
 
 
 @router.get("/estado", responses={401: {}})
-async def estado(
-    request: Request, authorization: Annotated[str | None, Header()] = None
-) -> JSONResponse:
-    """E18, con el token de administración."""
-    servidor = _servidor(request)
-    if not servidor.registro.es_admin(token_bearer(authorization)):
-        return _detalle(401, "Token de administración inválido", {"WWW-Authenticate": "Bearer"})
-    return JSONResponse(content=servidor.estado())
+async def estado(request: Request, _: Annotated[Persona, Depends(lector)]) -> JSONResponse:
+    """E18, para una persona con sesión (SPEC-0009)."""
+    return JSONResponse(content=_servidor(request).estado())

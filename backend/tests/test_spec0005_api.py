@@ -17,9 +17,9 @@ from app.main import crear_app
 from tests.dobles.aprobaciones import AlmacenMemoria
 from tests.dobles.dependencias import DobleDependencia
 from tests.egresos_util import ResolutorFalso, escribir_egresos
+from tests.identidad_util import APROBADOR, identidad_de_prueba
 from tests.secretos_util import (
     CONFIG,
-    TOKEN_ADMIN,
     TOKEN_LECTOR,
     TOKEN_SOPORTE,
     ApiFalsa,
@@ -29,7 +29,8 @@ from tests.secretos_util import (
 
 SOPORTE = {"Authorization": f"Bearer {TOKEN_SOPORTE}"}
 LECTOR = {"Authorization": f"Bearer {TOKEN_LECTOR}"}
-ADMIN = {"Authorization": f"Bearer {TOKEN_ADMIN}"}
+# SPEC-0009: una persona con sesión, no el token de administración (eliminado, D-02).
+ADMIN = APROBADOR
 CABECERA = "X-AgentGuard-Sesion"
 ISSUE = "/api/v1/secretos/acciones/github.crear_issue"
 ECO = "/api/v1/secretos/acciones/eco.query"
@@ -91,6 +92,7 @@ def armar(
         transporte_saliente=api.transporte,
         resolutor=ResolutorFalso(),
         aprobaciones=AlmacenMemoria(),
+        identidad=identidad_de_prueba(),
     )
     return TestClient(app, raise_server_exceptions=False)
 

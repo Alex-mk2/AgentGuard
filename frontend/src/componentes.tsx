@@ -2,7 +2,7 @@
 // La lógica vive en diseno.ts para probarla sin JSX.
 
 import { useRef } from "react";
-import type { CSSProperties, FormEvent, ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import { contarLineas, fichasJson } from "./diseno.ts";
 import type { Cifra, Tono } from "./diseno.ts";
@@ -20,39 +20,18 @@ export function TituloPagina({ titulo, bajada, children }: { titulo: string; baj
   );
 }
 
-interface PropsAcceso {
-  id: string;
-  token: string;
-  setToken: (token: string) => void;
+interface PropsActualizar {
   consultando: boolean;
   cargado: boolean;
   alEnviar: () => void;
 }
 
-/** El token de administración: vive en el estado del componente que lo usa, nunca en localStorage. */
-export function AccesoAdmin({ id, token, setToken, consultando, cargado, alEnviar }: PropsAcceso) {
-  function enviar(evento: FormEvent) {
-    evento.preventDefault();
-    alEnviar();
-  }
+/** SPEC-0009: la sesión ya autentica; la pantalla carga sola y aquí se vuelve a consultar. */
+export function Actualizar({ consultando, cargado, alEnviar }: PropsActualizar) {
   return (
-    <form onSubmit={enviar} className="acceso">
-      <label htmlFor={id} className="oculto">
-        Token de administración
-      </label>
-      <input
-        id={id}
-        type="password"
-        className="campo"
-        autoComplete="off"
-        placeholder="Token de administración"
-        value={token}
-        onChange={(evento) => setToken(evento.target.value)}
-      />
-      <button type="submit" className="principal" disabled={consultando}>
-        {consultando ? "Consultando…" : cargado ? "Actualizar" : "Consultar"}
-      </button>
-    </form>
+    <button type="button" className="principal" disabled={consultando} onClick={alEnviar}>
+      {consultando ? "Consultando…" : cargado ? "Actualizar" : "Consultar"}
+    </button>
   );
 }
 

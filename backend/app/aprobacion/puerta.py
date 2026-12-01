@@ -194,7 +194,10 @@ class Puerta:
             raise Rechazada(404, "Solicitud desconocida")
         return solicitud.vigente(self.reloj())
 
-    async def decidir(self, id_solicitud: str, aprobar: bool, nota: str | None) -> Solicitud:
+    async def decidir(
+        self, id_solicitud: str, aprobar: bool, nota: str | None, por: str
+    ) -> Solicitud:
+        """`por`: el usuario de la persona que decide (SPEC-0009 E6)."""
         almacen = self._almacen()
         if await almacen.obtener(id_solicitud) is None:
             raise Rechazada(404, "Solicitud desconocida")
@@ -203,13 +206,19 @@ class Puerta:
             id_solicitud,
             "aprobada" if aprobar else "negada",
             None if nota is None else sanear(nota)[0],
-            "admin",
+            por,
             ahora,
             ahora + timedelta(minutes=self.config.minutos_boleto),
         )
         if decidida is None:
             raise Rechazada(409, "La solicitud ya no está pendiente")
-        _auditar(decidida.agente, decidida.destino, decidida.estado, solicitud=id_solicitud[:8])
+        _auditar(
+            decidida.agente,
+            decidida.destino,
+            decidida.estado,
+            solicitud=id_solicitud[:8],
+            por=por,
+        )
         return decidida
 
     async def estado(self) -> dict[str, Any]:

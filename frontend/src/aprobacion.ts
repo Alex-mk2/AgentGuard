@@ -3,6 +3,7 @@
 import type { Respuesta } from "./api/cliente.ts";
 import type { Cifra, Tono } from "./diseno.ts";
 import { nombreOrigen } from "./inyeccion.ts";
+import { mensajeAcceso } from "./identidad.ts";
 
 export type { Cifra, Tono };
 
@@ -107,7 +108,8 @@ function sinRespuesta<T>(respuesta: Respuesta): Resultado<T> | null {
   if (respuesta.tipo === "sin_respuesta") {
     return { ok: false, error: "La API no responde. Revisa que AgentGuard esté en marcha." };
   }
-  if (respuesta.status === 401) return { ok: false, error: "Token de administración inválido." };
+  const acceso = mensajeAcceso(respuesta.status);
+  if (acceso) return { ok: false, error: acceso };
   if (respuesta.status === 503) {
     return {
       ok: false,

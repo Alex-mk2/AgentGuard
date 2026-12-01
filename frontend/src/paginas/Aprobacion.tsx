@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { enviar, obtener } from "../api/cliente.ts";
-import { AccesoAdmin, Cifras, Esqueleto, Ficha, TituloPagina, Vacio } from "../componentes.tsx";
+import { Actualizar, Cifras, Esqueleto, Ficha, TituloPagina, Vacio } from "../componentes.tsx";
 import {
   cifras,
   cuerpoDecision,
@@ -22,27 +22,26 @@ import {
   tonoEstado,
 } from "../aprobacion.ts";
 import type { Decision, EstadoAprobacion, Solicitud } from "../aprobacion.ts";
+import { puedeDecidir } from "../identidad.ts";
+import type { Persona } from "../identidad.ts";
 import { nombreRegla } from "../inyeccion.ts";
-import { cabeceraAdmin } from "../secretos.ts";
 
-/** Bandeja de aprobación humana (SPEC-0006 E5–E7, E15). El token vive solo en este componente. */
-export function Aprobacion() {
-  const [token, setToken] = useState("");
+/** Bandeja de aprobación humana (SPEC-0006 E5–E7, E15). Carga con la sesión de la persona (SPEC-0009). */
+export function Aprobacion({ persona }: { persona: Persona }) {
   const [solicitudes, setSolicitudes] = useState<Solicitud[] | null>(null);
   const [estado, setEstado] = useState<EstadoAprobacion | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [consultando, setConsultando] = useState(false);
+  const [consultando, setConsultando] = useState(true);
+
+  useEffect(() => {
+    void cargar();
+  }, []);
 
   async function cargar(): Promise<void> {
-    const cabeceras = cabeceraAdmin(token);
-    if (!cabeceras) {
-      setError("Ingresa el token de administración.");
-      return;
-    }
     setConsultando(true);
     const [bandeja, resumen] = await Promise.all([
-      obtener("/aprobacion/solicitudes", cabeceras),
-      obtener("/aprobacion/estado", cabeceras),
+      obtener("/aprobacion/solicitudes"),
+      obtener("/aprobacion/estado"),
     ]);
     setConsultando(false);
     const lista = interpretarSolicitudes(bandeja);
@@ -53,10 +52,8 @@ export function Aprobacion() {
   }
 
   async function decidir(id: string, decision: Decision, nota: string): Promise<string | null> {
-    const cabeceras = cabeceraAdmin(token);
-    if (!cabeceras) return "Ingresa el token de administración.";
     const resultado = interpretarDecision(
-      await enviar(`/aprobacion/solicitudes/${encodeURIComponent(id)}/decision`, cuerpoDecision(decision, nota), cabeceras),
+      await enviar(`/aprobacion/solicitudes/${encodeURIComponent(id)}/decision`, cuerpoDecision(decision, nota)),
     );
     await cargar();
     return resultado.ok ? null : resultado.error;
@@ -82,10 +79,7 @@ export function Aprobacion() {
           </>
         }
       >
-        <AccesoAdmin
-          id="token-admin-aprobacion"
-          token={token}
-          setToken={setToken}
+        <Actualizar
           consultando={consultando}
           cargado={solicitudes !== null}
           alEnviar={() => void cargar()}
@@ -99,12 +93,12 @@ export function Aprobacion() {
       )}
 
       {solicitudes ? (
-        <Bandeja solicitudes={solicitudes} estado={estado} decidir={decidir} />
+        <Bandeja solicitudes={solicitudes} estado={estado} decidir={decidir} decide={puedeDecidir(persona)} />
       ) : consultando ? (
         <Esqueleto filas={4} />
       ) : (
         !error && (
-          <Vacio icono="aprobacion" titulo="Ingresa el token para ver la bandeja">
+          <Vacio icono="aprobacion" titulo="Sin datos todavía">
             Aquí esperan las acciones que necesitan que una persona las apruebe o las niegue.
           </Vacio>
         )
@@ -117,9 +111,10 @@ interface PropsBandeja {
   solicitudes: Solicitud[];
   estado: EstadoAprobacion | null;
   decidir: (id: string, decision: Decision, nota: string) => Promise<string | null>;
+  decide: boolean;
 }
 
-function Bandeja({ solicitudes, estado, decidir }: PropsBandeja) {
+function Bandeja({ solicitudes, estado, decidir, decide }: PropsBandeja) {
   const abiertas = pendientes(solicitudes);
   const cerradas = decididas(solicitudes);
   return (
@@ -150,7 +145,7 @@ function Bandeja({ solicitudes, estado, decidir }: PropsBandeja) {
       </div>
 
       {abiertas.length > 0 ? (
-        abiertas.map((solicitud) => <TarjetaPendiente key={solicitud.id} solicitud={solicitud} decidir={decidir} />)
+        abiertas.map((solicitud) => <TarjetaPendiente key={solicitud.id} solicitud={solicitud} decidir={decidir} decide={decide} />)
       ) : (
         <Vacio icono="escudo" titulo="Nada espera tu decisión">
           Cuando un agente intente una acción que necesita aprobación, aparecerá aquí.
@@ -168,6 +163,7 @@ function Bandeja({ solicitudes, estado, decidir }: PropsBandeja) {
                   <th scope="col">Agente</th>
                   <th scope="col">Acción</th>
                   <th scope="col">Estado</th>
+                  <th scope="col">Decidió</th>
                   <th scope="col">Nota</th>
                 </tr>
               </thead>
@@ -184,6 +180,7 @@ function Bandeja({ solicitudes, estado, decidir }: PropsBandeja) {
                     <td>
                       <Ficha tono={tonoEstado(solicitud.estado)}>{nombreEstado(solicitud.estado)}</Ficha>
                     </td>
+                    <td className="mono">{solicitud.decidida_por ?? "—"}</td>
                     <td className="suave">{solicitud.nota ?? "—"}</td>
                   </tr>
                 ))}
@@ -196,7 +193,15 @@ function Bandeja({ solicitudes, estado, decidir }: PropsBandeja) {
   );
 }
 
-function TarjetaPendiente({ solicitud, decidir }: { solicitud: Solicitud; decidir: PropsBandeja["decidir"] }) {
+function TarjetaPendiente({
+  solicitud,
+  decidir,
+  decide,
+}: {
+  solicitud: Solicitud;
+  decidir: PropsBandeja["decidir"];
+  decide: boolean;
+}) {
   const [nota, setNota] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -257,6 +262,7 @@ function TarjetaPendiente({ solicitud, decidir }: { solicitud: Solicitud; decidi
         <p className="suave">Sin parámetros.</p>
       )}
 
+      {decide ? (
       <div className="decision">
         <label htmlFor={idNota} className="oculto">
           Nota (opcional)
@@ -276,6 +282,9 @@ function TarjetaPendiente({ solicitud, decidir }: { solicitud: Solicitud; decidi
           Negar
         </button>
       </div>
+      ) : (
+        <p className="ayuda">Tu rol es de lectura: una persona con rol de aprobador decide esta solicitud.</p>
+      )}
       {error && (
         <p className="error" role="alert">
           {error}

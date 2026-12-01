@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from app.core.config import Settings
 from app.main import crear_app
 from tests.dobles.dependencias import DobleDependencia
+from tests.identidad_util import identidad_de_prueba
 
 INDEX = "<!doctype html><title>AgentGuard</title>"
 
@@ -24,7 +25,10 @@ def cliente_web(
     (dist / "assets" / "app.js").write_text("console.log(1)", encoding="utf-8")
     (tmp_path / ".env").write_text("DATABASE_URL=secreto-fuera-de-dist", encoding="utf-8")
     settings = settings_prueba.model_copy(update={"frontend_dist": dist})
-    with TestClient(crear_app(settings, [postgres]), raise_server_exceptions=False) as cliente:
+    with TestClient(
+        crear_app(settings, [postgres], identidad=identidad_de_prueba()),
+        raise_server_exceptions=False,
+    ) as cliente:
         yield cliente
 
 

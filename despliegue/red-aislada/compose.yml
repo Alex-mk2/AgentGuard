@@ -43,7 +43,6 @@ services:
     environment:
       # Lo sensible llega por archivo (fix/entorno-secretos): nada en el compose ni en docker inspect.
       DATABASE_URL_FILE: /run/secrets/database_url
-      AGENTGUARD_ADMIN_TOKEN_FILE: /run/secrets/admin_token
       AGENTGUARD_AGENTE_DEMO_FILE: /run/secrets/agente_demo
       # Secretos de terceros, igual: un archivo en secretos/, una entrada en `secrets` y aquí
       # AGENTGUARD_SECRETO_<NOMBRE>_FILE. Por ejemplo:
@@ -53,7 +52,7 @@ services:
       EGRESOS_CONFIG: /srv/config/egresos.json
       # INYECCION_CONFIG: /srv/config/inyeccion.json
       # APROBACION_CONFIG: /srv/config/aprobacion.json
-    secrets: [admin_token, agente_demo, database_url]
+    secrets: [agente_demo, database_url]
     volumes:
       - "../../config/acciones.json:/srv/config/acciones.json:ro"
       - "../../config/egresos.json:/srv/config/egresos.json:ro"
@@ -101,8 +100,6 @@ networks:
 
 # Generados por preparar.sh (ignorados por git).
 secrets:
-  admin_token:
-    file: ./secretos/admin_token
   agente_demo:
     file: ./secretos/agente_demo
   db_password:

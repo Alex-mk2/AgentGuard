@@ -19,6 +19,7 @@ from app.egresos.salida import MAX_BYTES_RESPUESTA
 from app.main import crear_app
 from tests.dobles.dependencias import DobleDependencia
 from tests.egresos_util import IP_GITHUB, ResolutorFalso, escribir_egresos
+from tests.identidad_util import APROBADOR, identidad_de_prueba
 from tests.secretos_util import (
     CONFIG,
     ECO_KEY,
@@ -64,6 +65,7 @@ def cliente_broker(
         entorno=entorno(),
         transporte_saliente=api.transporte,
         resolutor=ResolutorFalso(),
+        identidad=identidad_de_prueba(),
     )
     with TestClient(app, raise_server_exceptions=False) as cliente:
         yield cliente
@@ -304,12 +306,11 @@ def test_spec0003_e12_secreto_no_cargado_503(
         entorno=variables,
         transporte_saliente=api.transporte,
         resolutor=ResolutorFalso(),
+        identidad=identidad_de_prueba(),
     )
     with TestClient(app) as cliente:
         assert pedir(cliente).status_code == 503
-        estado = cliente.get(
-            "/api/v1/secretos/estado", headers={"Authorization": f"Bearer {TOKEN_ADMIN}"}
-        )
+        estado = cliente.get("/api/v1/secretos/estado", headers=APROBADOR)
     accion = next(a for a in estado.json()["acciones"] if a["id"] == "github.crear_issue")
     assert accion["disponible"] is False
 
@@ -321,9 +322,7 @@ def test_spec0003_rf01_sin_configuracion_503(cliente: TestClient) -> None:
 
 
 def test_spec0003_e11_estado_para_admin_sin_valores(cliente_broker: TestClient) -> None:
-    respuesta = cliente_broker.get(
-        "/api/v1/secretos/estado", headers={"Authorization": f"Bearer {TOKEN_ADMIN}"}
-    )
+    respuesta = cliente_broker.get("/api/v1/secretos/estado", headers=APROBADOR)
     assert respuesta.status_code == 200
     estado = respuesta.json()
     assert estado["configurado"] is True
@@ -350,10 +349,10 @@ def test_spec0003_e15_secreto_compartido_avisa(
             "egresos_config": escribir_egresos(tmp_path),
         }
     )
-    with TestClient(crear_app(settings, [postgres], entorno=entorno())) as cliente:
-        estado = cliente.get(
-            "/api/v1/secretos/estado", headers={"Authorization": f"Bearer {TOKEN_ADMIN}"}
-        ).json()
+    with TestClient(
+        crear_app(settings, [postgres], entorno=entorno(), identidad=identidad_de_prueba())
+    ) as cliente:
+        estado = cliente.get("/api/v1/secretos/estado", headers=APROBADOR).json()
     (secreto,) = estado["secretos"]
     assert secreto["compartido"] is True and len(secreto["acciones"]) == 2
     assert any("github_token" in aviso for aviso in estado["avisos"])

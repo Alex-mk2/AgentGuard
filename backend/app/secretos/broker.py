@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel
 
-from app.agentes import Agente, RegistroAgentes
+from app.agentes import AVISO_ADMIN_OBSOLETO, Agente, RegistroAgentes
 from app.aprobacion import Motivo, Puerta, Rechazada
 from app.egresos import (
     Bloqueado,
@@ -301,8 +301,8 @@ class SecretBroker:
             for nombre, veces in sorted(usos.items())
             if veces > 1
         ]
-        if not self.agentes.identidades.admin_cargado:
-            avisos.append("No hay token de administración cargado.")
+        if self.agentes.identidades.admin_obsoleto:
+            avisos.append(AVISO_ADMIN_OBSOLETO)
         bloqueadas = {a.id for a in self.config.acciones if not self.salida.permite(a.url)}
         if bloqueadas:
             avisos.append(
@@ -374,7 +374,7 @@ def crear_broker(
 ) -> SecretBroker:
     """Sin ruta, o con una configuración inválida, el broker queda apagado y AgentGuard arranca
     igual (RF-01). El error va al log y a `/estado`, sin valores. El registro de agentes queda
-    vacío, pero el token de administración se carga igual."""
+    vacío, pero la variable obsoleta del token de administración se retira igual."""
     fuente = FuenteEntorno(entorno)
     if ruta is None:
         sin_agentes = RegistroAgentes([], entorno)

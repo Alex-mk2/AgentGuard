@@ -2,10 +2,11 @@
 
 from typing import Annotated, Any, get_args
 
-from fastapi import APIRouter, Body, Header, Path, Request
+from fastapi import APIRouter, Body, Depends, Header, Path, Request
 from fastapi.responses import JSONResponse, Response
 
 from app.agentes import Agente, RegistroAgentes, token_bearer
+from app.identidad import Persona, aprobador, lector, tiene_cookie
 from app.inyeccion.config import ORIGENES
 from app.inyeccion.contencion import CABECERA_SESION, Contencion, Contenida
 from app.inyeccion.reglas import Tipo
@@ -148,25 +149,22 @@ async def cerrar_sesion(
     id_sesion: Annotated[str, Path(max_length=128)],
     authorization: Annotated[str | None, Header()] = None,
 ) -> Response:
-    """E9. El agente dueño cierra la suya; la administración, cualquiera (también la implícita)."""
-    contencion, registro = _contencion(request), _agentes(request)
-    token = token_bearer(authorization)
-    if registro.es_admin(token):
-        agente = None
+    """E9. El agente dueño cierra la suya; una persona `aprobador`, cualquiera (también la
+    implícita). Con la cookie manda la persona, aunque llegue además un token: no se mezclan."""
+    contencion = _contencion(request)
+    if tiene_cookie(request):
+        agente, por = None, (await aprobador(request)).usuario
     else:
-        agente = registro.identificar(token)
+        agente = _agentes(request).identificar(token_bearer(authorization))
         if agente is None:
             return _sin_token()
-    if not contencion.cerrar(id_sesion, agente):
+        por = agente.id
+    if not contencion.cerrar(id_sesion, agente, por):
         return _error(404, "Sesión desconocida")
     return Response(status_code=204)
 
 
 @router.get("/estado", responses={401: {}})
-async def estado(
-    request: Request, authorization: Annotated[str | None, Header()] = None
-) -> JSONResponse:
+async def estado(request: Request, _: Annotated[Persona, Depends(lector)]) -> JSONResponse:
     registro = _agentes(request)
-    if not registro.es_admin(token_bearer(authorization)):
-        return _error(401, "Token de administración inválido", {"WWW-Authenticate": "Bearer"})
     return JSONResponse(content=_contencion(request).estado(list(registro.definiciones.values())))

@@ -15,6 +15,8 @@ SECRETO = "secreto-falso-de-prueba-no-real-1234567890abcdef"  # gitleaks:allow
 ECO_KEY = "eco-clave-falsa-de-prueba-no-real-123"  # gitleaks:allow
 TOKEN_SOPORTE = "token-agente-soporte-0123456789"
 TOKEN_LECTOR = "token-agente-lector-0123456789ab"
+# El token de administración ya no existe (SPEC-0009 D-02): se conserva el valor para probar
+# que ya no abre ninguna ruta.
 TOKEN_ADMIN = "token-de-administracion-0123456789"
 
 CONFIG: dict[str, Any] = {
@@ -68,7 +70,6 @@ def entorno(**extra: str) -> dict[str, str]:
         "AGENTGUARD_SECRETO_ECO_KEY": ECO_KEY,
         "AGENTGUARD_AGENTE_SOPORTE": TOKEN_SOPORTE,
         "AGENTGUARD_AGENTE_LECTOR": TOKEN_LECTOR,
-        "AGENTGUARD_ADMIN_TOKEN": TOKEN_ADMIN,
     }
     base.update(extra)
     return base

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { cabeceraAdmin, estadoAccion, interpretarEstado, resumen } from "./secretos.ts";
+import { estadoAccion, interpretarEstado, resumen } from "./secretos.ts";
 import type { EstadoBroker } from "./secretos.ts";
 
 const ESTADO: EstadoBroker = {
@@ -41,7 +41,8 @@ test("spec0003_e11_estado_200", () => {
 test("spec0003_e11_401_y_sin_respuesta", () => {
   const sinToken = interpretarEstado({ tipo: "ok", status: 401, cuerpo: { detail: "x" } });
   const caida = interpretarEstado({ tipo: "sin_respuesta" });
-  assert.ok(!sinToken.ok && sinToken.error.includes("Token"));
+  // SPEC-0009: un 401 ahora es la sesión de la persona que venció, no un token inválido.
+  assert.ok(!sinToken.ok && sinToken.error.includes("sesión venció"));
   assert.ok(!caida.ok && caida.error.includes("no responde"));
 });
 
@@ -54,11 +55,6 @@ test("spec0003_rf01_sin_configurar", () => {
     resumen({ ...ESTADO, configurado: false, acciones: [], agentes: [] }),
     "El Secret Broker no está configurado.",
   );
-});
-
-test("spec0003_e11_cabecera_de_admin", () => {
-  assert.deepEqual(cabeceraAdmin("  abc  "), { Authorization: "Bearer abc" });
-  assert.equal(cabeceraAdmin("   "), null);
 });
 
 test("spec0004_e3_estado_de_cada_accion", () => {

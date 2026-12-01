@@ -3,11 +3,12 @@ catálogo de herramientas selladas del agente."""
 
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Body, Header, Path, Query, Request
+from fastapi import APIRouter, Body, Depends, Header, Path, Query, Request
 from fastapi.responses import JSONResponse
 
 from app.agentes import token_bearer
 from app.aprobacion import CABECERA_APROBACION, Pendiente
+from app.identidad import Persona, lector
 from app.inyeccion import CABECERA_SESION
 from app.secretos.broker import ErrorBroker, RespuestaAccion, SecretBroker
 from app.secretos.catalogo import catalogo_mcp, manifiesto_triada
@@ -84,14 +85,6 @@ async def herramientas(
 
 
 @router.get("/estado", responses={401: {}})
-async def estado(
-    request: Request, authorization: Annotated[str | None, Header()] = None
-) -> JSONResponse:
-    broker = _broker(request)
-    if not broker.agentes.es_admin(token_bearer(authorization)):
-        return JSONResponse(
-            status_code=401,
-            content={"detail": "Token de administración inválido"},
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    return JSONResponse(content=broker.estado())
+async def estado(request: Request, _: Annotated[Persona, Depends(lector)]) -> JSONResponse:
+    """E11, para una persona con sesión (SPEC-0009)."""
+    return JSONResponse(content=_broker(request).estado())

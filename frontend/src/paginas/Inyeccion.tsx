@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { obtener } from "../api/cliente.ts";
-import { AccesoAdmin, Cifras, Esqueleto, Ficha, TituloPagina, Vacio } from "../componentes.tsx";
+import { Actualizar, Cifras, Esqueleto, Ficha, TituloPagina, Vacio } from "../componentes.tsx";
 import {
   cifrasInyeccion,
   interpretarInyeccion,
@@ -13,23 +13,20 @@ import {
   tonoModo,
 } from "../inyeccion.ts";
 import type { EstadoInyeccion } from "../inyeccion.ts";
-import { cabeceraAdmin } from "../secretos.ts";
 
-/** Contención de prompt injection (SPEC-0005 E12, E13). El token vive solo en este componente. */
+/** Contención de prompt injection (SPEC-0005 E12, E13). Carga con la sesión de la persona (SPEC-0009). */
 export function Inyeccion() {
-  const [token, setToken] = useState("");
   const [estado, setEstado] = useState<EstadoInyeccion | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [consultando, setConsultando] = useState(false);
+  const [consultando, setConsultando] = useState(true);
+
+  useEffect(() => {
+    void consultar();
+  }, []);
 
   async function consultar() {
-    const cabeceras = cabeceraAdmin(token);
-    if (!cabeceras) {
-      setError("Ingresa el token de administración.");
-      return;
-    }
     setConsultando(true);
-    const resultado = interpretarInyeccion(await obtener("/inyeccion/estado", cabeceras));
+    const resultado = interpretarInyeccion(await obtener("/inyeccion/estado"));
     setConsultando(false);
     setEstado(resultado.ok ? resultado.estado : null);
     setError(resultado.ok ? null : resultado.error);
@@ -41,10 +38,7 @@ export function Inyeccion() {
         titulo="Contención de prompt injection"
         bajada="Todo contenido externo que entra al contexto de un agente contamina su sesión, y una sesión contaminada pierde las acciones con efecto, se haya detectado la inyección o no. Aquí se ve qué se contuvo, nunca el contenido."
       >
-        <AccesoAdmin
-          id="token-admin-inyeccion"
-          token={token}
-          setToken={setToken}
+        <Actualizar
           consultando={consultando}
           cargado={estado !== null}
           alEnviar={() => void consultar()}
@@ -63,7 +57,7 @@ export function Inyeccion() {
         <Esqueleto />
       ) : (
         !error && (
-          <Vacio icono="inyeccion" titulo="Ingresa el token para ver la contención">
+          <Vacio icono="inyeccion" titulo="Sin datos todavía">
             Sesiones activas, cuáles quedaron contaminadas y qué detectó cada regla.
           </Vacio>
         )

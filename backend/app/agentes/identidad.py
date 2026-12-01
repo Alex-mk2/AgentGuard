@@ -1,4 +1,7 @@
-"""Tokens de agente y de administración (SPEC-0003 H2, RF-04, E4; compartido desde SPEC-0004).
+"""Tokens de agente (SPEC-0003 H2, RF-04, E4; compartido desde SPEC-0004).
+
+El token de administración se eliminó en SPEC-0009 (D-02): las personas entran con su cuenta
+(`app.identidad`). Si la variable sigue definida, se retira del entorno igual y se avisa.
 
 Se guardan como SHA-256 y se comparan en tiempo constante contra **todos** los agentes, sin cortar
 al primero que calce: el tiempo de respuesta no dice si un agente existe. Los tokens son aleatorios
@@ -15,7 +18,11 @@ from app.agentes.modelo import Agente
 logger = logging.getLogger("agentguard.agentes")
 
 PREFIJO_AGENTE = "AGENTGUARD_AGENTE_"
-VARIABLE_ADMIN = "AGENTGUARD_ADMIN_TOKEN"
+VARIABLE_ADMIN_OBSOLETA = "AGENTGUARD_ADMIN_TOKEN"
+AVISO_ADMIN_OBSOLETO = (
+    f"{VARIABLE_ADMIN_OBSOLETA} ya no se usa: bórrala; para scripts, crea una cuenta «lector» "
+    "con `python -m app.identidad`."
+)
 MINIMO_TOKEN = 16
 _RELLENO = hashlib.sha256(b"agentguard: agente sin token cargado").digest()
 
@@ -48,7 +55,8 @@ class Identidades:
         self._agentes: dict[str, bytes | None] = {
             agente.id: _leer(entorno, variable_de_agente(agente.id)) for agente in agentes
         }
-        self._admin = _leer(entorno, VARIABLE_ADMIN)
+        # SPEC-0009 D-02: se lee solo para retirarla del entorno; su valor no se guarda.
+        self.admin_obsoleto = _leer(entorno, VARIABLE_ADMIN_OBSOLETA) is not None
 
     def agente(self, token: str | None) -> str | None:
         """El id del agente dueño del token, o `None`."""
@@ -61,13 +69,5 @@ class Identidades:
                 encontrado = id_agente
         return encontrado
 
-    def es_admin(self, token: str | None) -> bool:
-        coincide = hmac.compare_digest(_hash(token or ""), self._admin or _RELLENO)
-        return coincide and self._admin is not None and bool(token)
-
     def token_cargado(self, id_agente: str) -> bool:
         return self._agentes.get(id_agente) is not None
-
-    @property
-    def admin_cargado(self) -> bool:
-        return self._admin is not None

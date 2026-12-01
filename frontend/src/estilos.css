@@ -240,6 +240,11 @@ pre {
     display: none;
   }
 
+  .menu-persona {
+    margin-top: 0.5rem;
+    padding: 0.5rem 0 0;
+  }
+
   .menu-entrada {
     white-space: nowrap;
   }
@@ -564,14 +569,91 @@ button.principal:hover:not(:disabled) {
   color: var(--texto-suave);
 }
 
-.acceso {
-  display: flex;
-  gap: 0.5rem;
-  flex: 0 1 26rem;
+/* ---------- Sesión de la persona (SPEC-0009) ---------- */
+
+.ingreso {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 1.5rem 1rem;
+  box-sizing: border-box;
 }
 
-.acceso .campo {
+.ingreso-tarjeta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  width: 100%;
+  max-width: 24rem;
+  box-sizing: border-box;
+}
+
+.ingreso-tarjeta h1 {
+  margin: 0.5rem 0 0.25rem;
+  font-size: 1.15rem;
+}
+
+.ingreso-tarjeta label {
+  font-size: 0.85rem;
+  color: var(--texto-suave);
+}
+
+.ingreso-tarjeta .campo {
   min-width: 0;
+}
+
+.ingreso-tarjeta button {
+  margin-top: 0.4rem;
+}
+
+.ingreso-tarjeta .ayuda code {
+  overflow-wrap: anywhere;
+}
+
+.menu-persona {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.1rem 0.5rem;
+  margin-top: auto;
+  padding: 0.75rem 0.65rem;
+  border-top: 1px solid var(--borde);
+}
+
+.menu-persona-nombre {
+  font-size: 0.88rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-persona-rol {
+  grid-column: 1;
+  font-size: 0.76rem;
+  color: var(--texto-suave);
+}
+
+.menu-persona button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  font-size: 0.8rem;
+  padding: 0.25rem 0.6rem;
+}
+
+.menu-contador {
+  margin-left: auto;
+  min-width: 1.4rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--alerta-suave);
+  color: var(--alerta);
+  font: 600 0.75rem/1.4rem var(--mono);
+  text-align: center;
+}
+
+.menu-contador.atenuado {
+  opacity: 0.5;
 }
 
 .mono {
@@ -787,10 +869,6 @@ button.negar:hover:not(:disabled) {
 }
 
 @media (max-width: 36rem) {
-  .acceso {
-    flex-basis: 100%;
-  }
-
   .parametros > div {
     grid-template-columns: 1fr;
     gap: 0.2rem;

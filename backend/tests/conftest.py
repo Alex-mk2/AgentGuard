@@ -13,6 +13,7 @@ from pydantic import SecretStr
 from app.core.config import Settings
 from app.main import crear_app
 from tests.dobles.dependencias import DobleDependencia
+from tests.identidad_util import identidad_de_prueba
 
 HOSTS_LOCALES = {"localhost", "127.0.0.1", "::1"}
 
@@ -35,7 +36,7 @@ def postgres() -> DobleDependencia:
 
 @pytest.fixture
 def app(settings_prueba: Settings, postgres: DobleDependencia) -> FastAPI:
-    return crear_app(settings_prueba, [postgres])
+    return crear_app(settings_prueba, [postgres], identidad=identidad_de_prueba())
 
 
 @pytest.fixture

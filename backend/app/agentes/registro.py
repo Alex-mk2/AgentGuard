@@ -21,9 +21,6 @@ class RegistroAgentes:
         id_agente = self.identidades.agente(token)
         return None if id_agente is None else self.definiciones.get(id_agente)
 
-    def es_admin(self, token: str | None) -> bool:
-        return self.identidades.es_admin(token)
-
     def permitir(self, agente: Agente) -> float | None:
         """`None` si puede seguir; si no, los segundos que debe esperar (`429`)."""
         return self.limite.permitir(agente.id, agente.max_por_minuto)
