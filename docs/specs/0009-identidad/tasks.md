@@ -21,7 +21,7 @@
 | T15 | CI y despliegue: la prueba de `/proc` con `AGENTGUARD_SECRETO_CI_FILE`; quitar `admin_token` de la red aislada (`compose.yml`, `preparar.sh`); `.env.example`, override de ejemplo y comentarios del compose | `.github/workflows/ci.yml`, `despliegue/red-aislada/{compose.yml,preparar.sh}`, `.env.example`, `docker-compose*.yml` | T9 | D-02 | ✅ |
 | T16 | Documentación: README (cuentas, roles, cómo crear la primera, scripts con una cuenta `lector`, aviso de la variable eliminada, límite del proxy), `context.md`, SPEC-0006 (el aprobador ya tiene nombre), hoja de ruta y bitácora | `README.md`, `.claude/context.md`, `docs/specs/0006-human-in-the-loop/spec.md`, `docs/specs/hoja-de-ruta.md`, `.claude/PROGRESS.md` | T14, T15 | — | ✅ |
 | T17 | Suite completa: ruff, mypy, bandit, pip-audit, pytest, integración, `npm test`, build, gitleaks | — | T1–T16 | criterios de éxito | ✅ 771 unitarias, 24 de integración, 68 de frontend, build, ruff, mypy, bandit |
-| T18 | Validación manual con la imagen endurecida (la lista del plan) y CI en verde en el PR | — | T17 | criterios de éxito | ◐ imagen endurecida: CLI en distroless, 11/11 por HTTP, nada sensible en el log; falta el navegador y el CI |
+| T18 | Validación manual con la imagen endurecida (la lista del plan) y CI en verde en el PR | — | T17 | criterios de éxito | ✅ imagen endurecida: CLI en distroless, 11/11 por HTTP, nada sensible en el log; revisada en el navegador por Alex; CI en verde (PR #25) |
 
 ## Análisis
 - **Ruta crítica:** T1 → T3 → T4 → T5 → T6 → T7 → T10 → T17 → T18. El backend tiene que estar

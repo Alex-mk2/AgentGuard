@@ -584,7 +584,7 @@ button.principal:hover:not(:disabled) {
   flex-direction: column;
   gap: 0.6rem;
   width: 100%;
-  max-width: 24rem;
+  max-width: 26rem;
   box-sizing: border-box;
 }
 
@@ -606,7 +606,21 @@ button.principal:hover:not(:disabled) {
   margin-top: 0.4rem;
 }
 
-.ingreso-tarjeta .ayuda code {
+.ingreso-tarjeta .error {
+  margin: 0;
+}
+
+.ingreso-ayuda {
+  margin: 0.6rem 0 0;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--borde);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+/* Comandos para copiar (servidor MCP): se parten solo a la vista; al copiar salen en una línea. */
+.comando {
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
