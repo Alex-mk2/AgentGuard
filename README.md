@@ -104,21 +104,24 @@ flowchart LR
 | `GET /api/v1/version` | Versión de la app. |
 | `POST /api/v1/triada/analisis` | Reporte del Detector de la Tríada Letal. |
 | `POST /api/v1/secretos/acciones/{accion}` | Ejecuta una acción del Secret Broker (token de agente). |
-| `GET /api/v1/secretos/estado` | Acciones, agentes y secretos cargados, sin valores (token de administración). |
+| `GET /api/v1/secretos/estado` | Acciones, agentes y secretos cargados, sin valores (persona con sesión). |
 | `GET /api/v1/secretos/herramientas` | Herramientas selladas del agente en formato MCP, o `?formato=triada` para el Detector (token de agente). |
 | `POST /api/v1/egresos/peticion` | Egreso controlado hacia la web: solo hosts de la allowlist del agente (token de agente). |
-| `GET /api/v1/egresos/estado` | Allowlist, reglas DLP y bloqueos desde el arranque, sin contenido (token de administración). |
+| `GET /api/v1/egresos/estado` | Allowlist, reglas DLP y bloqueos desde el arranque, sin contenido (persona con sesión). |
 | `POST /api/v1/inyeccion/sesiones` | Abre una sesión, opcionalmente acotada a acciones y hosts (token de agente). |
-| `DELETE /api/v1/inyeccion/sesiones/{id}` | Cierra una sesión: el agente la suya, la administración cualquiera. |
+| `DELETE /api/v1/inyeccion/sesiones/{id}` | Cierra una sesión: el agente la suya, una persona `aprobador` cualquiera. |
 | `POST /api/v1/inyeccion/inspeccion` | Sanea, marca y envuelve contenido de memoria, otro agente o documentos; contamina la sesión (token de agente). |
-| `GET /api/v1/inyeccion/estado` | Reglas, sesiones contaminadas y bloqueos, sin contenido (token de administración). |
-| `GET /api/v1/aprobacion/solicitudes` | Bandeja: pendientes con sus parámetros y motivo, y las últimas decididas (token de administración). |
-| `POST /api/v1/aprobacion/solicitudes/{id}/decision` | Aprueba o niega una pendiente (token de administración; el de un agente da `401`). |
+| `GET /api/v1/inyeccion/estado` | Reglas, sesiones contaminadas y bloqueos, sin contenido (persona con sesión). |
+| `GET /api/v1/aprobacion/solicitudes` | Bandeja: pendientes con sus parámetros y motivo, y las últimas decididas (persona con sesión). |
+| `POST /api/v1/aprobacion/solicitudes/{id}/decision` | Aprueba o niega una pendiente y guarda quién decidió (persona `aprobador`; un agente da `401`). |
 | `GET /api/v1/aprobacion/solicitudes/{id}` | Estado de una solicitud propia, para esperar la decisión (token de agente). |
-| `GET /api/v1/aprobacion/estado` | Vencimientos, topes, aviso por webhook y contadores (token de administración). |
+| `GET /api/v1/aprobacion/estado` | Vencimientos, topes, aviso por webhook y contadores (persona con sesión). |
 | `POST /api/v1/mcp` | Servidor MCP (JSON-RPC sobre Streamable HTTP): `initialize`, `tools/list`, `tools/call`, `ping` (token de agente). |
 | `DELETE /api/v1/mcp` | Cierra la sesión MCP y cancela sus aprobaciones pendientes (token de agente). |
-| `GET /api/v1/mcp/estado` | Versiones, sesiones por agente y llamadas por resultado (token de administración). |
+| `GET /api/v1/mcp/estado` | Versiones, sesiones por agente y llamadas por resultado (persona con sesión). |
+| `POST /api/v1/identidad/sesion` | Ingreso de una persona con `{"usuario", "clave"}`: fija la cookie de sesión. |
+| `DELETE /api/v1/identidad/sesion` | Cierra la sesión de la persona. |
+| `GET /api/v1/identidad/yo` | Usuario, nombre y rol de la persona con sesión. |
 
 Los errores tienen formato fijo `{"detail": ...}`: `422` entrada inválida (sin repetir el valor
 recibido), `413` cuerpo de más de 1 MB, `503` dependencia caída (reintentable) y `500` con un
@@ -217,14 +220,14 @@ sequenceDiagram
   seguir redirecciones y sin usar proxies del entorno.
 - **Configuración versionada:** las acciones y los permisos viven en un JSON que pasa por PR
   ([ejemplo](config/acciones.ejemplo.json)); los secretos y tokens, en variables de entorno
-  (`AGENTGUARD_SECRETO_<NOMBRE>`, `AGENTGUARD_AGENTE_<ID>`, `AGENTGUARD_ADMIN_TOKEN`) o en archivos
+  (`AGENTGUARD_SECRETO_<NOMBRE>`, `AGENTGUARD_AGENTE_<ID>`) o en archivos
   con `<VARIABLE>_FILE` (los *secrets* de Docker o Compose, que no aparecen en `docker inspect`).
   Al arrancar, la imagen se vuelve a ejecutar sin ellos en su entorno: no quedan en
   `/proc/self/environ`, solo en la memoria del proceso.
 - **Si AgentGuard cae, el daño es acotado:** sin *core dumps*, proceso no *dumpable* (otro proceso no
   lee su memoria ni su entorno), sistema de archivos de solo lectura y sin *capabilities*.
 
-Pantalla de estado en `/modulos/secretos` (pide el token de administración; nunca muestra valores).
+Pantalla de estado en `/modulos/secretos` (con la sesión de una persona; nunca muestra valores).
 
 ## Módulo 3: Sealed Tools y control de egresos
 
@@ -427,6 +430,41 @@ cd frontend
 npm ci && npm run dev
 ```
 
+### Cuentas del dashboard
+
+Cada persona entra al dashboard con su propia cuenta, y su usuario queda registrado en cada decisión
+([SPEC-0009](docs/specs/0009-identidad/spec.md)). Hay dos roles:
+
+| Rol | Puede |
+|---|---|
+| `lector` | Ver el estado de todos los módulos y la bandeja de aprobación. |
+| `aprobador` | Además, aprobar o negar solicitudes y cerrar sesiones de contención. |
+
+Las cuentas se administran por línea de comandos dentro del contenedor; no hay un panel web para
+eso. La clave se pide sin eco y nunca va como argumento:
+
+```bash
+docker compose exec app python -m app.identidad crear ana --rol aprobador --nombre "Ana Pérez"
+docker compose exec app python -m app.identidad listar
+docker compose exec app python -m app.identidad rol ana lector     # también: clave, desactivar, activar
+```
+
+Cambiar la clave, el rol o desactivar una cuenta cierra sus sesiones en ese momento.
+
+- **Sesión:** una cookie `__Host-agentguard` (`HttpOnly`, `Secure`, `SameSite=Strict`). Vence a los
+  30 minutos sin uso o a las 12 horas. La base guarda solo hashes: scrypt para las claves y
+  SHA-256 para las sesiones.
+- **Intentos:** 5 claves erróneas en 15 minutos bloquean esa cuenta por 15 minutos, y 20 desde una
+  misma IP bloquean esa IP. Detrás de un proxy todos comparten la IP del proxy, así que ese límite
+  se vuelve común para todos.
+- **Scripts:** un script que necesite leer un `/estado` entra con una cuenta `lector`
+  (`curl -c cookies.txt -H 'Content-Type: application/json' -d @ingreso.json
+  https://<host>/api/v1/identidad/sesion`, y después `curl -b cookies.txt …`).
+- **`AGENTGUARD_ADMIN_TOKEN` ya no se usa.** Si sigue definida, la app arranca igual, la retira del
+  entorno y lo avisa en `/modulos/secretos`; bórrala.
+- **Navegador:** la cookie es `Secure`. Chrome y Firefox la aceptan en `http://localhost`; en otro
+  host, sirve el dashboard por HTTPS.
+
 ## Despliegue con red aislada
 
 Los 5 módulos protegen lo que pasa **por** AgentGuard. Si el runtime del agente tuviera salida
@@ -458,8 +496,7 @@ Compose no logra construir. Los guiones sí corren en Git Bash.
   llevan `com.docker.network.bridge.inhibit_ipv4`. Sin esa opción, el host conserva una IP en la
   red y el agente alcanza por ella cualquier servicio del host que escuche en `0.0.0.0`. `salida`
   es la única con Internet, y solo AgentGuard está en ella.
-- **Secretos por archivo.** `preparar.sh` genera el token de administración, el del agente `demo`,
-  la contraseña de Postgres y la `DATABASE_URL`. Se entregan como *secrets* de Compose y se leen
+- **Secretos por archivo.** `preparar.sh` genera el token del agente `demo`, la contraseña de Postgres y la `DATABASE_URL`. Se entregan como *secrets* de Compose y se leen
   con `<VARIABLE>_FILE`, así que no aparecen en el compose ni en `docker inspect`. Si un archivo
   ya existe, no lo pisa; para rotar un secreto, borra su archivo y vuelve a correr el guion.
 - **Tu agente.** Reemplaza la imagen del servicio `agente` (hoy un `curl` mínimo) por tu runtime. Le

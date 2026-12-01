@@ -81,7 +81,7 @@ async def pendiente(puerta: Puerta, **kwargs: Any) -> str:
 
 async def aprobada(puerta: Puerta) -> str:
     id_solicitud = await pendiente(puerta)
-    await puerta.decidir(id_solicitud, True, "ok")
+    await puerta.decidir(id_solicitud, True, "ok", "ana")
     return id_solicitud
 
 
@@ -216,7 +216,7 @@ async def test_spec0006_e9_pendiente_negada_vencida_o_inventada(
 ) -> None:
     pendiente_id = await pendiente(puerta)
     assert await rechazo(pedir(puerta, boleto=pendiente_id)) == 403
-    await puerta.decidir(pendiente_id, False, None)
+    await puerta.decidir(pendiente_id, False, None, "ana")
     assert await rechazo(pedir(puerta, boleto=pendiente_id)) == 403
 
     boleto = await aprobada(puerta)
@@ -240,19 +240,19 @@ async def test_spec0006_e12_aprobar_no_limpia_la_sesion(puerta: Puerta) -> None:
 
 async def test_spec0006_e6_decidir(puerta: Puerta, reloj: Reloj) -> None:
     id_solicitud = await pendiente(puerta)
-    decidida = await puerta.decidir(id_solicitud, True, "revisado")
+    decidida = await puerta.decidir(id_solicitud, True, "revisado", "ana")
     assert decidida.estado == "aprobada" and decidida.nota == "revisado"
-    assert decidida.decidida_por == "admin"
+    assert decidida.decidida_por == "ana"  # SPEC-0009 E6: quien decide, no "admin"
     assert decidida.parametros is None  # E14: se borran al decidir
     assert decidida.vence == reloj.ahora + timedelta(minutes=5)
-    assert await rechazo(puerta.decidir(id_solicitud, False, None)) == 409
-    assert await rechazo(puerta.decidir("no-existe", True, None)) == 404
+    assert await rechazo(puerta.decidir(id_solicitud, False, None, "ana")) == 409
+    assert await rechazo(puerta.decidir("no-existe", True, None, "ana")) == 404
 
 
 async def test_spec0006_e11_vencida_no_se_decide(puerta: Puerta, reloj: Reloj) -> None:
     id_solicitud = await pendiente(puerta)
     reloj.avanzar(15)
-    assert await rechazo(puerta.decidir(id_solicitud, True, None)) == 409
+    assert await rechazo(puerta.decidir(id_solicitud, True, None, "ana")) == 409
     consultada = await puerta.consultar(id_solicitud, "soporte")
     assert consultada.estado == "vencida"
     listada = await puerta.listar()

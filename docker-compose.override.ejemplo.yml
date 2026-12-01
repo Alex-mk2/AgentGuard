@@ -1,7 +1,6 @@
 # Activa los módulos con la configuración local de config/*.json (copiada de los *.ejemplo.json).
 # Copiar a docker-compose.override.yml (ignorado por git): `docker compose up` lo suma solo.
-# Secretos y tokens van en el .env: AGENTGUARD_SECRETO_<NOMBRE>, AGENTGUARD_AGENTE_<ID> y
-# AGENTGUARD_ADMIN_TOKEN. O, para que no aparezcan en `docker inspect`, como secrets de Compose con
+# Secretos y tokens van en el .env: AGENTGUARD_SECRETO_<NOMBRE> y AGENTGUARD_AGENTE_<ID>. O, para que no aparezcan en `docker inspect`, como secrets de Compose con
 # <VARIABLE>_FILE (ejemplo comentado abajo; los archivos de secrets/ no se versionan).
 services:
   app:

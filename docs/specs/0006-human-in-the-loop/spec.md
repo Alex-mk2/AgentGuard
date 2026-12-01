@@ -141,7 +141,9 @@ Como responsable, quiero que una aprobación no se pueda reusar ni estirar a otr
 ## Supuestos
 - El runtime, no el modelo, guarda el id de la solicitud y reintenta (igual que el token y la
   sesión). El modelo puede ver «pendiente de aprobación», pero no puede aprobar.
-- El aprobador es quien tiene el token de administración. Varios aprobadores con identidad propia
+- El aprobador es quien tiene el token de administración (reemplazado en
+  [SPEC-0009](../0009-identidad/spec.md): cada persona entra con su cuenta y su usuario queda en
+  `decidida_por`). Varios aprobadores con identidad propia
   y aprobación de a dos quedan fuera (necesitan autenticación de personas).
 - **Fuera de esta spec:** aprobar desde el canal de notificación con un clic (callback firmado),
   reglas de aprobación automática, y la autenticación de personas en el dashboard.

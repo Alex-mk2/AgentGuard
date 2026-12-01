@@ -1,31 +1,28 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { obtener } from "../api/cliente.ts";
-import { AccesoAdmin, Cifras, Esqueleto, Ficha, TituloPagina, Vacio } from "../componentes.tsx";
-import { cabeceraAdmin, cifrasBroker, estadoAccion, interpretarEstado, resumen, tonoAccion } from "../secretos.ts";
+import { Actualizar, Cifras, Esqueleto, Ficha, TituloPagina, Vacio } from "../componentes.tsx";
+import { cifrasBroker, estadoAccion, interpretarEstado, resumen, tonoAccion } from "../secretos.ts";
 import type { EstadoBroker } from "../secretos.ts";
 import { cifrasMcp, interpretarEstadoMcp } from "../mcp.ts";
 import type { EstadoMcp } from "../mcp.ts";
 
-/** Estado del Secret Broker (SPEC-0003 E11, E13). El token de administración vive solo en este
- * componente: no se guarda en localStorage ni en la URL. Nunca se muestran valores de secretos. */
+/** Estado del Secret Broker (SPEC-0003 E11, E13). Carga con la sesión de la persona (SPEC-0009). Nunca se muestran valores de secretos. */
 export function Secretos() {
-  const [token, setToken] = useState("");
   const [estado, setEstado] = useState<EstadoBroker | null>(null);
   const [mcp, setMcp] = useState<EstadoMcp | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [consultando, setConsultando] = useState(false);
+  const [consultando, setConsultando] = useState(true);
+
+  useEffect(() => {
+    void consultar();
+  }, []);
 
   async function consultar() {
-    const cabeceras = cabeceraAdmin(token);
-    if (!cabeceras) {
-      setError("Ingresa el token de administración.");
-      return;
-    }
     setConsultando(true);
     const [broker, servidor] = await Promise.all([
-      obtener("/secretos/estado", cabeceras),
-      obtener("/mcp/estado", cabeceras),
+      obtener("/secretos/estado"),
+      obtener("/mcp/estado"),
     ]);
     const resultado = interpretarEstado(broker);
     const deMcp = interpretarEstadoMcp(servidor);
@@ -46,10 +43,7 @@ export function Secretos() {
         titulo="Secret Broker"
         bajada="El agente pide una acción por su nombre y AgentGuard inyecta la credencial al ejecutarla: el modelo nunca la ve. Aquí se ven acciones, agentes y qué secretos están cargados, nunca sus valores."
       >
-        <AccesoAdmin
-          id="token-admin"
-          token={token}
-          setToken={setToken}
+        <Actualizar
           consultando={consultando}
           cargado={estado !== null}
           alEnviar={() => void consultar()}
@@ -68,7 +62,7 @@ export function Secretos() {
         <Esqueleto />
       ) : (
         !error && (
-          <Vacio icono="secretos" titulo="Ingresa el token para ver el broker">
+          <Vacio icono="secretos" titulo="Sin datos todavía">
             Solo verás nombres y estados: los valores de los secretos nunca salen de AgentGuard.
           </Vacio>
         )

@@ -16,10 +16,10 @@ from app.egresos import USER_AGENT_POR_DEFECTO
 from app.main import crear_app
 from tests.dobles.dependencias import DobleDependencia
 from tests.egresos_util import IP_WEB, ResolutorFalso, escribir_egresos
+from tests.identidad_util import APROBADOR, identidad_de_prueba
 from tests.secretos_util import (
     CONFIG,
     SECRETO,
-    TOKEN_ADMIN,
     TOKEN_LECTOR,
     TOKEN_SOPORTE,
     ApiFalsa,
@@ -31,7 +31,8 @@ TOKEN_INVESTIGADOR = "token-agente-investigador-0123456"
 TARJETA = "4111 1111 1111 1111"
 SOPORTE = {"Authorization": f"Bearer {TOKEN_SOPORTE}"}
 INVESTIGADOR = {"Authorization": f"Bearer {TOKEN_INVESTIGADOR}"}
-ADMIN = {"Authorization": f"Bearer {TOKEN_ADMIN}"}
+# SPEC-0009: una persona con sesión, no el token de administración (eliminado, D-02).
+ADMIN = APROBADOR
 ISSUE = "/api/v1/secretos/acciones/github.crear_issue"
 WEB = "/api/v1/egresos/peticion"
 
@@ -90,6 +91,7 @@ def armar(
         entorno=variables(),
         transporte_saliente=api.transporte,
         resolutor=ResolutorFalso(),
+        identidad=identidad_de_prueba(),
     )
     return TestClient(app, raise_server_exceptions=False)
 

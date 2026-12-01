@@ -3,6 +3,7 @@
 import type { Respuesta } from "./api/cliente.ts";
 import type { Cifra, Tono } from "./diseno.ts";
 import { plural } from "./diseno.ts";
+import { mensajeAcceso } from "./identidad.ts";
 
 export interface ReglaInyeccion {
   id: string;
@@ -75,7 +76,8 @@ export function interpretarInyeccion(respuesta: Respuesta): ResultadoInyeccion {
   if (respuesta.tipo === "sin_respuesta") {
     return { ok: false, error: "La API no responde. Revisa que AgentGuard esté en marcha." };
   }
-  if (respuesta.status === 401) return { ok: false, error: "Token de administración inválido." };
+  const acceso = mensajeAcceso(respuesta.status);
+  if (acceso) return { ok: false, error: acceso };
   if (respuesta.status === 200 && esEstado(respuesta.cuerpo)) return { ok: true, estado: respuesta.cuerpo };
   return { ok: false, error: `Respuesta inesperada de la API (${respuesta.status}).` };
 }

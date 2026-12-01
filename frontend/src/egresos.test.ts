@@ -39,7 +39,8 @@ test("spec0004_d01_sin_allowlist_todo_bloqueado", () => {
 test("spec0004_e15_401_sin_respuesta_y_forma_rara", () => {
   const sinToken = interpretarEgresos({ tipo: "ok", status: 401, cuerpo: { detail: "x" } });
   const caida = interpretarEgresos({ tipo: "sin_respuesta" });
-  assert.ok(!sinToken.ok && sinToken.error.includes("Token"));
+  // SPEC-0009: un 401 ahora es la sesión de la persona que venció, no un token inválido.
+  assert.ok(!sinToken.ok && sinToken.error.includes("sesión venció"));
   assert.ok(!caida.ok && caida.error.includes("no responde"));
   assert.equal(interpretarEgresos({ tipo: "ok", status: 200, cuerpo: { configurado: true } }).ok, false);
 });

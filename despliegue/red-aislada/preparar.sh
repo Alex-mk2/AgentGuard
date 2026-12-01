@@ -31,7 +31,6 @@ crear() {  # crear <nombre> <valor>
 }
 
 echo "Secretos en $dir:"
-crear admin_token "$(azar)"
 crear agente_demo "$(azar)"
 crear db_password "$(azar)"
 # La URL se arma con la contraseña que quedó en el disco, sea nueva o la de antes.

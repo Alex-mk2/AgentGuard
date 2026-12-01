@@ -2,11 +2,12 @@
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Body, Header, Path, Request
+from fastapi import APIRouter, Body, Depends, Header, Path, Request
 from fastapi.responses import JSONResponse
 
 from app.agentes import RegistroAgentes, token_bearer
 from app.aprobacion.puerta import REINTENTAR_S, Puerta, Rechazada
+from app.identidad import Persona, aprobador, lector
 
 router = APIRouter(prefix="/aprobacion", tags=["aprobacion"])
 
@@ -28,22 +29,18 @@ def _error(codigo: int, detalle: Any, cabeceras: dict[str, str] | None = None) -
     return JSONResponse(status_code=codigo, content={"detail": detalle}, headers=cabeceras)
 
 
-def _sin_admin(request: Request, authorization: str | None) -> JSONResponse | None:
-    """El aprobador es quien tiene el token de administración. El de un agente da `401`: el
+def _no_configurada(request: Request) -> JSONResponse | None:
+    """Quien ve y decide es una persona con sesión (SPEC-0009); un token de agente da `401`: el
     agente no puede aprobarse a sí mismo (E6)."""
-    if not _agentes(request).es_admin(token_bearer(authorization)):
-        return _error(401, "Token de administración inválido", {"WWW-Authenticate": "Bearer"})
     if _puerta(request).error is not None:
         return _error(503, "Aprobación humana no configurada: revisa APROBACION_CONFIG")
     return None
 
 
 @router.get("/solicitudes", responses={401: {}, 503: {}})
-async def solicitudes(
-    request: Request, authorization: Annotated[str | None, Header()] = None
-) -> JSONResponse:
+async def solicitudes(request: Request, _: Annotated[Persona, Depends(lector)]) -> JSONResponse:
     """E5: pendientes y últimas decididas, con lo necesario para decidir."""
-    rechazo = _sin_admin(request, authorization)
+    rechazo = _no_configurada(request)
     if rechazo is not None:
         return rechazo
     try:
@@ -80,11 +77,12 @@ async def consultar(
 async def decidir(
     request: Request,
     id_solicitud: IdSolicitud,
+    persona: Annotated[Persona, Depends(aprobador)],
     cuerpo: Annotated[Any, Body()] = None,
-    authorization: Annotated[str | None, Header()] = None,
 ) -> JSONResponse:
-    """E6. El cuerpo se valida después de autenticar (patrón de SPEC-0003)."""
-    rechazo = _sin_admin(request, authorization)
+    """E6. El cuerpo se valida después de autenticar (patrón de SPEC-0003); el usuario queda en
+    la decisión (SPEC-0009 E6)."""
+    rechazo = _no_configurada(request)
     if rechazo is not None:
         return rechazo
     if not isinstance(cuerpo, dict) or set(cuerpo) - {"decision", "nota"}:
@@ -95,19 +93,17 @@ async def decidir(
     if nota is not None and (not isinstance(nota, str) or len(nota) > MAX_NOTA):
         return _invalido(f"Se esperaba un texto de hasta {MAX_NOTA} caracteres.", "nota")
     try:
-        solicitud = await _puerta(request).decidir(id_solicitud, decision == "aprobar", nota)
+        solicitud = await _puerta(request).decidir(
+            id_solicitud, decision == "aprobar", nota, persona.usuario
+        )
     except Rechazada as error:
         return _error(error.codigo, error.detalle)
     return JSONResponse(content=solicitud.para_aprobador())
 
 
 @router.get("/estado", responses={401: {}})
-async def estado(
-    request: Request, authorization: Annotated[str | None, Header()] = None
-) -> JSONResponse:
+async def estado(request: Request, _: Annotated[Persona, Depends(lector)]) -> JSONResponse:
     """E15. Responde aunque la configuración sea inválida: es donde se ve el motivo."""
-    if not _agentes(request).es_admin(token_bearer(authorization)):
-        return _error(401, "Token de administración inválido", {"WWW-Authenticate": "Bearer"})
     return JSONResponse(content=await _puerta(request).estado())
 
 

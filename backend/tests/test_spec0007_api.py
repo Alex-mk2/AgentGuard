@@ -15,8 +15,9 @@ from app.core.config import Settings
 from app.secretos.config import Accion
 from tests.dobles.aprobaciones import AlmacenMemoria
 from tests.dobles.dependencias import DobleDependencia
+from tests.identidad_util import APROBADOR
 from tests.mcp_util import ClienteMcp, cuerpo, metadatos
-from tests.secretos_util import ECO_KEY, SECRETO, TOKEN_ADMIN, TOKEN_LECTOR, ApiFalsa
+from tests.secretos_util import ECO_KEY, SECRETO, TOKEN_LECTOR, ApiFalsa
 from tests.test_spec0006_api import (
     SIGILOSA,
     SOLICITUDES,
@@ -27,7 +28,8 @@ from tests.test_spec0006_api import (
     salientes,
 )
 
-ADMIN = {"Authorization": f"Bearer {TOKEN_ADMIN}"}
+# SPEC-0009: una persona con sesión, no el token de administración (eliminado, D-02).
+ADMIN = APROBADOR
 ISSUE = {"owner": "acme", "repo": "web", "titulo": TITULO}
 
 

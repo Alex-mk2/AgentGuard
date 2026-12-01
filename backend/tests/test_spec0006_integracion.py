@@ -162,7 +162,7 @@ async def test_spec0006_puerta_con_postgres(base: ConexionPostgres) -> None:
             "soporte", sesion, "github.crear_issue", "POST", datos, {}, motivo, None
         )
     id_solicitud = pendiente.value.solicitud.id
-    await puerta.decidir(id_solicitud, True, None)
+    await puerta.decidir(id_solicitud, True, None, "ana")
     await puerta.exigir(
         "soporte", sesion, "github.crear_issue", "POST", datos, {}, motivo, id_solicitud
     )

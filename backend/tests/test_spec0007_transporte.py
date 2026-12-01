@@ -25,6 +25,7 @@ from app.mcp.protocolo import (
 from tests.dobles.aprobaciones import AlmacenMemoria
 from tests.dobles.dependencias import DobleDependencia
 from tests.egresos_util import ResolutorFalso
+from tests.identidad_util import APROBADOR, identidad_de_prueba
 from tests.mcp_util import (
     ACEPTA,
     ESTADO_MCP,
@@ -275,7 +276,13 @@ def test_spec0007_e17_delete_cierra(cliente: TestClient) -> None:
 def test_spec0007_rf03_sin_broker_503(
     settings_prueba: Settings, postgres: DobleDependencia
 ) -> None:
-    app = crear_app(settings_prueba, [postgres], entorno=entorno(), resolutor=ResolutorFalso())
+    app = crear_app(
+        settings_prueba,
+        [postgres],
+        entorno=entorno(),
+        resolutor=ResolutorFalso(),
+        identidad=identidad_de_prueba(),
+    )
     with TestClient(app) as cliente:
         assert cliente.post(MCP, json=iniciar(), headers=SOPORTE).status_code == 503
 
@@ -285,7 +292,7 @@ def test_spec0007_e18_estado(cliente: TestClient) -> None:
     mcp = ClienteMcp(cliente)
     ClienteMcp(cliente, TOKEN_LECTOR)
     mcp.llamar("eco__query", {"q": "pedido"})
-    estado = cliente.get(ESTADO_MCP, headers={"Authorization": f"Bearer {TOKEN_ADMIN}"})
+    estado = cliente.get(ESTADO_MCP, headers=APROBADOR)
     assert estado.status_code == 200
     contenido = estado.json()
     assert contenido["activo"] is True
@@ -295,6 +302,4 @@ def test_spec0007_e18_estado(cliente: TestClient) -> None:
     assert contenido["origenes"] == 1
     assert mcp.sesion not in estado.text
     mcp.cerrar()
-    assert cliente.get(ESTADO_MCP, headers={"Authorization": f"Bearer {TOKEN_ADMIN}"}).json()[
-        "sesiones"
-    ] == {"lector": 1}
+    assert cliente.get(ESTADO_MCP, headers=APROBADOR).json()["sesiones"] == {"lector": 1}

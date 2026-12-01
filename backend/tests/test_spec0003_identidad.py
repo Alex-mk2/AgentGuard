@@ -50,15 +50,13 @@ def test_spec0003_e4_tokens() -> None:
     assert identidades.agente("otro-token-cualquiera-123") is None
     assert identidades.agente("") is None
     assert identidades.agente(None) is None
-    assert identidades.es_admin(TOKEN_ADMIN)
-    assert not identidades.es_admin(TOKEN_SOPORTE)
-    assert not identidades.es_admin(None)
+    # SPEC-0009 D-02: el token de administración ya no identifica a nadie.
+    assert identidades.agente(TOKEN_ADMIN) is None
 
 
 def test_spec0003_e4_sin_token_cargado_nadie_entra() -> None:
     identidades = Identidades(AGENTES, {})
     assert identidades.agente("") is None
-    assert not identidades.es_admin("")
     assert not identidades.token_cargado("soporte")
 
 
@@ -69,3 +67,13 @@ def test_spec0003_e4_token_corto_se_ignora() -> None:
 
 def test_spec0003_variable_de_agente() -> None:
     assert variable_de_agente("soporte-web") == "AGENTGUARD_AGENTE_SOPORTE_WEB"
+
+
+def test_spec0009_d02_token_admin_obsoleto_se_retira_y_avisa() -> None:
+    """SPEC-0009 E11b: la variable se retira del entorno sin guardar su valor, y se avisa."""
+    variables = entorno(AGENTGUARD_ADMIN_TOKEN=TOKEN_ADMIN)
+    identidades = Identidades(AGENTES, variables)
+    assert "AGENTGUARD_ADMIN_TOKEN" not in variables
+    assert identidades.admin_obsoleto
+    assert TOKEN_ADMIN not in repr(vars(identidades))
+    assert not Identidades(AGENTES, entorno()).admin_obsoleto

@@ -20,9 +20,10 @@ from app.secretos.config import Accion
 from tests.dobles.aprobaciones import AlmacenMemoria
 from tests.dobles.dependencias import DobleDependencia
 from tests.egresos_util import EGRESOS, ResolutorFalso, escribir_egresos
+from tests.identidad_util import APROBADOR, identidad_de_prueba
+from tests.identidad_util import LECTOR as PERSONA_LECTORA
 from tests.secretos_util import (
     CONFIG,
-    TOKEN_ADMIN,
     TOKEN_LECTOR,
     TOKEN_SOPORTE,
     ApiFalsa,
@@ -32,7 +33,8 @@ from tests.secretos_util import (
 
 SOPORTE = {"Authorization": f"Bearer {TOKEN_SOPORTE}"}
 LECTOR = {"Authorization": f"Bearer {TOKEN_LECTOR}"}
-ADMIN = {"Authorization": f"Bearer {TOKEN_ADMIN}"}
+# SPEC-0009: una persona con sesión, no el token de administración (eliminado, D-02).
+ADMIN = APROBADOR
 SESION = "X-AgentGuard-Sesion"
 APROBACION = "X-AgentGuard-Aprobacion"
 ISSUE = "/api/v1/secretos/acciones/github.crear_issue"
@@ -103,6 +105,7 @@ def armar(
         transporte_saliente=api.transporte,
         resolutor=ResolutorFalso(),
         aprobaciones=almacen,
+        identidad=identidad_de_prueba(),
     )
     return TestClient(app, raise_server_exceptions=False)
 
@@ -495,3 +498,30 @@ def test_spec0006_ejemplos_de_configuracion_validos() -> None:
     assert broker.problema_notificador(aprobacion.notificar) is None
     borrar = broker.config.accion("github.borrar_repo")
     assert borrar is not None and borrar.aprobacion == "siempre"
+
+
+# --- SPEC-0009 E6, E7, E10: quien decide es una persona con nombre y rol
+
+
+def test_spec0009_e6_e7_la_decision_lleva_el_usuario(
+    cliente: TestClient, api: ApiFalsa, caplog: pytest.LogCaptureFixture
+) -> None:
+    sesion = contaminada(cliente, api)
+    id_solicitud = cliente.post(ISSUE, json=PARAMETROS_ISSUE, headers=sesion).json()["aprobacion"][
+        "id"
+    ]
+    # E10: un lector ve la bandeja pero no decide.
+    assert len(cliente.get(SOLICITUDES, headers=PERSONA_LECTORA).json()["solicitudes"]) == 1
+    negada = cliente.post(
+        f"{SOLICITUDES}/{id_solicitud}/decision",
+        json={"decision": "aprobar"},
+        headers=PERSONA_LECTORA,
+    )
+    assert negada.status_code == 403
+    assert decidir(cliente, id_solicitud).status_code == 200
+    vista = cliente.get(SOLICITUDES, headers=PERSONA_LECTORA).json()["solicitudes"][0]
+    assert vista["decidida_por"] == "ana"
+    auditoria = [
+        r.getMessage() for r in caplog.records if '"resultado": "aprobada"' in r.getMessage()
+    ]
+    assert len(auditoria) == 1 and json.loads(auditoria[0])["por"] == "ana"

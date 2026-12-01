@@ -219,12 +219,15 @@ jobs:
           # sensibles, una por archivo (_FILE), para comprobar que no quedan en /proc
           # (fix/entorno-secretos).
           # Token al azar en cada corrida: ningún valor fijo que gitleaks confunda con uno real.
-          printf '%s\n' "ci-$(openssl rand -hex 24)" > admin-ci.txt
-          chmod 644 admin-ci.txt
+          # SPEC-0009: el token de un agente del ejemplo (ya no hay token de administración).
+          printf '%s\n' "ci-$(openssl rand -hex 24)" > agente-ci.txt
+          chmod 644 agente-ci.txt
           docker run -d --name app -p 8000:8000 \
             --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
-            -v "$PWD/admin-ci.txt:/run/secrets/admin:ro" \
-            -e AGENTGUARD_ADMIN_TOKEN_FILE=/run/secrets/admin \
+            -v "$PWD/agente-ci.txt:/run/secrets/agente:ro" \
+            -v "$PWD/config/acciones.ejemplo.json:/srv/config/acciones.json:ro" \
+            -e SECRETOS_CONFIG=/srv/config/acciones.json \
+            -e AGENTGUARD_AGENTE_DEMO_FILE=/run/secrets/agente \
             -e AGENTGUARD_SECRETO_CI=secreto-ci-no-real-0123456789 \
             -e DATABASE_URL=postgresql://prueba.invalid/ci agentguard
 
@@ -277,10 +280,10 @@ jobs:
           if grep -E '^(DATABASE_URL|AGENTGUARD_ADMIN_TOKEN|AGENTGUARD_SECRETO_|AGENTGUARD_AGENTE_)' entorno.txt; then
             echo "::error::Hay variables sensibles en el entorno del proceso"; exit 1
           fi
-          # El token leído del archivo sí quedó cargado: la administración lo acepta.
-          printf 'Authorization: Bearer %s\n' "$(cat admin-ci.txt)" > cabecera-ci.txt
+          # El token leído del archivo sí quedó cargado: el broker reconoce al agente.
+          printf 'Authorization: Bearer %s\n' "$(cat agente-ci.txt)" > cabecera-ci.txt
           codigo="$(curl -s -o /dev/null -w '%{http_code}' -H @cabecera-ci.txt \
-            http://127.0.0.1:8000/api/v1/inyeccion/estado)"
+            http://127.0.0.1:8000/api/v1/secretos/herramientas)"
           test "$codigo" = "200"
 
       - name: Sirve el frontend y la API

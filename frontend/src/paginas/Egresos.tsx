@@ -1,31 +1,29 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { obtener } from "../api/cliente.ts";
-import { AccesoAdmin, Cifras, Esqueleto, Ficha, TituloPagina, Vacio } from "../componentes.tsx";
+import { Actualizar, Cifras, Esqueleto, Ficha, TituloPagina, Vacio } from "../componentes.tsx";
 import { cifrasEgresos, filasConteo, interpretarEgresos, nombreCausa, resumenEgresos, tonoModoDlp } from "../egresos.ts";
 import type { EstadoEgresos } from "../egresos.ts";
-import { cabeceraAdmin, interpretarEstado } from "../secretos.ts";
+import { interpretarEstado } from "../secretos.ts";
 import type { AccionEstado } from "../secretos.ts";
 
 /** Control de egresos (SPEC-0004 E15, E16). Las acciones bloqueadas vienen de `/secretos/estado`,
- * porque el módulo de egresos no conoce el broker. El token vive solo en este componente. */
+ * porque el módulo de egresos no conoce el broker. Carga con la sesión de la persona (SPEC-0009). */
 export function Egresos() {
-  const [token, setToken] = useState("");
   const [estado, setEstado] = useState<EstadoEgresos | null>(null);
   const [bloqueadas, setBloqueadas] = useState<AccionEstado[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [consultando, setConsultando] = useState(false);
+  const [consultando, setConsultando] = useState(true);
+
+  useEffect(() => {
+    void consultar();
+  }, []);
 
   async function consultar() {
-    const cabeceras = cabeceraAdmin(token);
-    if (!cabeceras) {
-      setError("Ingresa el token de administración.");
-      return;
-    }
     setConsultando(true);
     const [egresos, broker] = await Promise.all([
-      obtener("/egresos/estado", cabeceras),
-      obtener("/secretos/estado", cabeceras),
+      obtener("/egresos/estado"),
+      obtener("/secretos/estado"),
     ]);
     setConsultando(false);
     const resultado = interpretarEgresos(egresos);
@@ -47,10 +45,7 @@ export function Egresos() {
         titulo="Control de egresos"
         bajada="Toda salida de red pasa por una allowlist, un DLP sobre lo que escribe el agente y una verificación de que el destino resuelve a IP públicas. Aquí se ve qué está permitido y qué se bloqueó, nunca el contenido."
       >
-        <AccesoAdmin
-          id="token-admin-egresos"
-          token={token}
-          setToken={setToken}
+        <Actualizar
           consultando={consultando}
           cargado={estado !== null}
           alEnviar={() => void consultar()}
@@ -69,7 +64,7 @@ export function Egresos() {
         <Esqueleto />
       ) : (
         !error && (
-          <Vacio icono="egresos" titulo="Ingresa el token para ver las salidas">
+          <Vacio icono="egresos" titulo="Sin datos todavía">
             Allowlist, reglas DLP y lo que se bloqueó desde el arranque.
           </Vacio>
         )

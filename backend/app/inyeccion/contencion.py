@@ -96,10 +96,13 @@ class Contencion:
         """`aviso(sesion)` cuando una sesión se cierra o vence (SPEC-0006 E11)."""
         self.sesiones.al_retirar.append(aviso)
 
-    def cerrar(self, id_sesion: str, agente: Agente | None) -> bool:
+    def cerrar(self, id_sesion: str, agente: Agente | None, por: str | None = None) -> bool:
+        """`agente`: solo la suya. Sin `agente`, cualquiera; `por` es quien la cierra (el usuario
+        de la persona, SPEC-0009 E7)."""
         cerrada = self.sesiones.cerrar(id_sesion, None if agente is None else agente.id)
         if cerrada:
-            self._auditar("admin" if agente is None else agente.id, None, "cerrada")
+            quien = por or (agente.id if agente is not None else "-")
+            self._auditar(quien, None, "cerrada")
         return cerrada
 
     # --- autorizar (antes de enviar)
