@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import { enviar } from "../api/cliente.ts";
@@ -12,6 +12,7 @@ export function Ingreso({ alEntrar }: { alEntrar: () => void }) {
   const [clave, setClave] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const campoClave = useRef<HTMLInputElement>(null);
 
   async function entrar(evento: FormEvent) {
     evento.preventDefault();
@@ -22,6 +23,7 @@ export function Ingreso({ alEntrar }: { alEntrar: () => void }) {
     const problema = interpretarIngreso(respuesta);
     setError(problema);
     if (problema === null) alEntrar();
+    else campoClave.current?.focus();
   }
 
   return (
@@ -40,6 +42,7 @@ export function Ingreso({ alEntrar }: { alEntrar: () => void }) {
           id="ingreso-usuario"
           className="campo"
           autoComplete="username"
+          aria-describedby={error ? "ingreso-error" : undefined}
           autoCapitalize="none"
           spellCheck={false}
           maxLength={64}
@@ -51,25 +54,24 @@ export function Ingreso({ alEntrar }: { alEntrar: () => void }) {
         <input
           id="ingreso-clave"
           className="campo"
+          ref={campoClave}
           type="password"
+          aria-describedby={error ? "ingreso-error" : undefined}
           autoComplete="current-password"
           maxLength={1024}
           required
           value={clave}
           onChange={(evento) => setClave(evento.target.value)}
         />
-        <button type="submit" className="principal" disabled={enviando}>
-          {enviando ? "Entrando…" : "Entrar"}
-        </button>
         {error && (
-          <p className="error" role="alert">
+          <p id="ingreso-error" className="error" role="alert">
             {error}
           </p>
         )}
-        <p className="ayuda">
-          ¿Sin cuenta? Quien opera AgentGuard la crea con{" "}
-          <code>python -m app.identidad crear &lt;usuario&gt; --rol aprobador</code> dentro del contenedor.
-        </p>
+        <button type="submit" className="principal" disabled={enviando}>
+          {enviando ? "Entrando…" : "Entrar"}
+        </button>
+        <p className="ayuda ingreso-ayuda">¿Sin cuenta? Pídela a quien administra AgentGuard.</p>
       </form>
     </main>
   );

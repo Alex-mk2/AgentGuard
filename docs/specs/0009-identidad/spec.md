@@ -141,7 +141,8 @@ Como aprobador, quiero ver el número de pendientes sin entrar a la bandeja.
   El rol se lee de la base en cada pedido, no de la cookie.
 - **Sin ninguna cuenta creada:**
   - el ingreso responde `401` como siempre;
-  - la pantalla de ingreso indica cómo crear la primera cuenta (`python -m app.identidad crear …`);
+  - la pantalla de ingreso remite a quien administra AgentGuard; el comando para crear la primera
+    cuenta (`python -m app.identidad crear …`) está en el README, no en la pantalla;
   - el log de arranque lo avisa una vez.
 - **Un script que lee `/estado`:**
   - entra con una cuenta `lector`: `POST …/identidad/sesion` y `curl -c` / `-b` con la cookie;

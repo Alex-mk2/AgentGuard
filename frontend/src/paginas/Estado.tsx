@@ -78,9 +78,9 @@ export function Estado() {
           Cualquier cliente MCP se conecta con el token de su agente y cada llamada pasa por los 5 módulos. Las
           acciones que esperan aprobación se reintentan con los mismos argumentos.
         </p>
-        <pre className="manifiesto">{urlMcp(window.location.origin)}</pre>
+        <pre className="manifiesto comando">{urlMcp(window.location.origin)}</pre>
         <p className="evidencia">Claude Code:</p>
-        <pre className="manifiesto">{comandoClaudeCode(window.location.origin)}</pre>
+        <pre className="manifiesto comando">{comandoClaudeCode(window.location.origin)}</pre>
       </section>
     </>
   );

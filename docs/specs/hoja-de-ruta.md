@@ -15,7 +15,7 @@
 
 | Orden | Spec | Qué resuelve | Tamaño | Origen |
 |---|---|---|---|---|
-| 3 | **[SPEC-0009 — Identidad en el dashboard](0009-identidad/spec.md)** · en curso (`feat/identidad`, implementada; falta validación manual y PR) | Hoy todo usa un único token de administración compartido. Con usuarios reales, cada decisión queda registrada con quién la tomó. Desbloquea la aprobación de a dos, el historial de análisis de la Tríada y el contador de pendientes en el menú. | Medio | SPEC-0006 (fuera de alcance), SPEC-0002 D-03 |
+| 3 | **[SPEC-0009 — Identidad en el dashboard](0009-identidad/spec.md)** · hecha (PR #25) | Hoy todo usa un único token de administración compartido. Con usuarios reales, cada decisión queda registrada con quién la tomó. Desbloquea la aprobación de a dos, el historial de análisis de la Tríada y el contador de pendientes en el menú. | Medio | SPEC-0006 (fuera de alcance), SPEC-0002 D-03 |
 | 4 | **Secret Broker en su propio proceso** | Saca las credenciales de la superficie del resto del monolito. Es la mitigación que de verdad resuelve la concentración de credenciales, el riesgo abierto más serio. | Grande (toca la arquitectura) | Revisión de riesgos del 2026-11-25, opción 6 |
 | 5 | **Gestor de secretos externo** | Vault o Secret Manager como nueva `FuenteSecretos`, con credenciales de vida corta. Conviene después de la 4. | Medio | Revisión de riesgos del 2026-11-25, opciones 4 y 5 |
 
