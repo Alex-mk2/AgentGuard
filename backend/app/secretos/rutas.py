@@ -87,4 +87,4 @@ async def herramientas(
 @router.get("/estado", responses={401: {}})
 async def estado(request: Request, _: Annotated[Persona, Depends(lector)]) -> JSONResponse:
     """E11, para una persona con sesión (SPEC-0009)."""
-    return JSONResponse(content=_broker(request).estado())
+    return JSONResponse(content=await _broker(request).estado())

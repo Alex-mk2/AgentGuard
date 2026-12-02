@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     secretos_config: Path | None = None
     # Solo desarrollo y pruebas: permite acciones http:// hacia localhost (E8).
     secretos_http_local: bool = False
+    # SPEC-0010: URL del broker aparte (`http://broker:8001`). Vacía = modo integrado (D-02): los
+    # secretos viven en este proceso, como antes.
+    secretos_broker_url: str = ""
 
     # Control de egresos (SPEC-0004). Sin archivo, toda salida de red está bloqueada (D-01).
     egresos_config: Path | None = None

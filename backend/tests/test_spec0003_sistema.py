@@ -50,7 +50,9 @@ def test_spec0003_e17_puerto() -> None:
 
 def test_spec0003_httpx_solo_en_el_ejecutor() -> None:
     # SPEC-0004 RF-02: el ejecutor pasó a ser la salida única de `app/egresos` (cambio intencional).
-    permitido = APP / "egresos" / "salida.py"
+    # SPEC-0010 P-05: `interno.py` es el canal hacia el broker aparte (destino fijo, red interna);
+    # vive aparte de la salida para no mezclar sus garantías (cambio intencional).
+    permitidos = {APP / "egresos" / "salida.py", APP / "egresos" / "interno.py"}
     infractores = []
     for archivo in APP.rglob("*.py"):
         arbol = ast.parse(archivo.read_text(encoding="utf-8"))
@@ -62,6 +64,6 @@ def test_spec0003_httpx_solo_en_el_ejecutor() -> None:
                 if isinstance(nodo, ast.ImportFrom)
                 else []
             )
-            if any(m.split(".")[0] == "httpx" for m in modulos) and archivo != permitido:
+            if any(m.split(".")[0] == "httpx" for m in modulos) and archivo not in permitidos:
                 infractores.append(str(archivo.relative_to(APP)))
     assert infractores == []

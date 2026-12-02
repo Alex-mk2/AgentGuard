@@ -8,7 +8,7 @@
 # archivo y se corre de nuevo. Nunca imprime un valor.
 #
 # Los archivos quedan en 644 dentro de un directorio 700: los leen los contenedores, que corren con
-# otros usuarios (Postgres 999, AgentGuard 65532, curl 100), y el 700 impide que los lea otro
+# otros usuarios (Postgres 999, AgentGuard y su broker 65532, curl 100), y el 700 impide que los lea otro
 # usuario del host.
 set -euo pipefail
 
@@ -33,6 +33,10 @@ crear() {  # crear <nombre> <valor>
 echo "Secretos en $dir:"
 crear agente_demo "$(azar)"
 crear db_password "$(azar)"
+# SPEC-0010: token de servicio entre `app` y `broker`, y el secreto de la acción de demostración
+# (demo.eco_cabeceras), que solo recibe el broker.
+crear broker_token "$(azar)"
+crear demo_token "demo-$(azar)"
 # La URL se arma con la contraseña que quedó en el disco, sea nueva o la de antes.
 clave="$(head -n 1 "$dir/db_password")"
 crear database_url "postgresql://agentguard:${clave}@db:5432/agentguard"

@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 from app.agentes import Agente, RegistroAgentes
 from app.aprobacion import Motivo, Puerta, Rechazada
 from app.egresos.hosts import Allowlist, EntradaAllowlist, HostInvalido, destino, parsear_entrada
-from app.egresos.limpieza import decodificar_cuerpo, limpiar, limpiar_cabeceras
+from app.egresos.limpieza import decodificar_cuerpo
 from app.egresos.modelos import Bloqueado, ErrorExterno, PeticionSaliente
 from app.egresos.salida import DESTINO_NO_PERMITIDO, Salida
 from app.inyeccion import Contencion, Contenida, Sesion
@@ -164,10 +164,12 @@ class EgresoWeb:
             self._auditar(agente.id, final.host, str(error.codigo), inicio)
             raise ErrorEgreso(error.codigo, error.motivo) from None
 
-        formas = self.salida.dlp.sensibles
-        cuerpo_limpio, cuerpo_tocado = limpiar(respuesta.cuerpo, formas)
-        cabeceras, cabeceras_tocadas = limpiar_cabeceras(respuesta.cabeceras, formas)
-        limpiado = cuerpo_tocado or cabeceras_tocadas
+        try:
+            cuerpo_limpio, cabeceras, limpiado = await self.salida.limpiar_respuesta(respuesta)
+        except ErrorExterno as error:
+            # SPEC-0010 E13b: sin poder limpiar, la respuesta no entra a la sesión.
+            self._auditar(agente.id, final.host, str(error.codigo), inicio)
+            raise ErrorEgreso(error.codigo, error.motivo) from None
         self._auditar(agente.id, final.host, str(respuesta.estado), inicio)
         # SPEC-0005 E7: contamina siempre la sesión; el cuerpo vuelve saneado y envuelto.
         try:

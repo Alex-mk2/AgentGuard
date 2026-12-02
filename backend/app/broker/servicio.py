@@ -1,0 +1,303 @@
+"""El broker aparte (SPEC-0010): ejecuta acciones con su credencial y nada más.
+
+Corre en su propio contenedor con `python -m app.broker`, sin base, sin frontend y sin rutas para
+agentes ni personas. Trata al proceso principal como no confiable (H3):
+- recibe solo el id de la acción, los parámetros y el agente (para la auditoría);
+- vuelve a validar todo con **su** `SECRETOS_CONFIG` y sale por **su** `Salida` (allowlist, DLP con
+  sus variantes, IP públicas), así el proceso principal no puede dirigir una credencial a otro host;
+- exige el token de servicio y aplica un límite global por minuto;
+- ninguna respuesta trae el valor de un secreto (E3).
+
+Los errores llevan `codigo`, para que el proceso principal responda lo mismo que en modo integrado
+(E5), y nunca el valor recibido.
+"""
+
+import asyncio
+import base64
+import binascii
+import json
+import logging
+import os
+import time
+from collections.abc import AsyncIterator, Mapping, MutableMapping
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated, Any, Literal
+
+from fastapi import Body, Depends, FastAPI, Header
+from fastapi import Path as Ruta
+from fastapi.responses import JSONResponse
+from pydantic import ValidationError
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.broker.limite import Limite
+from app.core import version
+from app.core.errores import registrar_manejadores
+from app.core.registro import configurar_logging
+from app.core.tope import TopePeticion
+from app.egresos import Bloqueado, ErrorExterno, Resolutor, Transporte, crear_salida, limpiar
+from app.secretos import (
+    PREFIJO_CANAL,
+    ConfiguracionBroker,
+    ConfiguracionBrokerInvalida,
+    DestinoAlterado,
+    EjecutorLocal,
+    FuenteEntorno,
+    InformeBroker,
+    ParametrosInvalidos,
+    PedidoAccion,
+    PedidoContiene,
+    PedidoLimpiar,
+    RespuestaEjecucion,
+    RespuestaLimpieza,
+    SinSecreto,
+    TokenServicioInvalido,
+    cargar_validada,
+    leer_token,
+    token_coincide,
+    validar_parametros,
+)
+
+logger = logging.getLogger("agentguard.broker")
+auditoria = logging.getLogger("agentguard.broker.auditoria")
+
+PUERTO = 8001
+# El cuerpo a limpiar llega en base64 dentro de JSON (P-04).
+MAX_BYTES_PETICION = 2 * 1_048_576
+# `/filtrar` lo dispara cada egreso web: cupo aparte y más amplio que el de las acciones (P-06).
+FACTOR_FILTRO = 10
+# Más de esto, la búsqueda corre en un hilo (como el DLP de la salida).
+EN_HILO_DESDE = 65_536
+
+
+class ConfigBroker(BaseSettings):
+    """Solo variables de entorno: la imagen no trae `.env`. Sin `DATABASE_URL`: no usa la base."""
+
+    model_config = SettingsConfigDict(extra="ignore")
+
+    secretos_config: Path | None = None
+    egresos_config: Path | None = None
+    secretos_http_local: bool = False
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+
+def _error(
+    estado: int, codigo: str, detalle: Any, cabeceras: dict[str, str] | None = None, **extra: Any
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=estado,
+        content={"detail": detalle, "codigo": codigo, **extra},
+        headers=cabeceras,
+    )
+
+
+def _invalido() -> JSONResponse:
+    # Sin el valor recibido (RF-04): solo que la forma no es la esperada.
+    return _error(422, "forma", [{"loc": ["body"], "msg": "Forma inválida", "type": "forma"}])
+
+
+def crear_app_broker(
+    config: ConfigBroker | None = None,
+    entorno: Mapping[str, str] | MutableMapping[str, str] | None = None,
+    transporte_saliente: Transporte | None = None,
+    resolutor: Resolutor | None = None,
+) -> FastAPI:
+    """Sin argumentos, lo real (lo llama uvicorn). Sin token válido no arranca: falla cerrado."""
+    config = config or ConfigBroker()
+    configurar_logging(config.log_level)
+    entorno = os.environ if entorno is None else entorno
+    try:
+        token = leer_token(entorno)
+    except TokenServicioInvalido as error:
+        logger.error("El broker no arranca: %s", error)
+        raise SystemExit(f"El broker no arranca: {error}") from None
+
+    salida = crear_salida(
+        config.egresos_config, resolutor, transporte_saliente, config.secretos_http_local, entorno
+    )
+    ejecutor = EjecutorLocal(FuenteEntorno(entorno), salida)
+    acciones: ConfiguracionBroker | None = None
+    error_config: str | None = None
+    if config.secretos_config is None:
+        error_config = "SECRETOS_CONFIG no está definido"
+    else:
+        try:
+            acciones = cargar_validada(config.secretos_config, config.secretos_http_local)
+        except ConfiguracionBrokerInvalida as error:
+            error_config = str(error)
+    if error_config is not None:
+        logger.error("Broker sin acciones: %s", error_config)
+    por_minuto = acciones.broker.max_por_minuto if acciones else 1
+    limite = Limite(por_minuto)
+    limite_filtro = Limite(por_minuto * FACTOR_FILTRO)
+
+    @asynccontextmanager
+    async def ciclo_de_vida(_: FastAPI) -> AsyncIterator[None]:
+        await ejecutor.preparar()  # E14: variantes en el DLP de su salida antes de la primera
+        try:
+            yield
+        finally:
+            await salida.cerrar()
+
+    app = FastAPI(
+        title="AgentGuard broker",
+        version=version.VERSION,
+        lifespan=ciclo_de_vida,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
+    registrar_manejadores(app)
+    app.add_middleware(TopePeticion, maximo=MAX_BYTES_PETICION)
+
+    async def autorizado(authorization: Annotated[str | None, Header()] = None) -> None:
+        if not token_coincide(token, authorization):
+            raise _NoAutorizado()
+
+    app.add_exception_handler(
+        _NoAutorizado, lambda *_: _error(401, "token", "Token de servicio inválido")
+    )
+    con_token = [Depends(autorizado)]
+
+    @app.get("/api/v1/health")
+    async def health() -> dict[str, str]:
+        """Sin token: lo usa el healthcheck de la imagen (E7). No dice nada de los secretos."""
+        return {"estado": "ok"}
+
+    @app.post(f"{PREFIJO_CANAL}/acciones/{{id_accion}}", dependencies=con_token)
+    async def ejecutar(
+        id_accion: Annotated[str, Ruta(max_length=128)],
+        cuerpo: Annotated[Any, Body()] = None,
+    ) -> JSONResponse:
+        try:
+            pedido = PedidoAccion.model_validate(cuerpo)
+        except ValidationError:
+            return _invalido()
+        if acciones is None:
+            return _error(503, "sin_config", "El broker no tiene acciones configuradas")
+        espera = limite.permitir()
+        if espera is not None:
+            _auditar(pedido.agente, id_accion[:64], "429")
+            return _error(
+                429, "limite", "Límite del broker por minuto", {"Retry-After": str(espera)}
+            )
+        accion = acciones.accion(id_accion)
+        if accion is None:
+            _auditar(pedido.agente, id_accion[:64], "404")
+            return _error(404, "desconocida", "Acción desconocida")
+        try:
+            valores = validar_parametros(accion, pedido.parametros)
+        except ParametrosInvalidos as error:
+            _auditar(pedido.agente, accion.id, "422")
+            return _error(422, "parametros", error.errores)
+        inicio = time.perf_counter()
+        try:
+            resultado = await ejecutor.ejecutar(accion, valores, pedido.agente)
+        except SinSecreto:
+            _auditar(pedido.agente, accion.id, "503")
+            return _error(503, "sin_secreto", "La acción no está disponible: falta su secreto")
+        except DestinoAlterado:
+            _auditar(pedido.agente, accion.id, "destino-alterado", inicio, logging.ERROR)
+            return _error(502, "destino_alterado", "La petición no coincide con el destino")
+        except Bloqueado as error:
+            _auditar(pedido.agente, accion.id, f"403-{error.resultado}", inicio, logging.WARNING)
+            return _error(
+                403,
+                "bloqueado",
+                error.detalle,
+                resultado=error.resultado,
+                reglas=list(error.reglas),
+            )
+        except ErrorExterno as error:
+            _auditar(pedido.agente, accion.id, str(error.codigo), inicio)
+            return _error(error.codigo, "externo", error.motivo)
+        _auditar(
+            pedido.agente,
+            accion.id,
+            str(resultado.estado),
+            inicio,
+            logging.WARNING if resultado.limpiado else logging.INFO,
+        )
+        return JSONResponse(
+            RespuestaEjecucion(
+                estado=resultado.estado,
+                cabeceras=resultado.cabeceras,
+                cuerpo_base64=base64.b64encode(resultado.cuerpo).decode("ascii"),
+                limpiado=resultado.limpiado,
+            ).model_dump()
+        )
+
+    @app.post(f"{PREFIJO_CANAL}/filtrar", dependencies=con_token)
+    async def filtrar(cuerpo: Annotated[Any, Body()] = None) -> JSONResponse:
+        """E13 y E13b. Solo variantes completas de un secreto calzan: una búsqueda por partes no
+        revela prefijos."""
+        operacion = cuerpo.get("operacion") if isinstance(cuerpo, dict) else None
+        try:
+            pedido = (
+                PedidoContiene.model_validate(cuerpo)
+                if operacion == "contiene"
+                else PedidoLimpiar.model_validate(cuerpo)
+            )
+        except ValidationError:
+            return _invalido()
+        espera = limite_filtro.permitir()
+        if espera is not None:
+            return _error(
+                429, "limite", "Límite del broker por minuto", {"Retry-After": str(espera)}
+            )
+        formas = await ejecutor.formas()
+        if isinstance(pedido, PedidoContiene):
+            if sum(len(texto) for texto in pedido.textos) > EN_HILO_DESDE:
+                hallado = await asyncio.to_thread(salida.dlp.contiene_secreto, pedido.textos)
+            else:
+                hallado = salida.dlp.contiene_secreto(pedido.textos)
+            return JSONResponse({"contiene": hallado})
+        try:
+            datos = base64.b64decode(pedido.cuerpo_base64, validate=True)
+        except (binascii.Error, ValueError):
+            return _invalido()
+        cuerpo_limpio, limpiado = limpiar(datos, formas)
+        cabeceras: list[tuple[str, str]] = []
+        for nombre, valor in pedido.cabeceras:
+            limpio, tocado = limpiar(valor.encode("utf-8", "replace"), formas)
+            limpiado |= tocado
+            cabeceras.append((nombre, limpio.decode("utf-8", "replace")))
+        return JSONResponse(
+            RespuestaLimpieza(
+                cuerpo_base64=base64.b64encode(cuerpo_limpio).decode("ascii"),
+                cabeceras=cabeceras,
+                limpiado=limpiado,
+            ).model_dump()
+        )
+
+    @app.get(f"{PREFIJO_CANAL}/estado", dependencies=con_token)
+    async def estado() -> JSONResponse:
+        """Nombres de secretos cargados y de acciones; nunca valores (E3, E17)."""
+        return JSONResponse(
+            InformeBroker(
+                secretos=sorted(ejecutor.fuente.nombres()),
+                acciones=[a.id for a in acciones.acciones] if acciones else [],
+                max_por_minuto=limite.por_minuto,
+                error=error_config,
+            ).model_dump()
+        )
+
+    return app
+
+
+class _NoAutorizado(Exception):
+    """Sin token de servicio válido (E9): 401, antes de leer el cuerpo."""
+
+
+def _auditar(
+    agente: str,
+    accion: str,
+    resultado: str,
+    inicio: float | None = None,
+    nivel: int = logging.INFO,
+) -> None:
+    """E12: una línea JSON por ejecución. Sin parámetros, cuerpo ni cabeceras."""
+    registro: dict[str, Any] = {"agente": agente, "accion": accion, "resultado": resultado}
+    if inicio is not None:
+        registro["ms"] = round((time.perf_counter() - inicio) * 1000)
+    auditoria.log(nivel, json.dumps(registro, ensure_ascii=False))

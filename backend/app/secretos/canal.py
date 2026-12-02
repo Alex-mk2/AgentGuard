@@ -1,0 +1,89 @@
+"""El protocolo entre el proceso principal y el broker aparte (SPEC-0010 P-04).
+
+Lo comparten los dos lados: las rutas, el token de servicio y los modelos. El broker trata todo lo
+que recibe como entrada hostil (RF-04): modelos estrictos, topes de cantidad y errores sin el valor.
+"""
+
+import hmac
+from collections.abc import Mapping, MutableMapping
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+PREFIJO = "/interno/v1"
+# B105: es el nombre de la variable de entorno, no un valor.
+VARIABLE_TOKEN = "AGENTGUARD_BROKER_TOKEN"  # nosec B105
+MIN_TOKEN = 32
+MAX_TOKEN = 512
+
+
+class TokenServicioInvalido(Exception):
+    """Falta el token o no sirve. El mensaje nunca trae el valor ni su largo."""
+
+
+def leer_token(entorno: Mapping[str, str]) -> str:
+    """Lo retira del entorno si se puede (como los secretos) y lo valida: 32 o más caracteres
+    ASCII visibles, sin espacios."""
+    valor = entorno.get(VARIABLE_TOKEN, "")
+    if isinstance(entorno, MutableMapping):
+        entorno.pop(VARIABLE_TOKEN, None)
+    if not valor:
+        raise TokenServicioInvalido(f"{VARIABLE_TOKEN} no está definido")
+    if not MIN_TOKEN <= len(valor) <= MAX_TOKEN or not all("!" <= c <= "~" for c in valor):
+        raise TokenServicioInvalido(
+            f"{VARIABLE_TOKEN} inválido: de {MIN_TOKEN} a {MAX_TOKEN} caracteres ASCII visibles"
+        )
+    return valor
+
+
+def token_coincide(esperado: str, autorizacion: str | None) -> bool:
+    """`Authorization: Bearer <token>`, comparado en tiempo constante (E9)."""
+    if autorizacion is None or not autorizacion.startswith("Bearer "):
+        return False
+    recibido = autorizacion.removeprefix("Bearer ")
+    return hmac.compare_digest(esperado.encode("utf-8"), recibido.encode("utf-8", "replace"))
+
+
+class _Estricto(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class PedidoAccion(_Estricto):
+    """E8: solo el id (en la ruta), los parámetros y el agente, para la auditoría. Nunca una URL,
+    una cabecera, un método ni el nombre de un secreto."""
+
+    agente: str = Field(pattern=r"^[a-z0-9][a-z0-9._-]{0,63}$")
+    parametros: dict[str, Any] = Field(default_factory=dict, max_length=50)
+
+
+class PedidoContiene(_Estricto):
+    operacion: Literal["contiene"]
+    textos: list[str] = Field(max_length=1000)
+
+
+class PedidoLimpiar(_Estricto):
+    operacion: Literal["limpiar"]
+    cuerpo_base64: str = Field(max_length=1_500_000)
+    cabeceras: list[tuple[str, str]] = Field(max_length=200)
+
+
+class RespuestaEjecucion(_Estricto):
+    estado: int
+    cabeceras: dict[str, str]
+    cuerpo_base64: str
+    limpiado: bool
+
+
+class RespuestaLimpieza(_Estricto):
+    cuerpo_base64: str
+    cabeceras: list[tuple[str, str]]
+    limpiado: bool
+
+
+class InformeBroker(_Estricto):
+    """`GET /estado`: nombres, nunca valores (E3)."""
+
+    secretos: list[str]
+    acciones: list[str]
+    max_por_minuto: int
+    error: str | None = None

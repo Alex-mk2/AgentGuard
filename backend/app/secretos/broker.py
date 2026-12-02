@@ -2,6 +2,9 @@
 
 Desde SPEC-0004 no envía nada por su cuenta: la petición pasa por `app.egresos` (allowlist, DLP, IP
 públicas), y las acciones sin secreto son herramientas selladas sin credencial.
+
+Desde SPEC-0010 tampoco toca el secreto: lo hace un `Ejecutor`, local (modo integrado) o remoto
+(broker aparte). Aquí queda el gobierno de la llamada, que es igual en los dos modos.
 """
 
 import json
@@ -18,22 +21,23 @@ from pydantic import BaseModel
 
 from app.agentes import AVISO_ADMIN_OBSOLETO, Agente, RegistroAgentes
 from app.aprobacion import Motivo, Puerta, Rechazada
-from app.egresos import (
-    Bloqueado,
-    ErrorExterno,
-    Salida,
-    decodificar_cuerpo,
-    limpiar,
-    limpiar_cabeceras,
-    variantes,
-)
+from app.egresos import Bloqueado, ErrorExterno, Salida, decodificar_cuerpo
 from app.inyeccion import Contencion, Contenida, Sesion
 from app.secretos.config import (
     ConfiguracionBroker,
     ConfiguracionBrokerInvalida,
     cargar_configuracion,
 )
-from app.secretos.fuentes import FuenteEntorno, FuenteSecretos
+from app.secretos.ejecutor import (
+    AccionDesconocida,
+    BloqueadoEnBroker,
+    BrokerNoDisponible,
+    Ejecutor,
+    EjecutorLocal,
+    LimiteBroker,
+    SinSecreto,
+)
+from app.secretos.fuentes import FuenteEntorno
 from app.secretos.peticion import (
     DestinoAlterado,
     ParametrosInvalidos,
@@ -45,6 +49,10 @@ logger = logging.getLogger("agentguard.secretos")
 auditoria = logging.getLogger("agentguard.secretos.auditoria")
 
 HOSTS_LOCALES = frozenset({"localhost", "127.0.0.1", "::1"})
+# SPEC-0010 E6: el broker aparte no respondió. Sin su dirección.
+NO_DISPONIBLE = "Secret Broker no disponible"
+# SPEC-0010 E4: permanente en modo integrado; no se puede apagar.
+AVISO_INTEGRADO = "Credenciales en el proceso principal: usa el broker aparte (SPEC-0010)."
 
 
 class ErrorBroker(Exception):
@@ -71,36 +79,30 @@ class SecretBroker:
     def __init__(
         self,
         config: ConfiguracionBroker | None,
-        fuente: FuenteSecretos,
+        ejecutor: Ejecutor,
         agentes: RegistroAgentes,
         salida: Salida,
         error: str | None = None,
         contencion: Contencion | None = None,
         puerta: Puerta | None = None,
     ) -> None:
-        self.config, self.fuente, self.agentes = config, fuente, agentes
+        self.config, self.ejecutor, self.agentes = config, ejecutor, agentes
         self.salida, self.error = salida, error
         self.contencion = contencion or Contencion()
         # Sin puerta, lo que pide aprobación se niega (403): nunca se ejecuta sin ella.
         self.puerta = puerta or Puerta(None)
-        self._formas: tuple[bytes, ...] | None = None
+        # SPEC-0010 E2: nombres de secretos que llegaron al proceso principal en modo aparte y se
+        # descartaron sin usarlos. Solo para el aviso; nunca los valores.
+        self.descartados: frozenset[str] = frozenset()
 
     @property
     def configurado(self) -> bool:
         return self.config is not None
 
-    async def preparar(self) -> tuple[bytes, ...]:
-        """Variantes de **todos** los secretos cargados: se registran en el DLP de la salida
-        (`dlp.secreto_cargado`) y limpian toda respuesta, también la de acciones sin secreto."""
-        if self._formas is None:
-            formas: set[bytes] = set()
-            for nombre in sorted(self.fuente.nombres()):
-                secreto = await self.fuente.obtener(nombre)
-                if secreto is not None:
-                    formas.update(variantes(secreto.get_secret_value()))
-            self._formas = tuple(sorted(formas, key=len, reverse=True))
-            self.salida.dlp.registrar_sensibles(self._formas)
-        return self._formas
+    async def preparar(self) -> None:
+        """En modo integrado registra las variantes de los secretos en el DLP de la salida; en
+        modo aparte no hace nada: el broker las registra en el suyo (SPEC-0010 E14)."""
+        await self.ejecutor.preparar()
 
     def sesion(self, agente: Agente, id_sesion: str | None) -> Sesion:
         try:
@@ -166,42 +168,62 @@ class SecretBroker:
         except ParametrosInvalidos as error:
             self._auditar(agente.id, accion.id, "422")
             raise ErrorBroker(422, error.errores) from None
-        secreto = None
-        if accion.secreto is not None:
-            secreto = await self.fuente.obtener(accion.secreto)
-            if secreto is None:
-                self._auditar(agente.id, accion.id, "503")
-                raise ErrorBroker(503, "La acción no está disponible: falta su secreto")
+        try:
+            if accion.secreto is not None and not await self.ejecutor.tiene_secreto(accion.secreto):
+                raise SinSecreto(accion.secreto)
+        except SinSecreto:
+            self._auditar(agente.id, accion.id, "503")
+            raise ErrorBroker(503, "La acción no está disponible: falta su secreto") from None
+        except BrokerNoDisponible:
+            self._auditar(agente.id, accion.id, "503-broker", nivel=logging.WARNING)
+            raise ErrorBroker(503, NO_DISPONIBLE) from None
 
-        formas = await self.preparar()
         inicio = time.perf_counter()
         try:
-            peticion = construir(accion, valores, secreto)
+            if motivo is not None or self.ejecutor.remoto:
+                # SPEC-0006 E3: lo que igual no saldría se bloquea antes de pedir aprobación. La
+                # revisión no necesita el secreto: mira el destino y lo que escribió el agente.
+                # SPEC-0010: con el broker aparte se revisa siempre aquí también (el broker vuelve
+                # a revisar con lo suyo), así lo bloqueado ni viaja y queda en /egresos/estado.
+                await self.salida.revisar(construir(accion, valores, None), agente.id)
             if motivo is not None:
-                # SPEC-0006 E3: lo que igual no saldría se bloquea antes de pedir aprobación.
-                await self.salida.revisar(peticion, agente.id)
                 await self._aprobar(
                     agente, sesion, accion.id, accion.metodo, valores, motivo, boleto, por_huella
                 )
-            respuesta = await self.salida.enviar(peticion, agente.id)
+            resultado = await self.ejecutor.ejecutar(accion, valores, agente.id)
+        except SinSecreto:
+            self._auditar(agente.id, accion.id, "503")
+            raise ErrorBroker(503, "La acción no está disponible: falta su secreto") from None
+        except BrokerNoDisponible:
+            self._auditar(agente.id, accion.id, "503-broker", nivel=logging.WARNING)
+            raise ErrorBroker(503, NO_DISPONIBLE) from None
+        except AccionDesconocida:
+            self._auditar(agente.id, accion.id, "503-config", nivel=logging.WARNING)
+            raise ErrorBroker(503, "La acción no está disponible") from None
+        except LimiteBroker as error:
+            self._auditar(agente.id, accion.id, "429-broker", nivel=logging.WARNING)
+            raise ErrorBroker(
+                429, "Límite de peticiones por minuto", {"Retry-After": str(error.espera_s)}
+            ) from None
         except DestinoAlterado:
             self._auditar(agente.id, accion.id, "destino-alterado", nivel=logging.ERROR)
             raise ErrorBroker(502, "La petición no coincide con el destino declarado") from None
         except Bloqueado as error:
             # SPEC-0004 E1, E6: destino fuera de la allowlist, IP no pública o DLP.
+            if isinstance(error, BloqueadoEnBroker):
+                # Lo que solo vio el broker (IP no pública, un secreto suyo) se cuenta aquí también.
+                self.salida.contar_bloqueo(error)
             self._auditar(agente.id, accion.id, f"403-{error.resultado}", nivel=logging.WARNING)
             raise ErrorBroker(403, error.detalle) from None
         except ErrorExterno as error:
             self._auditar(agente.id, accion.id, str(error.codigo), inicio)
             raise ErrorBroker(error.codigo, error.motivo) from None
 
-        cuerpo, cuerpo_limpiado = limpiar(respuesta.cuerpo, formas)
-        cabeceras, cabeceras_limpiadas = limpiar_cabeceras(respuesta.cabeceras, formas)
-        limpiado = cuerpo_limpiado or cabeceras_limpiadas
+        cabeceras, limpiado = resultado.cabeceras, resultado.limpiado
         self._auditar(
             agente.id,
             accion.id,
-            str(respuesta.estado),
+            str(resultado.estado),
             inicio,
             nivel=logging.WARNING if limpiado else logging.INFO,
             limpiado=limpiado,
@@ -212,14 +234,14 @@ class SecretBroker:
                 sesion,
                 agente,
                 "herramienta",
-                decodificar_cuerpo(cuerpo, cabeceras),
+                decodificar_cuerpo(resultado.cuerpo, cabeceras),
                 cabeceras.get("content-type", ""),
                 confiable=accion.respuesta == "confiable",
             )
         except Contenida as error:
             raise ErrorBroker(error.codigo, error.detalle) from None
         return RespuestaAccion(
-            estado=respuesta.estado, cabeceras=cabeceras, limpiado=limpiado, **campos
+            estado=resultado.estado, cabeceras=cabeceras, limpiado=limpiado, **campos
         )
 
     async def _aprobar(
@@ -274,33 +296,61 @@ class SecretBroker:
         if accion is None:
             raise ErrorBroker(503, "Acción de notificación no disponible")
         valores = validar_parametros(accion, {"texto": texto})
-        secreto = None
-        if accion.secreto is not None:
-            secreto = await self.fuente.obtener(accion.secreto)
-            if secreto is None:
-                raise ErrorBroker(503, "La acción de notificación no tiene su secreto")
-        respuesta = await self.salida.enviar(construir(accion, valores, secreto), "agentguard")
-        self._auditar("agentguard", accion.id, f"notificacion-{respuesta.estado}")
+        try:
+            resultado = await self.ejecutor.ejecutar(accion, valores, "agentguard")
+        except SinSecreto:
+            raise ErrorBroker(503, "La acción de notificación no tiene su secreto") from None
+        except (BrokerNoDisponible, AccionDesconocida, LimiteBroker):
+            raise ErrorBroker(503, "Acción de notificación no disponible") from None
+        self._auditar("agentguard", accion.id, f"notificacion-{resultado.estado}")
 
-    def estado(self) -> dict[str, Any]:
-        """Para quien opera (E11, E15; SPEC-0004 E3). Nombres y si están cargados. Nunca valores."""
+    async def estado(self) -> dict[str, Any]:
+        """Para quien opera (E11, E15; SPEC-0004 E3; SPEC-0010 E17). Nombres y si están cargados.
+        Nunca valores. En modo aparte, lo que dice el broker; si no responde, igual se muestra el
+        resto."""
+        modo = "aparte" if self.ejecutor.remoto else "integrado"
+        informe = await self.ejecutor.estado()
+        broker = (
+            {"alcanzable": informe["error"] is None, "error": informe["error"]}
+            if self.ejecutor.remoto
+            else None
+        )
+        avisos: list[str] = []
+        if self.descartados:
+            avisos.append(
+                "Hay secretos en el proceso principal: van solo en el broker "
+                f"({', '.join(sorted(self.descartados))}). Se ignoraron."
+            )
         if self.config is None:
             return {
                 "configurado": False,
                 "error": self.error,
+                "modo": modo,
+                "broker": broker,
                 "acciones": [],
                 "agentes": [],
                 "secretos": [],
-                "avisos": [],
+                "avisos": avisos,
             }
-        cargados = self.fuente.nombres()
+        if not self.ejecutor.remoto:
+            avisos.append(AVISO_INTEGRADO)
+        cargados = frozenset(informe["secretos"])
         usos = Counter(accion.secreto for accion in self.config.acciones if accion.secreto)
-        avisos = [
+        avisos.extend(
             f"El secreto «{nombre}» lo usan {veces} acciones: "
             "usa un token de alcance mínimo por acción."
             for nombre, veces in sorted(usos.items())
             if veces > 1
-        ]
+        )
+        if informe["acciones"] is not None:
+            # Caso borde: las dos copias de SECRETOS_CONFIG no coinciden.
+            aqui = {accion.id for accion in self.config.acciones}
+            alla = set(informe["acciones"])
+            if aqui != alla:
+                diferentes = ", ".join(sorted(aqui ^ alla)[:10])
+                avisos.append(
+                    f"La configuración de acciones no coincide con la del broker: {diferentes}."
+                )
         if self.agentes.identidades.admin_obsoleto:
             avisos.append(AVISO_ADMIN_OBSOLETO)
         bloqueadas = {a.id for a in self.config.acciones if not self.salida.permite(a.url)}
@@ -311,6 +361,8 @@ class SecretBroker:
         return {
             "configurado": True,
             "error": None,
+            "modo": modo,
+            "broker": broker,
             "acciones": [
                 {
                     "id": a.id,
@@ -364,6 +416,20 @@ class SecretBroker:
         auditoria.log(nivel, json.dumps(registro, ensure_ascii=False))
 
 
+def cargar_validada(ruta: Path, http_local: bool = False) -> ConfiguracionBroker:
+    """La configuración con las reglas que no caben en el esquema (E8: http solo hacia localhost
+    en desarrollo). La usan el proceso principal y el broker aparte. Lanza
+    `ConfiguracionBrokerInvalida`."""
+    config = cargar_configuracion(ruta)
+    for accion in config.acciones:
+        partes = urlsplit(accion.url)
+        if partes.scheme == "http" and not (http_local and partes.hostname in HOSTS_LOCALES):
+            raise ConfiguracionBrokerInvalida(
+                f"la acción «{accion.id}» usa http: solo se permite https (E8)"
+            )
+    return config
+
+
 def crear_broker(
     ruta: Path | None,
     entorno: Mapping[str, str],
@@ -371,16 +437,46 @@ def crear_broker(
     http_local: bool = False,
     contencion: Contencion | None = None,
     puerta: Puerta | None = None,
+    ejecutor: Ejecutor | None = None,
 ) -> SecretBroker:
     """Sin ruta, o con una configuración inválida, el broker queda apagado y AgentGuard arranca
     igual (RF-01). El error va al log y a `/estado`, sin valores. El registro de agentes queda
-    vacío, pero la variable obsoleta del token de administración se retira igual."""
+    vacío, pero la variable obsoleta del token de administración se retira igual.
+
+    `ejecutor`: el remoto del broker aparte (SPEC-0010). Sin él, modo integrado: los secretos se
+    leen de `entorno` y viven en este proceso (D-02). Con él, los secretos que lleguen igual se
+    retiran del entorno y se descartan sin conservar el valor (E2)."""
     fuente = FuenteEntorno(entorno)
+    descartados: frozenset[str] = frozenset()
+    if ejecutor is None:
+        ejecutor = EjecutorLocal(fuente, salida)
+    else:
+        descartados = fuente.nombres() | fuente.rechazados
+        del fuente  # E2: ningún valor queda alcanzable desde la app
+        if descartados:
+            logger.warning(
+                "Secretos en el proceso principal con el broker aparte: se ignoran (%s)",
+                ", ".join(f"AGENTGUARD_SECRETO_{n.upper()}" for n in sorted(descartados)),
+            )
+    broker = _crear(ruta, entorno, salida, http_local, contencion, puerta, ejecutor)
+    broker.descartados = descartados
+    return broker
+
+
+def _crear(
+    ruta: Path | None,
+    entorno: Mapping[str, str],
+    salida: Salida,
+    http_local: bool,
+    contencion: Contencion | None,
+    puerta: Puerta | None,
+    ejecutor: Ejecutor,
+) -> SecretBroker:
     if ruta is None:
         sin_agentes = RegistroAgentes([], entorno)
         return SecretBroker(
             None,
-            fuente,
+            ejecutor,
             sin_agentes,
             salida,
             "SECRETOS_CONFIG no está definido",
@@ -388,20 +484,17 @@ def crear_broker(
             puerta,
         )
     try:
-        config = cargar_configuracion(ruta)
-        for accion in config.acciones:
-            partes = urlsplit(accion.url)
-            if partes.scheme == "http" and not (http_local and partes.hostname in HOSTS_LOCALES):
-                raise ConfiguracionBrokerInvalida(
-                    f"la acción «{accion.id}» usa http: solo se permite https (E8)"
-                )
+        config = cargar_validada(ruta, http_local)
     except ConfiguracionBrokerInvalida as error:
         logger.error("Secret Broker deshabilitado: %s", error)
         return SecretBroker(
-            None, fuente, RegistroAgentes([], entorno), salida, str(error), contencion, puerta
+            None, ejecutor, RegistroAgentes([], entorno), salida, str(error), contencion, puerta
         )
     agentes = RegistroAgentes(config.agentes, entorno)
-    faltan = sorted({a.secreto for a in config.acciones if a.secreto} - fuente.nombres())
-    if faltan:
-        logger.warning("Secretos sin cargar: %s", ", ".join(faltan))
-    return SecretBroker(config, fuente, agentes, salida, contencion=contencion, puerta=puerta)
+    if isinstance(ejecutor, EjecutorLocal):
+        faltan = sorted(
+            {a.secreto for a in config.acciones if a.secreto} - ejecutor.fuente.nombres()
+        )
+        if faltan:
+            logger.warning("Secretos sin cargar: %s", ", ".join(faltan))
+    return SecretBroker(config, ejecutor, agentes, salida, contencion=contencion, puerta=puerta)
