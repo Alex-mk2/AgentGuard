@@ -7,8 +7,11 @@
 # Requiere Docker Engine >= 28 (inhibit_ipv4) y config/acciones.json y config/egresos.json (se
 # copian de config/*.ejemplo.json). El dashboard queda en http://127.0.0.1:${APP_PUERTO:-8000}.
 #
-# El servicio `app` repite el del docker-compose.yml de desarrollo (D-03 de la spec): un cambio en
-# uno se revisa en el otro.
+# Los servicios `app` y `broker` repiten los del docker-compose.yml de desarrollo (D-03 de la spec):
+# un cambio en uno se revisa en el otro.
+#
+# SPEC-0010: las credenciales de terceros viven solo en `broker`, que está en `secretos` (solo con
+# `app`) y en `salida` (Internet). El agente no lo alcanza ni lo resuelve.
 name: agentguard-aislado
 
 services:
@@ -38,21 +41,22 @@ services:
       agente:
         aliases: [agentguard]  # E3: http://agentguard:8000 desde el agente
       datos: {}
+      secretos: {}             # SPEC-0010: solo para hablar con el broker
       salida: {}               # la única red con ruta a Internet (allowlist y DLP de SPEC-0004)
     ports: ["127.0.0.1:${APP_PUERTO:-8000}:8000"]  # E4: el dashboard, solo en el host
     environment:
       # Lo sensible llega por archivo (fix/entorno-secretos): nada en el compose ni en docker inspect.
       DATABASE_URL_FILE: /run/secrets/database_url
       AGENTGUARD_AGENTE_DEMO_FILE: /run/secrets/agente_demo
-      # Secretos de terceros, igual: un archivo en secretos/, una entrada en `secrets` y aquí
-      # AGENTGUARD_SECRETO_<NOMBRE>_FILE. Por ejemplo:
-      # AGENTGUARD_SECRETO_GITHUB_TOKEN_FILE: /run/secrets/github_token
+      # SPEC-0010: los secretos de terceros NO van aquí, van en `broker`.
+      SECRETOS_BROKER_URL: http://broker:8001
+      AGENTGUARD_BROKER_TOKEN_FILE: /run/secrets/broker_token
       SECRETOS_CONFIG: /srv/config/acciones.json
       # Sin este archivo no sale ninguna petición (SPEC-0004 D-01).
       EGRESOS_CONFIG: /srv/config/egresos.json
       # INYECCION_CONFIG: /srv/config/inyeccion.json
       # APROBACION_CONFIG: /srv/config/aprobacion.json
-    secrets: [agente_demo, database_url]
+    secrets: [agente_demo, database_url, broker_token]
     volumes:
       - "../../config/acciones.json:/srv/config/acciones.json:ro"
       - "../../config/egresos.json:/srv/config/egresos.json:ro"
@@ -70,6 +74,35 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  # SPEC-0010: el broker aparte. Misma imagen; build también aquí para que compose nunca intente
+  # bajar una imagen «agentguard» de un registro.
+  broker:
+    build: ../..
+    image: agentguard
+    command: ["python", "-m", "app.broker"]
+    networks: [secretos, salida]  # E15: ni `agente` ni `datos`; sin ports
+    environment:
+      PORT: "8001"  # también lo usa el healthcheck de la imagen
+      AGENTGUARD_BROKER_TOKEN_FILE: /run/secrets/broker_token
+      # Secretos de terceros: un archivo en secretos/, una entrada en `secrets` y aquí
+      # AGENTGUARD_SECRETO_<NOMBRE>_FILE. El de demostración lo genera preparar.sh:
+      AGENTGUARD_SECRETO_DEMO_TOKEN_FILE: /run/secrets/demo_token
+      # AGENTGUARD_SECRETO_GITHUB_TOKEN_FILE: /run/secrets/github_token
+      # Los mismos archivos que `app` (P-02: valida con su propia copia).
+      SECRETOS_CONFIG: /srv/config/acciones.json
+      EGRESOS_CONFIG: /srv/config/egresos.json
+    secrets: [broker_token, demo_token]
+    volumes:
+      - "../../config/acciones.json:/srv/config/acciones.json:ro"
+      - "../../config/egresos.json:/srv/config/egresos.json:ro"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      interval: 5s
+      start_period: 20s
 
   db:
     image: postgres:16.16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
@@ -96,6 +129,11 @@ networks:
     internal: true
     driver_opts:
       com.docker.network.bridge.inhibit_ipv4: "true"
+  # SPEC-0010: `app` ↔ `broker`, nadie más.
+  secretos:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.inhibit_ipv4: "true"
   salida: {}
 
 # Generados por preparar.sh (ignorados por git).
@@ -106,6 +144,10 @@ secrets:
     file: ./secretos/db_password
   database_url:
     file: ./secretos/database_url
+  broker_token:
+    file: ./secretos/broker_token
+  demo_token:
+    file: ./secretos/demo_token
 
 volumes:
   datos:

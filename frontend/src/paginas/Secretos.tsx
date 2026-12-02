@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { obtener } from "../api/cliente.ts";
 import { Actualizar, Cifras, Esqueleto, Ficha, TituloPagina, Vacio } from "../componentes.tsx";
-import { cifrasBroker, estadoAccion, interpretarEstado, resumen, tonoAccion } from "../secretos.ts";
+import { cifrasBroker, estadoAccion, fichaModo, interpretarEstado, resumen, tonoAccion } from "../secretos.ts";
 import type { EstadoBroker } from "../secretos.ts";
 import { cifrasMcp, interpretarEstadoMcp } from "../mcp.ts";
 import type { EstadoMcp } from "../mcp.ts";
@@ -72,8 +72,14 @@ export function Secretos() {
 }
 
 function VistaEstado({ estado, mcp }: { estado: EstadoBroker; mcp: EstadoMcp | null }) {
+  const modo = fichaModo(estado);
   return (
     <div role="status" aria-label={resumen(estado)}>
+      {modo && (
+        <p className="modo-broker">
+          <Ficha tono={modo.tono}>{modo.texto}</Ficha> <span className="suave">{modo.detalle}</span>
+        </p>
+      )}
       {estado.error && <p className="error">{estado.error}</p>}
       {estado.avisos.map((aviso) => (
         <p key={aviso} className="aviso">

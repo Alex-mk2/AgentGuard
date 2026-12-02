@@ -215,6 +215,7 @@ graphify-out/
 # refuerza variantes y formatos de secreto. .env.example (plantilla) sí se versiona.
 .env.*
 !.env.example
+!.env.broker.example
 *.pem
 *.key
 *.pfx

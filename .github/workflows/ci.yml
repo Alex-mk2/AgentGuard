@@ -295,6 +295,46 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/v1/no-existe)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/v1/health/dependencias)" = "503"
 
+      - name: Broker aparte
+        # SPEC-0010 E1, E9: la misma imagen con `python -m app.broker`. Sin token no arranca (falla
+        # cerrado); con token responde su health, exige el token en lo interno, informa nombres y
+        # no deja nada sensible en el entorno del proceso.
+        if: steps.check.outputs.exists == 'true'
+        run: |
+          endurecido=(--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges)
+          if docker run --rm "${endurecido[@]}" agentguard python -m app.broker; then
+            echo "::error::El broker arrancó sin AGENTGUARD_BROKER_TOKEN"; exit 1
+          fi
+          printf '%s\n' "$(openssl rand -hex 32)" > broker-ci.txt
+          chmod 644 broker-ci.txt
+          docker run -d --name broker -p 8002:8001 "${endurecido[@]}" \
+            -v "$PWD/broker-ci.txt:/run/secrets/broker_token:ro" \
+            -v "$PWD/config/acciones.ejemplo.json:/srv/config/acciones.json:ro" \
+            -e SECRETOS_CONFIG=/srv/config/acciones.json \
+            -e AGENTGUARD_BROKER_TOKEN_FILE=/run/secrets/broker_token \
+            -e AGENTGUARD_SECRETO_DEMO_TOKEN=secreto-ci-no-real-0123456789 \
+            agentguard python -m app.broker
+          listo=1
+          for intento in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8002/api/v1/health; then listo=0; break; fi
+            sleep 2
+          done
+          if [ "$listo" != 0 ]; then docker logs broker; exit 1; fi
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8002/interno/v1/estado)" = "401"
+          printf 'Authorization: Bearer %s\n' "$(cat broker-ci.txt)" > cabecera-broker.txt
+          curl -fsS -H @cabecera-broker.txt http://127.0.0.1:8002/interno/v1/estado > estado-broker.json
+          grep -q '"demo_token"' estado-broker.json
+          if grep -q 'secreto-ci-no-real' estado-broker.json; then
+            echo "::error::El estado del broker trae el valor de un secreto"; exit 1
+          fi
+          pid="$(docker inspect -f '{{.State.Pid}}' broker)"
+          sudo cat "/proc/$pid/environ" | tr '\0' '\n' > entorno-broker.txt
+          grep -q '^PATH=' entorno-broker.txt
+          if grep -E '^(AGENTGUARD_SECRETO_|AGENTGUARD_BROKER_TOKEN)' entorno-broker.txt; then
+            echo "::error::Hay variables sensibles en el entorno del broker"; exit 1
+          fi
+          docker rm -f broker
+
       - name: Despliegue con red aislada
         # SPEC-0008: el agente solo alcanza a AgentGuard. Usa la imagen recién construida y
         # escaneada; los secretos se generan al azar en cada corrida. El 8000 ya lo usa `app`.

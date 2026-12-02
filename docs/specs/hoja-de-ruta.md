@@ -16,7 +16,7 @@
 | Orden | Spec | Qué resuelve | Tamaño | Origen |
 |---|---|---|---|---|
 | 3 | **[SPEC-0009 — Identidad en el dashboard](0009-identidad/spec.md)** · hecha (PR #25) | Hoy todo usa un único token de administración compartido. Con usuarios reales, cada decisión queda registrada con quién la tomó. Desbloquea la aprobación de a dos, el historial de análisis de la Tríada y el contador de pendientes en el menú. | Medio | SPEC-0006 (fuera de alcance), SPEC-0002 D-03 |
-| 4 | **Secret Broker en su propio proceso** | Saca las credenciales de la superficie del resto del monolito. Es la mitigación que de verdad resuelve la concentración de credenciales, el riesgo abierto más serio. | Grande (toca la arquitectura) | Revisión de riesgos del 2026-11-25, opción 6 |
+| 4 | **[SPEC-0010 — Secret Broker en su propio proceso](0010-broker-aparte/spec.md)** · en curso | Saca las credenciales de la superficie del resto del monolito. Es la mitigación que de verdad resuelve la concentración de credenciales, el riesgo abierto más serio. | Grande (toca la arquitectura) | Revisión de riesgos del 2026-11-25, opción 6 |
 | 5 | **Gestor de secretos externo** | Vault o Secret Manager como nueva `FuenteSecretos`, con credenciales de vida corta. Conviene después de la 4. | Medio | Revisión de riesgos del 2026-11-25, opciones 4 y 5 |
 
 ## Etapa 3 — Integración con LLM
@@ -40,3 +40,5 @@ opcional y explícita, porque envía a un tercero el contenido que leyó el agen
 | Sesiones en Postgres | Que las sesiones sobrevivan a un reinicio; hoy viven en memoria y lo desconocido falla cerrado. | SPEC-0005 RF-04 |
 | Aprobar con un clic desde la notificación | Callback firmado desde el canal de aviso. Conviene después de la identidad (3). | SPEC-0006 (fuera de alcance) |
 | CD | Despliegue automático desde `main`, cuando el flujo de CI esté internalizado. | Fundación |
+| HTTPS o mTLS entre `app` y el broker | Que el token de servicio no viaje en claro dentro de la red interna y que el broker pueda vivir en otra máquina. La URL ya acepta `https://`; falta la gestión de certificados (CA propia, rotación). | SPEC-0010 D-03 |
+| Aprobación verificada por el broker | Que el broker exija el boleto de aprobación por su cuenta, así un proceso principal comprometido tampoco puede *usar* las acciones sin aprobación. | SPEC-0010 (riesgo residual) |

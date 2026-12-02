@@ -29,14 +29,15 @@ from app.core.registro import configurar_logging
 logger = logging.getLogger("agentguard.arranque")
 
 PREFIJOS_SENSIBLES = ("AGENTGUARD_SECRETO_", "AGENTGUARD_AGENTE_")
-SENSIBLES = frozenset({"AGENTGUARD_ADMIN_TOKEN", "DATABASE_URL"})
+# SPEC-0010: el token de servicio entre el proceso principal y el broker aparte.
+SENSIBLES = frozenset({"AGENTGUARD_ADMIN_TOKEN", "AGENTGUARD_BROKER_TOKEN", "DATABASE_URL"})
 SUFIJO_ARCHIVO = "_FILE"
 VARIABLE_FD = "AGENTGUARD_FD_ENTORNO"  # solo entre las dos ejecuciones del arranque
 MAX_ARCHIVO = 64 * 1024
 
 
-def puerto(entorno: dict[str, str] | None = None) -> int:
-    valor = (entorno if entorno is not None else dict(os.environ)).get("PORT", "8000")
+def puerto(entorno: dict[str, str] | None = None, por_defecto: int = 8000) -> int:
+    valor = (entorno if entorno is not None else dict(os.environ)).get("PORT", str(por_defecto))
     if not valor.isdigit() or not 1 <= int(valor) <= 65535:
         raise SystemExit("PORT debe ser un número entre 1 y 65535")
     return int(valor)
@@ -146,22 +147,29 @@ def preparar_entorno(entorno: MutableMapping[str, str], argv: Sequence[str]) -> 
     return "sin /proc: solo se leyeron los _FILE"
 
 
-def main() -> None:
+def principal(modulo: str, fabrica: str, puerto_por_defecto: int) -> None:
+    """Lo comparten el proceso principal y el broker aparte (SPEC-0010 E1): mismo endurecimiento,
+    mismo entorno limpio. `modulo` es el que se vuelve a ejecutar tras pasar lo sensible al
+    `memfd`; `fabrica`, la app que sirve uvicorn."""
     aplicado = endurecer_proceso()
     configurar_logging()
-    entorno = preparar_entorno(os.environ, [sys.executable, "-m", "app.arranque"])
+    entorno = preparar_entorno(os.environ, [sys.executable, "-m", modulo])
     logger.info("Proceso endurecido: %s", ", ".join(aplicado) or "nada (no es Linux)")
     logger.info("Entorno: %s", entorno)
     uvicorn.run(
-        "app.main:crear_app",
+        fabrica,
         factory=True,
         # Dentro del contenedor debe escuchar en todas las interfaces; afuera, compose solo
         # publica el puerto en 127.0.0.1.
         host="0.0.0.0",  # nosec B104
-        port=puerto(),
+        port=puerto(por_defecto=puerto_por_defecto),
         workers=1,
         access_log=False,
     )
+
+
+def main() -> None:
+    principal("app.arranque", "app.main:crear_app", 8000)
 
 
 if __name__ == "__main__":

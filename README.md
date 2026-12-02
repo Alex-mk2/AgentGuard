@@ -59,10 +59,15 @@ flowchart LR
 
 ## Arquitectura
 
-Un **monolito**: un solo repo, un solo proceso y una sola imagen Docker. FastAPI expone la API en
-`/api/v1` y sirve el build de React en el resto de las rutas. Cada módulo es un paquete propio
-dentro de `backend/app/` que solo expone su interfaz pública, así que separarlo en un servicio más
-adelante no exige rehacerlo.
+Un **monolito**: un solo repo y una sola imagen Docker. FastAPI expone la API en `/api/v1` y sirve
+el build de React en el resto de las rutas. Cada módulo es un paquete propio dentro de
+`backend/app/` que solo expone su interfaz pública, así que separarlo en un servicio más adelante no
+exige rehacerlo.
+
+La única excepción es el **broker aparte** ([SPEC-0010](docs/specs/0010-broker-aparte/spec.md)): la
+misma imagen corre en un segundo contenedor con `python -m app.broker`, y solo ahí viven las
+credenciales de terceros. El proceso principal le pide cada acción por una red interna y nunca
+recibe un secreto.
 
 ```mermaid
 flowchart LR
@@ -85,8 +90,13 @@ flowchart LR
         end
     end
 
+    subgraph BRK["Contenedor broker · misma imagen · sin base"]
+        BX["python -m app.broker<br/>credenciales · revalida · su allowlist y DLP"]
+    end
+
     S -.->|"readiness · 2 s"| DB[("PostgreSQL 16")]
     A -->|"solicitudes · migraciones"| DB
+    B -->|"red interna · token de servicio<br/>id + parámetros"| BX
     B --> E
     B --> I
     B --> A
@@ -94,7 +104,8 @@ flowchart LR
     E --> A
     MC --> B
     MC --> E
-    E -->|"allowlist · DLP · solo IP públicas"| X["APIs externas y web"]
+    E -->|"egreso web · allowlist · DLP"| X["APIs externas y web"]
+    BX -->|"acciones con credencial"| X
 ```
 
 | Endpoint | Qué responde |
@@ -226,6 +237,18 @@ sequenceDiagram
   `/proc/self/environ`, solo en la memoria del proceso.
 - **Si AgentGuard cae, el daño es acotado:** sin *core dumps*, proceso no *dumpable* (otro proceso no
   lee su memoria ni su entorno), sistema de archivos de solo lectura y sin *capabilities*.
+- **Las credenciales viven en su propio contenedor**
+  ([SPEC-0010](docs/specs/0010-broker-aparte/spec.md)). Con `SECRETOS_BROKER_URL`, el proceso
+  principal (dashboard, Tríada, MCP, inspección de HTML hostil) no tiene ningún secreto. Una falla
+  ahí no entrega los tokens. El broker:
+  - recibe solo el id de la acción y los parámetros;
+  - vuelve a validar todo con su propia configuración, allowlist y DLP;
+  - exige un token de servicio y tiene un límite global por minuto.
+
+  Lo que **no** cubre: quien comprometa el proceso principal puede *usar* las acciones
+  configuradas, pero no leer las credenciales. Sin `SECRETOS_BROKER_URL` funciona el **modo
+  integrado**, pensado para desarrollo: los secretos viven en el proceso principal y la pantalla lo
+  avisa siempre.
 
 Pantalla de estado en `/modulos/secretos` (con la sesión de una persona; nunca muestra valores).
 
@@ -411,10 +434,15 @@ Con Docker:
 
 ```bash
 cp .env.example .env
+cp .env.broker.example .env.broker   # secretos de terceros y token del broker (SPEC-0010)
 docker compose up --build        # http://localhost:8000
 ```
 
 Si el puerto 8000 o el 5434 están ocupados, cambia `APP_PUERTO` o `POSTGRES_PUERTO` en el `.env`.
+
+Compose levanta `app`, `broker` y `db`. Los secretos de terceros (`AGENTGUARD_SECRETO_*`) van en
+`.env.broker` y **no** en `.env`. `AGENTGUARD_BROKER_TOKEN` va en los dos, con el mismo valor. Con
+`uvicorn` en desarrollo no hay broker: es el modo integrado, y los secretos siguen en `.env`.
 
 Para desarrollar (Python 3.13 y Node 24):
 
@@ -476,8 +504,10 @@ cada PR ([SPEC-0008](docs/specs/0008-red-aislada/spec.md)).
 flowchart LR
     A["agente<br/>(runtime)"] -->|"red agente (internal)"| G["AgentGuard"]
     G -->|"red datos (internal)"| D[("Postgres")]
-    G -->|"red salida<br/>allowlist · DLP"| I["Internet"]
-    A -. "✗ Internet · ✗ DNS externo · ✗ host · ✗ db" .-> I
+    G -->|"red secretos (internal)"| B["broker<br/>credenciales"]
+    G -->|"red salida<br/>egreso web · allowlist · DLP"| I["Internet"]
+    B -->|"red salida<br/>acciones con credencial"| I
+    A -. "✗ Internet · ✗ DNS externo · ✗ host · ✗ db · ✗ broker" .-> I
 ```
 
 ```bash
@@ -492,13 +522,21 @@ Requiere **Docker Engine 28 o superior**. El dashboard queda en `http://127.0.0.
 (`APP_PUERTO` para cambiarlo). En Windows, `up --build` se corre desde PowerShell: en Git Bash,
 Compose no logra construir. Los guiones sí corren en Git Bash.
 
-- **Tres redes.** `agente` y `datos` son `internal` (sin ruta a Internet ni DNS externo) y además
-  llevan `com.docker.network.bridge.inhibit_ipv4`. Sin esa opción, el host conserva una IP en la
-  red y el agente alcanza por ella cualquier servicio del host que escuche en `0.0.0.0`. `salida`
-  es la única con Internet, y solo AgentGuard está en ella.
-- **Secretos por archivo.** `preparar.sh` genera el token del agente `demo`, la contraseña de Postgres y la `DATABASE_URL`. Se entregan como *secrets* de Compose y se leen
-  con `<VARIABLE>_FILE`, así que no aparecen en el compose ni en `docker inspect`. Si un archivo
-  ya existe, no lo pisa; para rotar un secreto, borra su archivo y vuelve a correr el guion.
+- **Cuatro redes.**
+  - `agente`, `datos` y `secretos` son `internal`: no tienen ruta a Internet ni DNS externo.
+  - Además llevan `com.docker.network.bridge.inhibit_ipv4`. Sin esa opción, el host conserva una IP
+    en la red y el agente alcanza por ella cualquier servicio del host que escuche en `0.0.0.0`.
+  - `secretos` une solo a AgentGuard con el broker.
+  - `salida` es la única con Internet, y solo AgentGuard y el broker están en ella.
+- **Secretos por archivo.** `preparar.sh` genera:
+  - el token del agente `demo`;
+  - la contraseña de Postgres y la `DATABASE_URL`;
+  - el token de servicio del broker;
+  - el secreto de la acción de demostración, que solo recibe el broker.
+
+  Se entregan como *secrets* de Compose y se leen con `<VARIABLE>_FILE`, así que no aparecen en el
+  compose ni en `docker inspect`. Si un archivo ya existe, no lo pisa; para rotar un secreto, borra
+  su archivo y vuelve a correr el guion.
 - **Tu agente.** Reemplaza la imagen del servicio `agente` (hoy un `curl` mínimo) por tu runtime. Le
   habla a `http://agentguard:8000` con el token de `/run/secrets/agente_demo`, por REST o MCP
   (`/api/v1/mcp`). No lo sumes a otra red ni le pongas `network_mode` ni `extra_hosts`: cualquiera
@@ -506,7 +544,12 @@ Compose no logra construir. Los guiones sí corren en Git Bash.
 - **Qué comprueba `verificar.sh`.** Que el agente llegue a AgentGuard, también con su token. Que
   **no** resuelva nombres públicos ni el de la base, y que no alcance una IP pública, la IP de
   metadatos de nube ni un servidor de prueba que levanta en el host. Que AgentGuard **sí** tenga
-  salida, para que nada pase solo porque falta la red.
+  salida, para que nada pase solo porque falta la red. Y, por SPEC-0010:
+  - que el agente no resuelva el broker;
+  - que el contenedor `app` no reciba ningún `AGENTGUARD_SECRETO_*`;
+  - que AgentGuard alcance al broker;
+  - que una acción con secreto funcione de punta a punta contra httpbin sin que el valor aparezca
+    en la respuesta ni en los logs.
 - **Qué no cubre.** Es Docker en un solo host: en Kubernetes, el equivalente es una
   `NetworkPolicy` de egreso; en la nube, los grupos de seguridad. Tampoco aísla lo que el agente
   ejecute dentro de su contenedor (sandbox, SPEC-0005 D-03) ni limita la salida del propio
@@ -542,7 +585,8 @@ backend/
     base/            pool de PostgreSQL y migraciones (único que importa asyncpg)
     triada/          módulo 1: normalizar · reglas · clasificar · análisis · rutas
     agentes/         identidad de los agentes y límite por minuto, compartidos por los módulos
-    secretos/        módulo 2: config · fuentes · petición · broker · catálogo de herramientas
+    secretos/        módulo 2: config · fuentes · petición · broker · ejecutor local y remoto · catálogo
+    broker/          el broker aparte (python -m app.broker): credenciales, revalidación, límite
     egresos/         módulo 3: única salida de red · allowlist · DNS · DLP · limpieza · egreso web
     inyeccion/       módulo 4: sesiones · contaminación · reglas de inspección · envoltorio
     aprobacion/      módulo 5: solicitudes · huella · boleto de un solo uso · aviso por webhook
@@ -553,6 +597,6 @@ frontend/src/        React + TypeScript: página de estado y pantallas de los m�
 config/              ejemplos de acciones del broker, allowlist de egresos, contención y aprobación
 docs/specs/          especificación, plan y tareas de cada funcionalidad
 Dockerfile           imagen única (Node construye, Python sirve)
-docker-compose.yml   app + PostgreSQL local
-despliegue/           red-aislada/: agente encerrado + AgentGuard + Postgres, y su verificación
+docker-compose.yml   app + broker + PostgreSQL local
+despliegue/           red-aislada/: agente encerrado + AgentGuard + broker + Postgres, y su verificación
 ```

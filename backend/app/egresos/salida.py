@@ -27,8 +27,10 @@ import httpx
 
 from app.core.version import VERSION
 from app.egresos.config import ConfiguracionEgresosInvalida, cargar_configuracion
-from app.egresos.dlp import Dlp
+from app.egresos.dlp import REGLAS, SECRETO_CARGADO, Dlp
+from app.egresos.filtro import FiltroSecretos
 from app.egresos.hosts import Allowlist, HostInvalido, destino
+from app.egresos.limpieza import limpiar, limpiar_cabeceras
 from app.egresos.modelos import Bloqueado, ErrorExterno, PeticionSaliente, RespuestaExterna
 from app.egresos.red import Resolutor, ResolutorSistema, ip_publica
 
@@ -79,6 +81,9 @@ class Salida:
         self._http_local = http_local
         self.bloqueos: Counter[str] = Counter()
         self.observados: Counter[str] = Counter()
+        # SPEC-0010 P-03: en modo aparte, quien sabe de secretos es el broker. Sin filtro, las
+        # variantes registradas en el DLP (modo integrado y el propio broker).
+        self.filtro: FiltroSecretos | None = None
         self._cliente = httpx.AsyncClient(
             transport=transporte,
             follow_redirects=False,
@@ -115,18 +120,41 @@ class Salida:
             hallazgos = await asyncio.to_thread(self.dlp.revisar, peticion.del_agente)
         else:
             hallazgos = self.dlp.revisar(peticion.del_agente)
+        bloquean = hallazgos.bloquean
+        if (
+            self.filtro is not None
+            and peticion.del_agente
+            and await self.filtro.contiene(peticion.del_agente)
+        ):
+            # E13: `secreto_cargado` siempre bloquea; mismo orden de reglas que el DLP local.
+            bloquean = tuple(r for r in REGLAS if r in {*bloquean, SECRETO_CARGADO})
         if hallazgos.observan:
             self.observados.update(hallazgos.observan)
             self._auditar(agente, host, "dlp-observado", hallazgos.observan, logging.WARNING)
-        if hallazgos.bloquean:
+        if bloquean:
             self._bloquear(
                 agente,
                 host,
                 "dlp",
-                {"mensaje": "Salida bloqueada por DLP", "reglas": list(hallazgos.bloquean)},
-                hallazgos.bloquean,
+                {"mensaje": "Salida bloqueada por DLP", "reglas": list(bloquean)},
+                bloquean,
             )
         return host
+
+    async def limpiar_respuesta(
+        self, respuesta: RespuestaExterna
+    ) -> tuple[bytes, dict[str, str], bool]:
+        """Cuerpo y cabeceras permitidas sin ningún secreto cargado (SPEC-0004 E13; SPEC-0010
+        E13b). Con filtro, la limpieza la hace el broker; las cabeceras igual pasan por la
+        allowlist local."""
+        if self.filtro is None:
+            formas = self.dlp.sensibles
+            cuerpo, cuerpo_tocado = limpiar(respuesta.cuerpo, formas)
+            cabeceras, cabeceras_tocadas = limpiar_cabeceras(respuesta.cabeceras, formas)
+            return cuerpo, cabeceras, cuerpo_tocado or cabeceras_tocadas
+        cuerpo, lista, limpiado = await self.filtro.limpiar(respuesta.cuerpo, respuesta.cabeceras)
+        cabeceras, _ = limpiar_cabeceras(lista, ())
+        return cuerpo, cabeceras, limpiado
 
     async def enviar(self, peticion: PeticionSaliente, agente: str) -> RespuestaExterna:
         host = await self.revisar(peticion, agente)
@@ -192,6 +220,11 @@ class Salida:
             raise ErrorExterno(504, "la API externa no respondió a tiempo") from None
         except httpx.HTTPError:
             raise ErrorExterno(502, "no se pudo conectar con la API externa") from None
+
+    def contar_bloqueo(self, error: Bloqueado) -> None:
+        """SPEC-0010: un bloqueo que ocurrió en la salida del broker aparte, para que
+        `/egresos/estado` lo muestre igual que en modo integrado."""
+        self.bloqueos.update(error.reglas or (error.resultado,))
 
     def _bloquear(
         self,

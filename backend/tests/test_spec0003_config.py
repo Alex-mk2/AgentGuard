@@ -1,5 +1,6 @@
 """SPEC-0003 RF-01: validación de `acciones.json` y módulo apagado si es inválido."""
 
+import asyncio
 from pathlib import Path
 from typing import Any
 
@@ -72,7 +73,7 @@ def test_spec0003_rf01_json_roto_y_archivo_inexistente(tmp_path: Path) -> None:
 def test_spec0003_rf01_invalida_apaga_el_modulo_sin_tumbar_la_app(tmp_path: Path) -> None:
     broker = crear_broker(escribir(tmp_path, "{roto"), entorno(), salida_prueba())
     assert not broker.configurado
-    assert broker.estado()["error"] is not None
+    assert asyncio.run(broker.estado())["error"] is not None
 
 
 def test_spec0003_e8_http_solo_local_y_con_permiso(tmp_path: Path) -> None:
@@ -90,4 +91,4 @@ def test_spec0003_e8_http_solo_local_y_con_permiso(tmp_path: Path) -> None:
 def test_spec0003_rf01_sin_ruta_queda_apagado() -> None:
     broker = crear_broker(None, entorno(), salida_prueba())
     assert not broker.configurado
-    assert broker.estado()["configurado"] is False
+    assert asyncio.run(broker.estado())["configurado"] is False

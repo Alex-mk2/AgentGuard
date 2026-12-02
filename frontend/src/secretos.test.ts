@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { estadoAccion, interpretarEstado, resumen } from "./secretos.ts";
+import { estadoAccion, fichaModo, interpretarEstado, resumen } from "./secretos.ts";
 import type { EstadoBroker } from "./secretos.ts";
 
 const ESTADO: EstadoBroker = {
@@ -66,4 +66,30 @@ test("spec0004_e3_estado_de_cada_accion", () => {
     estadoAccion({ ...disponible, secreto: null, bloqueada_por_egresos: true, disponible: false }),
     "Bloqueada por egresos",
   );
+});
+
+test("spec0010_e4_modo_integrado_avisa", () => {
+  const ficha = fichaModo({ ...ESTADO, modo: "integrado", broker: null });
+  assert.equal(ficha?.texto, "Modo integrado");
+  assert.equal(ficha?.tono, "alerta");
+});
+
+test("spec0010_e17_broker_aparte_alcanzable", () => {
+  const ficha = fichaModo({ ...ESTADO, modo: "aparte", broker: { alcanzable: true, error: null } });
+  assert.equal(ficha?.texto, "Broker aparte");
+  assert.equal(ficha?.tono, "permitir");
+});
+
+test("spec0010_e17_broker_aparte_caido_muestra_el_motivo", () => {
+  const ficha = fichaModo({
+    ...ESTADO,
+    modo: "aparte",
+    broker: { alcanzable: false, error: "Secret Broker no disponible" },
+  });
+  assert.equal(ficha?.tono, "bloquear");
+  assert.equal(ficha?.detalle, "Secret Broker no disponible");
+});
+
+test("spec0010_api_anterior_sin_modo", () => {
+  assert.equal(fichaModo(ESTADO), null);
 });

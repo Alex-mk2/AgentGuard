@@ -29,9 +29,19 @@ export interface SecretoEstado {
   acciones: string[];
 }
 
+/** SPEC-0010 E17: dónde viven los secretos. `broker` es `null` en modo integrado. */
+export type Modo = "aparte" | "integrado";
+
+export interface CanalBroker {
+  alcanzable: boolean;
+  error: string | null;
+}
+
 export interface EstadoBroker {
   configurado: boolean;
   error: string | null;
+  modo?: Modo; // ausente en una API anterior a SPEC-0010
+  broker?: CanalBroker | null;
   acciones: AccionEstado[];
   agentes: AgenteEstado[];
   secretos: SecretoEstado[];
@@ -78,6 +88,36 @@ export function resumen(estado: EstadoBroker): string {
 export function estadoAccion(accion: AccionEstado): string {
   if (accion.bloqueada_por_egresos) return "Bloqueada por egresos";
   return accion.disponible ? "Disponible" : "Sin secreto cargado";
+}
+
+export interface FichaModo {
+  texto: string;
+  tono: Tono;
+  detalle: string;
+}
+
+/** SPEC-0010 E4, E17: el modo y si el broker aparte responde. `null` si la API no lo informa. */
+export function fichaModo(estado: EstadoBroker): FichaModo | null {
+  if (estado.modo === "integrado") {
+    return {
+      texto: "Modo integrado",
+      tono: "alerta",
+      detalle: "Las credenciales viven en el proceso principal. Usa el broker aparte (SPEC-0010).",
+    };
+  }
+  if (estado.modo !== "aparte") return null;
+  if (estado.broker?.alcanzable) {
+    return {
+      texto: "Broker aparte",
+      tono: "permitir",
+      detalle: "Las credenciales viven solo en el contenedor del broker.",
+    };
+  }
+  return {
+    texto: "Broker sin respuesta",
+    tono: "bloquear",
+    detalle: estado.broker?.error ?? "El broker aparte no responde: las acciones devuelven 503.",
+  };
 }
 
 // ---------- Presentación ----------

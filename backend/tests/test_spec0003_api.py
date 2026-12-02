@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.egresos.salida import MAX_BYTES_RESPUESTA
-from app.main import crear_app
+from tests.broker_util import crear_app
 from tests.dobles.dependencias import DobleDependencia
 from tests.egresos_util import IP_GITHUB, ResolutorFalso, escribir_egresos
 from tests.identidad_util import APROBADOR, identidad_de_prueba
@@ -33,6 +33,9 @@ from tests.secretos_util import (
     escribir,
     sesion_nueva,
 )
+
+# SPEC-0010 RF-05: en modo integrado y con el broker aparte.
+pytestmark = pytest.mark.usefixtures("modo_broker")
 
 RUTA = "/api/v1/secretos/acciones/github.crear_issue"
 PARAMETROS = {"parametros": {"owner": "acme", "repo": "web", "titulo": "Falla el login"}}

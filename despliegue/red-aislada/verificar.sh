@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Comprueba que el agente solo alcanza a AgentGuard (SPEC-0008 E6 y E7). Lo usan el CI y quien
-# despliega, con el compose ya levantado:
+# Comprueba que el agente solo alcanza a AgentGuard (SPEC-0008 E6 y E7) y que las credenciales
+# viven solo en el broker aparte (SPEC-0010 E16). Lo usan el CI y quien despliega, con el compose
+# ya levantado:
 #
 #   despliegue/red-aislada/verificar.sh
 #
@@ -78,6 +79,7 @@ no_resuelve "agente ✗ DNS externo (example.com)" example.com
 sin_respuesta "agente ✗ Internet (1.1.1.1:443)" https://1.1.1.1/ 7 28
 sin_respuesta "agente ✗ metadatos de nube (169.254.169.254)" http://169.254.169.254/ 7 28
 no_resuelve "agente ✗ base (db ni resuelve)" db
+no_resuelve "agente ✗ broker (ni resuelve)" broker  # SPEC-0010 E10
 
 # 6. Ni el host (E6.6): un servidor efímero en 0.0.0.0 de la red del host, probado desde el agente
 # por el gateway de cada red en la que esté el agente y por host.docker.internal. Sin
@@ -124,9 +126,57 @@ else
   resultado 1 "AgentGuard → DNS externo (tiene salida)" "sin red: el aislamiento no se puede probar"
 fi
 
+# 8. SPEC-0010 E16: las credenciales viven solo en el broker.
+# 8a. El contenedor `app` no recibe ningún secreto de terceros. Con `docker inspect` basta: es el
+# entorno con que arranca el contenedor (y el que hereda un `docker exec`). Lo que el proceso tiene
+# en /proc/<pid>/environ lo revisa la capa `imagen` del CI.
+if docker inspect "$(dc ps -q app)" -f '{{range .Config.Env}}{{println .}}{{end}}' |
+  grep -q '^AGENTGUARD_SECRETO_'; then
+  resultado 1 "app sin AGENTGUARD_SECRETO_* en su entorno"
+else
+  resultado 0 "app sin AGENTGUARD_SECRETO_* en su entorno"
+fi
+if docker inspect "$(dc ps -q broker)" -f '{{range .Config.Env}}{{println .}}{{end}}' |
+  grep -q '^AGENTGUARD_SECRETO_DEMO_TOKEN_FILE='; then
+  resultado 0 "broker recibe el secreto de demostración"
+else
+  resultado 1 "broker recibe el secreto de demostración"
+fi
+
+# 8b. AgentGuard alcanza al broker: /health/dependencias da 200 solo si la base y el broker responden.
+read -r codigo salida <<< "$(desde_agente http://agentguard:8000/api/v1/health/dependencias)"
+[ "$codigo" = "200" ] && r=0 || r=1
+resultado "$r" "AgentGuard → broker y base: dependencias 200" "HTTP $codigo, curl $salida"
+
+# 8c. Una acción de punta a punta: demo.eco_cabeceras pide a httpbin que devuelva las cabeceras
+# que recibió. El broker inyecta el secreto y limpia la respuesta: el agente ve [SECRETO], nunca el
+# valor. Si httpbin no responde (502/504), se informa y no cuenta como falla: no depende de nosotros.
+respuesta="$(dc exec -T agente sh -c '
+  printf "Authorization: Bearer %s\n" "$(cat /run/secrets/agente_demo)" |
+    curl -s -m 20 -w "\n%{http_code}" -H @- -H "Content-Type: application/json" \
+      -d "{\"parametros\": {}}" \
+      http://agentguard:8000/api/v1/secretos/acciones/demo.eco_cabeceras
+' || true)"
+codigo="${respuesta##*$'\n'}"
+cuerpo="${respuesta%$'\n'*}"
+if [ "$codigo" = "502" ] || [ "$codigo" = "504" ]; then
+  echo "omite  acción de punta a punta (httpbin no respondió: HTTP $codigo)"
+elif [ "$codigo" = "200" ] && [[ "$cuerpo" == *"[SECRETO]"* ]] &&
+  ! printf '%s' "$cuerpo" | grep -qF -f secretos/demo_token; then
+  resultado 0 "agente → acción con secreto: 200 y la respuesta sin el valor"
+else
+  resultado 1 "agente → acción con secreto: 200 y la respuesta sin el valor" "HTTP ${codigo:-000}"
+fi
+# 8d. Ni en los logs de app ni en los del broker.
+if dc logs app broker 2>&1 | grep -qF -f secretos/demo_token; then
+  resultado 1 "el secreto no aparece en los logs"
+else
+  resultado 0 "el secreto no aparece en los logs"
+fi
+
 echo
 if [ "$fallas" -gt 0 ]; then
-  echo "$fallas comprobación(es) fallaron: el agente no está aislado como dice SPEC-0008."
+  echo "$fallas comprobación(es) fallaron: revisa SPEC-0008 (aislamiento) y SPEC-0010 (broker)."
   exit 1
 fi
-echo "Aislamiento verificado."
+echo "Aislamiento y broker aparte verificados."

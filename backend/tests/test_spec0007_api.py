@@ -28,6 +28,10 @@ from tests.test_spec0006_api import (
     salientes,
 )
 
+# SPEC-0010 RF-05: en modo integrado y con el broker aparte.
+pytestmark = pytest.mark.usefixtures("modo_broker")
+
+
 # SPEC-0009: una persona con sesión, no el token de administración (eliminado, D-02).
 ADMIN = APROBADOR
 ISSUE = {"owner": "acme", "repo": "web", "titulo": TITULO}

@@ -186,6 +186,17 @@ class Dlp:
         nuevas = {forma.decode("utf-8", "replace") for forma in formas if forma}
         self._sensibles = tuple(sorted(set(self._sensibles) | nuevas, key=len, reverse=True))
 
+    def contiene_secreto(self, textos: Iterable[str]) -> bool:
+        """Solo `dlp.secreto_cargado`, con la misma capa de decodificación que `revisar`. Lo usa
+        el broker aparte para contestar al proceso principal (SPEC-0010 E13)."""
+        if not self._sensibles:
+            return False
+        return any(
+            any(forma in candidato for forma in self._sensibles)
+            for texto in textos
+            for candidato in (texto, *decodificados(texto))
+        )
+
     def revisar(self, textos: Iterable[str]) -> Hallazgos:
         encontradas: set[str] = set()
         for texto in textos:

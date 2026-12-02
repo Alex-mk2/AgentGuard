@@ -22,7 +22,7 @@ proyecto separado; no se mezclan.
 | # | Módulo | Paquete | Qué hace |
 |---|---|---|---|
 | 1 | Detector de la Tríada Letal ✅ | `app/triada` | Analiza el manifiesto de herramientas de un agente y alerta como crítico si combina datos privados + contenido no confiable + salida de red sin control de egresos. `POST /api/v1/triada/analisis`, pantalla `/modulos/triada` (SPEC-0002). |
-| 2 | Secret Broker ✅ | `app/secretos` | El LLM pide ejecutar una acción y el intermediario inyecta la API key o el token desde un vault en memoria al ejecutarla. **El secreto nunca entra en la ventana de contexto del modelo.** `POST /api/v1/secretos/acciones/{accion}`, `GET /api/v1/secretos/estado`, pantalla `/modulos/secretos` (SPEC-0003). |
+| 2 | Secret Broker ✅ | `app/secretos` | El LLM pide ejecutar una acción y el intermediario inyecta la API key o el token desde un vault en memoria al ejecutarla. **El secreto nunca entra en la ventana de contexto del modelo.** `POST /api/v1/secretos/acciones/{accion}`, `GET /api/v1/secretos/estado`, pantalla `/modulos/secretos` (SPEC-0003). Desde SPEC-0010 las credenciales viven en su propio contenedor (`app/broker`). |
 | 3 | Sealed Tools y control de egresos (DLP) ✅ | `app/egresos` | Única salida de red: allowlist global, DLP determinista y solo IP públicas (conexión a la IP verificada). Herramientas selladas sin credencial y catálogo MCP del agente (`GET /api/v1/secretos/herramientas`); egreso web `POST /api/v1/egresos/peticion`; `GET /api/v1/egresos/estado`, pantalla `/modulos/egresos` (SPEC-0004). |
 | 4 | Contención de prompt injection y rogue actions ✅ | `app/inyeccion` | Una sesión que ingirió contenido no confiable (web, respuesta de una acción, memoria, otro agente) queda contaminada y pierde las acciones con efecto, se detecte o no la inyección. Inspección determinista (invisibles, frases, rol, herramienta, HTML oculto) y envoltorio. Sesiones por `X-AgentGuard-Sesion`; `POST /api/v1/inyeccion/sesiones`, `/inspeccion`, `GET /estado`, pantalla `/modulos/inyeccion` (SPEC-0005). El sandbox de ejecución de código va en una spec propia (D-03). |
 | 5 | Human-in-the-Loop Gate ✅ | `app/aprobacion` | Pausa toda acción `aprobacion: siempre` (irreversible o del plano de control del destino) y toda acción con efecto de una sesión contaminada (`si_contaminada`, por defecto): `202` con una solicitud, decisión en el dashboard y reintento con `X-AgentGuard-Aprobacion`. El boleto vale una vez y solo para esa huella; si nadie decide, vence y se niega. Aviso opcional por webhook (una acción del broker, sin parámetros). `GET/POST /api/v1/aprobacion/solicitudes…`, `GET /estado`, pantalla `/modulos/aprobacion` (SPEC-0006). |
@@ -45,9 +45,21 @@ AgentGuard construye equivalentes propios de los controles de aplicación, datos
 usar los productos de Google Cloud.
 
 ## 2. Arquitectura: monolito
-- **Un repo, un proceso, una imagen.** El backend FastAPI expone la API en `/api/v1/*` y sirve el
+- **Un repo, una imagen.** El backend FastAPI expone la API en `/api/v1/*` y sirve el
   build estático de React (`frontend/dist`) en el resto de las rutas. Se despliega como una sola
   imagen Docker (`Dockerfile` en la raíz, multi-etapa: Node construye, Python sirve).
+- **Broker aparte (SPEC-0010):** la misma imagen corre en un segundo contenedor con
+  `python -m app.broker`, y **solo ahí viven las credenciales de terceros**. Con
+  `SECRETOS_BROKER_URL`, el proceso principal no carga ningún secreto: le pide cada acción al broker
+  (`EjecutorRemoto`) y le pregunta por los secretos para el DLP y la limpieza (`FiltroRemoto`).
+  - **El broker no confía en el principal:** recibe solo `{agente, parametros}`, revalida con su
+    `SECRETOS_CONFIG` y sale por su propia `Salida`.
+  - **Acceso:** exige `AGENTGUARD_BROKER_TOKEN` (32 o más caracteres) y tiene un límite global por
+    minuto.
+  - **Modo integrado:** sin la URL, el código de siempre (`EjecutorLocal`), solo para desarrollo y
+    pruebas, con un aviso permanente.
+  - **Pruebas:** las de acciones y egreso web corren en los dos modos (fixture `modo_broker`,
+    `tests/broker_util.py`, el broker montado en `ASGITransport`).
 - **Módulos por dominio dentro de `backend/app/`**, no por capa técnica. Un módulo no importa el
   interior de otro: se llaman por sus funciones públicas. Así, si algún día hace falta separar un
   servicio, el corte ya está hecho.
@@ -68,8 +80,9 @@ usar los productos de Google Cloud.
 - **Tope global de 1 MB por petición** (`core/tope.py`, `413`). Lo que viene de un agente o de un
   manifiesto es entrada hostil: límites de cantidad y profundidad en los modelos, y los errores
   `422` nunca reflejan el valor recibido (`include_input=False`).
-- **Red saliente solo en `app/egresos/salida.py`** (único que importa `httpx`; lo verifica
-  `test_spec0003_httpx_solo_en_el_ejecutor`). Orden fijo: allowlist → DLP sobre
+- **Red saliente solo en `app/egresos/salida.py`** (con `interno.py`, el canal fijo al broker
+  aparte, los únicos que importan `httpx`; lo verifica `test_spec0003_httpx_solo_en_el_ejecutor`).
+  Orden fijo: allowlist → DLP sobre
   `PeticionSaliente.del_agente` → DNS con todas las IP públicas → conexión a la IP verificada
   (`sni_hostname`) → sin redirecciones, sin proxies del entorno, tope de 1 MB descomprimido. **Sin
   `EGRESOS_CONFIG` no sale nada** (SPEC-0004 D-01). Las pruebas simulan las APIs con `MockTransport`
@@ -80,7 +93,8 @@ usar los productos de Google Cloud.
 - **Dependencias en un solo sentido:** `secretos → {egresos, inyeccion, aprobacion}`,
   `egresos → {inyeccion, aprobacion}`, `aprobacion → {agentes, base, inyeccion}`,
   `inyeccion → agentes`, `mcp → {secretos, egresos, inyeccion, aprobacion, agentes}` (nadie importa
-  `mcp`); `identidad → {base}` y la usan las rutas de los módulos; `app/agentes` (identidad, tokens, límite por minuto) no importa ningún
+  `mcp`); `broker → {secretos, egresos}` (nadie importa `app.broker`; `test_spec0010_principal`);
+  `identidad → {base}` y la usan las rutas de los módulos; `app/agentes` (identidad, tokens, límite por minuto) no importa ningún
   módulo. `inyeccion` avisa a `aprobacion` por un callback (`Contencion.al_cerrar`). Desde otro módulo se importa solo `app.<modulo>`, nunca su interior
   (`test_spec0004_sistema.py`).
 - **Contención (SPEC-0005):** el broker y el egreso web llaman a `Contencion` en orden fijo:

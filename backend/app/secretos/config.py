@@ -158,9 +158,17 @@ class Accion(_Estricto):
         return {p.campo or nombre for nombre, p in self.parametros.items() if p.en == lugar}
 
 
+class OpcionesBroker(_Estricto):
+    """SPEC-0010 E11: límite global del broker aparte. No depende del agente que declara el
+    proceso principal, porque ese dato lo puede falsear."""
+
+    max_por_minuto: int = Field(default=120, ge=1, le=10_000)
+
+
 class ConfiguracionBroker(_Estricto):
     acciones: list[Accion] = Field(max_length=500)
     agentes: list[Agente] = Field(max_length=500)
+    broker: OpcionesBroker = Field(default_factory=OpcionesBroker)
 
     @model_validator(mode="after")
     def _referencias(self) -> Self:

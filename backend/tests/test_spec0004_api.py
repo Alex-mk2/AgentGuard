@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.egresos import USER_AGENT_POR_DEFECTO
-from app.main import crear_app
+from tests.broker_util import crear_app
 from tests.dobles.dependencias import DobleDependencia
 from tests.egresos_util import IP_WEB, ResolutorFalso, escribir_egresos
 from tests.identidad_util import APROBADOR, identidad_de_prueba
@@ -26,6 +26,9 @@ from tests.secretos_util import (
     entorno,
     escribir,
 )
+
+# SPEC-0010 RF-05: en modo integrado y con el broker aparte.
+pytestmark = pytest.mark.usefixtures("modo_broker")
 
 TOKEN_INVESTIGADOR = "token-agente-investigador-0123456"
 TARJETA = "4111 1111 1111 1111"

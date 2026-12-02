@@ -306,6 +306,15 @@ a {
   margin: 0.75rem 0 0;
 }
 
+/* SPEC-0010 E17: dónde viven las credenciales, arriba de la pantalla Secretos. */
+.modo-broker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+}
+
 .aviso {
   border-left: 3px solid var(--alerta);
   background: var(--alerta-suave);

@@ -15,8 +15,8 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.core.config import Settings
-from app.main import crear_app
 from app.secretos.config import Accion
+from tests.broker_util import crear_app
 from tests.dobles.aprobaciones import AlmacenMemoria
 from tests.dobles.dependencias import DobleDependencia
 from tests.egresos_util import EGRESOS, ResolutorFalso, escribir_egresos
@@ -30,6 +30,9 @@ from tests.secretos_util import (
     entorno,
     escribir,
 )
+
+# SPEC-0010 RF-05: en modo integrado y con el broker aparte.
+pytestmark = pytest.mark.usefixtures("modo_broker")
 
 SOPORTE = {"Authorization": f"Bearer {TOKEN_SOPORTE}"}
 LECTOR = {"Authorization": f"Bearer {TOKEN_LECTOR}"}

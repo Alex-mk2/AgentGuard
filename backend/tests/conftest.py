@@ -12,6 +12,7 @@ from pydantic import SecretStr
 
 from app.core.config import Settings
 from app.main import crear_app
+from tests import broker_util
 from tests.dobles.dependencias import DobleDependencia
 from tests.identidad_util import identidad_de_prueba
 
@@ -44,6 +45,15 @@ def cliente(app: FastAPI) -> Iterator[TestClient]:
     # raise_server_exceptions=False: el test ve la respuesta que recibiría el cliente real.
     with TestClient(app, raise_server_exceptions=False) as cliente:
         yield cliente
+
+
+@pytest.fixture(params=["integrado", "aparte"])
+def modo_broker(request: pytest.FixtureRequest) -> Iterator[str]:
+    """SPEC-0010 RF-05: corre la prueba en modo integrado y con el broker aparte."""
+    anterior = broker_util.MODO
+    broker_util.MODO = request.param
+    yield request.param
+    broker_util.MODO = anterior
 
 
 def url_integracion() -> str:

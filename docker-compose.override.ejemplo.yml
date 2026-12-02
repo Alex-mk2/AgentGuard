@@ -1,7 +1,9 @@
 # Activa los módulos con la configuración local de config/*.json (copiada de los *.ejemplo.json).
 # Copiar a docker-compose.override.yml (ignorado por git): `docker compose up` lo suma solo.
-# Secretos y tokens van en el .env: AGENTGUARD_SECRETO_<NOMBRE> y AGENTGUARD_AGENTE_<ID>. O, para que no aparezcan en `docker inspect`, como secrets de Compose con
-# <VARIABLE>_FILE (ejemplo comentado abajo; los archivos de secrets/ no se versionan).
+# Tokens de agentes en el .env (AGENTGUARD_AGENTE_<ID>); secretos de terceros en .env.broker
+# (AGENTGUARD_SECRETO_<NOMBRE>, SPEC-0010); AGENTGUARD_BROKER_TOKEN en los dos. O, para que no
+# aparezcan en `docker inspect`, como secrets de Compose con <VARIABLE>_FILE (ejemplo comentado
+# abajo; los archivos de secrets/ no se versionan).
 services:
   app:
     environment:
@@ -14,9 +16,19 @@ services:
       - "./config/egresos.json:/srv/config/egresos.json:ro"
       - "./config/inyeccion.json:/srv/config/inyeccion.json:ro"
       - "./config/aprobacion.json:/srv/config/aprobacion.json:ro"
-#   secrets: [github_token]
-#   environment:
-#     AGENTGUARD_SECRETO_GITHUB_TOKEN_FILE: /run/secrets/github_token
+  # SPEC-0010: el broker aparte usa los mismos archivos de acciones y egresos.
+  broker:
+    environment:
+      SECRETOS_CONFIG: /srv/config/acciones.json
+      EGRESOS_CONFIG: /srv/config/egresos.json
+    volumes:
+      - "./config/acciones.json:/srv/config/acciones.json:ro"
+      - "./config/egresos.json:/srv/config/egresos.json:ro"
+# El secreto va en el servicio `broker`, nunca en `app`:
+#   broker:
+#     secrets: [github_token]
+#     environment:
+#       AGENTGUARD_SECRETO_GITHUB_TOKEN_FILE: /run/secrets/github_token
 #
 # secrets:
 #   github_token:
