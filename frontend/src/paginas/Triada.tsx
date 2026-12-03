@@ -11,6 +11,8 @@ import {
   NOMBRE_SEVERIDAD,
   PATAS,
   describirEvidencia,
+  describirOpinion,
+  esDelModelo,
   interpretarAnalisis,
   pesoManifiesto,
   prepararManifiesto,
@@ -139,7 +141,9 @@ function TarjetaPata({ pata, evidencias }: { pata: Pata; evidencias: Reporte["pa
           {evidencias.map((evidencia, i) => (
             <li key={`${evidencia.herramienta}-${evidencia.regla ?? evidencia.origen}-${i}`}>
               <code>{evidencia.herramienta}</code>
-              <span className="evidencia">{describirEvidencia(evidencia)}</span>
+              <span className={esDelModelo(evidencia) ? "evidencia evidencia-modelo" : "evidencia"}>
+                {describirEvidencia(evidencia)}
+              </span>
             </li>
           ))}
         </ul>
@@ -160,6 +164,8 @@ function VistaReporte({ reporte }: { reporte: Reporte }) {
           <strong>{NOMBRE_SEVERIDAD[reporte.severidad_peor_caso]}</strong>.
         </p>
       )}
+
+      {reporte.segunda_opinion && <p className="ayuda">{describirOpinion(reporte.segunda_opinion)}</p>}
 
       <div className="patas">
         {PATAS.map((pata) => (

@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     # Human-in-the-Loop (SPEC-0006). Opcional: sin archivo, valores por defecto.
     aprobacion_config: Path | None = None
 
+    # Segunda opinión de un modelo local (SPEC-0013). Opcional: sin archivo, apagada (RF-01).
+    segunda_opinion_config: Path | None = None
+
     # Servidor MCP (SPEC-0007 E6). Orígenes de navegador permitidos, separados por comas. Vacío:
     # se rechaza todo `Origin` y se aceptan los clientes que no lo envían (CLI y escritorio).
     mcp_origenes: str = ""

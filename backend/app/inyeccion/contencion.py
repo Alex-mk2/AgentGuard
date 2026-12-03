@@ -5,6 +5,7 @@ que el broker y las dependencias quedan en un solo sentido (RF-03).
 """
 
 import asyncio
+import dataclasses
 import json
 import logging
 from collections import Counter
@@ -19,9 +20,10 @@ from app.inyeccion.config import (
     Origen,
     cargar_configuracion,
 )
-from app.inyeccion.inspector import Inspector, Resultado
+from app.inyeccion.inspector import Inspector, Resultado, Senal
 from app.inyeccion.reglas import REGLAS, Tipo
 from app.inyeccion.sesiones import DemasiadasSesiones, Sesion, SesionDesconocida, Sesiones
+from app.opinion import SegundaOpinion
 
 logger = logging.getLogger("agentguard.inyeccion")
 auditoria = logging.getLogger("agentguard.inyeccion.auditoria")
@@ -30,6 +32,7 @@ CABECERA_SESION = "X-AgentGuard-Sesion"
 # Sobre este tamaño la inspección corre en un hilo aparte (mismo criterio que el DLP).
 UMBRAL_HILO = 64 * 1024
 METODOS_SIN_EFECTO = frozenset({"GET"})  # D-02
+REGLA_MODELO = "iny.modelo"  # SPEC-0013 E6
 
 
 class Contenida(Exception):
@@ -55,11 +58,15 @@ class Contencion:
         config: ConfiguracionInyeccion | None = None,
         error: str | None = None,
         sesiones: Sesiones | None = None,
+        opinion: SegundaOpinion | None = None,
     ) -> None:
         """`error`: la configuración era inválida. La contención sigue con los valores por
-        defecto (lo seguro) y las rutas del módulo responden `503` hasta corregirla."""
+        defecto (lo seguro) y las rutas del módulo responden `503` hasta corregirla.
+
+        `opinion`: la segunda opinión (SPEC-0013); apagada si no viene."""
         self.config = config or ConfiguracionInyeccion()
         self.error = error
+        self.opinion = opinion or SegundaOpinion()
         self.inspector = Inspector(self.config.modos, self.config.marcadores)
         self.sesiones = sesiones or Sesiones(self.config.ttl_minutos * 60)
         self.contadores: Counter[str] = Counter()
@@ -165,6 +172,8 @@ class Contencion:
             )
         else:
             resultado = self.inspector.inspeccionar(contenido, tipo, agente.acciones)
+        # SPEC-0013: antes de contar y de bloquear, para que `iny.modelo` cuente como las demás.
+        resultado = await self._opinar(sesion, agente, origen, confiable, resultado)
         for senal in (*resultado.senales, *resultado.observadas):
             self.contadores[senal.regla] += 1
             sesion.senales[senal.regla] += senal.conteo
@@ -187,6 +196,40 @@ class Contencion:
                 },
             )
         return resultado
+
+    async def _opinar(
+        self, sesion: Sesion, agente: Agente, origen: Origen, confiable: bool, resultado: Resultado
+    ) -> Resultado:
+        """SPEC-0013 H2. Solo suma: `limpio` o sin opinión devuelven el mismo `Resultado` (E8,
+        E10). El modelo ve el texto ya saneado y truncado (E9, RF-06)."""
+        if self.opinion.para_inyeccion is None:
+            return resultado
+        contenido = resultado.contenido
+        texto = (
+            contenido if isinstance(contenido, str) else json.dumps(contenido, ensure_ascii=False)
+        )
+        if await self.opinion.inyeccion(texto) is not True:
+            return resultado
+        self.opinion.anotar_suma()
+        senal = Senal(REGLA_MODELO, 1)
+        modo = self.inspector.modos[REGLA_MODELO]
+        if modo == "observar":
+            return dataclasses.replace(resultado, observadas=(*resultado.observadas, senal))
+        # E7: en un origen confiable es la única señal que contamina; en uno no confiable la
+        # sesión ya lo está. `observar` es solo auditoría: no contamina.
+        if self.es_confiable(agente, origen, confiable) and self.sesiones.contaminar(
+            sesion, origen
+        ):
+            self.contadores["contaminaciones"] += 1
+            self._auditar(agente.id, sesion, "contaminada", origen=origen, regla=REGLA_MODELO)
+        return dataclasses.replace(
+            resultado,
+            senales=(*resultado.senales, senal),
+            nivel="sospechosa" if resultado.nivel == "ninguna" else resultado.nivel,
+            bloqueadas=(*resultado.bloqueadas, REGLA_MODELO)
+            if modo == "bloquear"
+            else resultado.bloqueadas,
+        )
 
     def es_confiable(self, agente: Agente, origen: Origen, confiable: bool = False) -> bool:
         if origen == "web":
@@ -270,6 +313,7 @@ class Contencion:
                 f"`origenes_confiables` nombra un agente que no existe: «{agente}»."
                 for agente in sorted(set(self.config.origenes_confiables) - conocidos)
             ],
+            "segunda_opinion": self.opinion.estado(),  # SPEC-0013 E13
         }
 
     def _bloquear(self, sesion: Sesion, motivo: str, destino: str) -> None:
@@ -323,13 +367,13 @@ def _tamano(contenido: Any) -> int:
         return UMBRAL_HILO + 1
 
 
-def crear_contencion(ruta: Path | None) -> Contencion:
+def crear_contencion(ruta: Path | None, opinion: SegundaOpinion | None = None) -> Contencion:
     """Sin archivo: valores por defecto (RF-01). Con uno inválido: valores por defecto para la
     contención y `503` en las rutas del módulo; el motivo va al log y a `/inyeccion/estado`."""
     if ruta is None:
-        return Contencion()
+        return Contencion(opinion=opinion)
     try:
-        return Contencion(cargar_configuracion(ruta))
+        return Contencion(cargar_configuracion(ruta), opinion=opinion)
     except ConfiguracionInyeccionInvalida as error:
         logger.error("Contención con valores por defecto, configuración inválida: %s", error)
-        return Contencion(error=str(error))
+        return Contencion(error=str(error), opinion=opinion)

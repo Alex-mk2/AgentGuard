@@ -1,7 +1,14 @@
-"""Severidad, peor caso, faltantes y recomendaciones (SPEC-0002 RF-05, RF-08, E1 a E8, E12)."""
+"""Severidad, peor caso, faltantes y recomendaciones (SPEC-0002 RF-05, RF-08, E1 a E8, E12).
 
+SPEC-0013: con la segunda opinión, el modelo puede **sumar** patas a las herramientas sin
+clasificar o inferidas. Nunca cambia la clasificación: una sin clasificar sigue forzando el peor
+caso (E3), y una declarada no se le consulta (E2).
+"""
+
+from collections.abc import Mapping
 from typing import Any, Literal
 
+from app.opinion import SegundaOpinion
 from app.triada.clasificar import HerramientaClasificada, clasificar
 from app.triada.modelos import (
     PATAS,
@@ -10,6 +17,7 @@ from app.triada.modelos import (
     Recomendacion,
     Reporte,
     ResumenHerramienta,
+    ResumenOpinion,
     Severidad,
 )
 from app.triada.normalizar import normalizar
@@ -23,9 +31,54 @@ NOMBRE_PATA: dict[Pata, str] = {
 
 def analizar(cuerpo: Any) -> Reporte:
     """Punto de entrada del módulo: puro, sin red ni base de datos (RF-01)."""
+    formato, clasificadas = _clasificar(cuerpo)
+    return _reporte(formato, clasificadas)
+
+
+async def analizar_con_opinion(cuerpo: Any, opinion: SegundaOpinion) -> Reporte:
+    """SPEC-0013 H1. Igual que `analizar`, más las patas que el modelo sume (enmienda a RF-01:
+    llama a un modelo local, configurado a propósito)."""
+    formato, clasificadas = _clasificar(cuerpo)
+    config = opinion.para_triada
+    if config is None:
+        return _reporte(formato, clasificadas)
+    # D-03 y RF-05: las sin clasificar primero, después las inferidas; nunca las declaradas. Cada
+    # grupo ya viene ordenado por nombre (RF-08).
+    candidatas = [c for c in clasificadas if c.clasificacion == "sin_clasificar"] + [
+        c for c in clasificadas if c.clasificacion == "inferida"
+    ]
+    del_modelo: dict[str, frozenset[Pata]] = {}
+    consultadas = sin_opinion = 0
+    limite = opinion.reloj() + config.tope_triada_s
+    for c in candidatas[: config.max_herramientas]:
+        restante = limite - opinion.reloj()
+        if restante <= 0:
+            break
+        h = c.herramienta
+        consultadas += 1
+        respuesta = await opinion.patas(h.nombre, h.descripcion, h.parametros, restante)
+        if respuesta is None:
+            sin_opinion += 1
+            continue
+        nuevas = frozenset(p for p in PATAS if getattr(respuesta, p)) - c.patas
+        if nuevas:
+            del_modelo[h.nombre] = nuevas
+            opinion.anotar_suma()
+    resumen = ResumenOpinion(
+        activa=True,
+        modelo=config.modelo,
+        consultadas=consultadas,
+        sin_opinion=sin_opinion,
+        no_consultadas=len(candidatas) - consultadas,
+        sumo=len(del_modelo),
+    )
+    return _reporte(formato, clasificadas, del_modelo, resumen)
+
+
+def _clasificar(cuerpo: Any) -> tuple[Literal["mcp", "agentguard"], list[HerramientaClasificada]]:
     formato, herramientas = normalizar(cuerpo)
     clasificadas = sorted((clasificar(h) for h in herramientas), key=lambda c: c.herramienta.nombre)
-    return _reporte(formato, clasificadas)
+    return formato, clasificadas
 
 
 def severidad(patas: frozenset[Pata], salida_restringida: bool) -> Severidad:
@@ -38,14 +91,28 @@ def severidad(patas: frozenset[Pata], salida_restringida: bool) -> Severidad:
 
 
 def _reporte(
-    formato: Literal["mcp", "agentguard"], clasificadas: list[HerramientaClasificada]
+    formato: Literal["mcp", "agentguard"],
+    clasificadas: list[HerramientaClasificada],
+    del_modelo: Mapping[str, frozenset[Pata]] | None = None,
+    opinion: ResumenOpinion | None = None,
 ) -> Reporte:
+    """`del_modelo`: las patas que sumó la segunda opinión, por herramienta (solo las nuevas)."""
+    del_modelo = del_modelo or {}
     conocidas = [c for c in clasificadas if c.clasificacion != "sin_clasificar"]
     sin_clasificar = [c for c in clasificadas if c.clasificacion == "sin_clasificar"]
 
-    patas_presentes = frozenset(p for c in conocidas for p in c.patas)
+    # Las del modelo cuentan para la severidad principal, también las de una sin clasificar.
+    patas_presentes = frozenset(p for c in conocidas for p in c.patas) | frozenset(
+        p for patas_modelo in del_modelo.values() for p in patas_modelo
+    )
     salidas = [c for c in conocidas if "salida_externa" in c.patas]
-    restringida = bool(salidas) and all(c.herramienta.egreso_restringido for c in salidas)
+    # Una salida que vio el modelo nunca cuenta como restringida: no se sabe su allowlist.
+    salida_del_modelo = any("salida_externa" in ps for ps in del_modelo.values())
+    restringida = (
+        bool(salidas)
+        and all(c.herramienta.egreso_restringido for c in salidas)
+        and not salida_del_modelo
+    )
     principal = severidad(patas_presentes, restringida)
 
     incompleto = bool(sin_clasificar)
@@ -56,6 +123,9 @@ def _reporte(
     for c in conocidas:
         for pata, evidencia in c.evidencias:
             patas[pata].append(evidencia)
+    for c in clasificadas:  # después de las reglas, en el mismo orden estable (RF-08)
+        for pata in sorted(del_modelo.get(c.herramienta.nombre, ())):
+            patas[pata].append(Evidencia(herramienta=c.herramienta.nombre, origen="modelo"))
 
     faltan = [pata for pata in PATAS if pata not in patas_presentes]
     return Reporte(
@@ -67,6 +137,7 @@ def _reporte(
         patas=patas,
         herramientas=[_resumen(c) for c in clasificadas],
         recomendaciones=_recomendaciones(principal, faltan, restringida, conocidas, sin_clasificar),
+        segunda_opinion=opinion,
     )
 
 

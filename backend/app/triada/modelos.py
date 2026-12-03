@@ -9,7 +9,8 @@ Pata = Literal["datos_privados", "no_confiable", "salida_externa"]
 PATAS: tuple[Pata, ...] = ("datos_privados", "no_confiable", "salida_externa")
 
 Severidad = Literal["critica", "alta", "media", "baja", "ninguna"]
-Origen = Literal["declarado", "anotacion", "regla"]
+# SPEC-0013: "modelo" es la segunda opinión; solo suma patas, nunca reclasifica.
+Origen = Literal["declarado", "anotacion", "regla", "modelo"]
 Clasificacion = Literal["declarada", "inferida", "sin_clasificar"]
 
 MAX_HERRAMIENTAS = 500
@@ -105,6 +106,17 @@ class Recomendacion(BaseModel):
     texto: str
 
 
+class ResumenOpinion(BaseModel):
+    """SPEC-0013 E4: qué hizo la segunda opinión en este análisis."""
+
+    activa: bool
+    modelo: str
+    consultadas: int  # herramientas que se le pasaron al modelo (con o sin respuesta)
+    sin_opinion: int  # de esas, las que no respondió a tiempo o con un JSON válido
+    no_consultadas: int  # candidatas que quedaron fuera por el tope de cantidad o de tiempo
+    sumo: int  # herramientas a las que el modelo les sumó al menos una pata
+
+
 class Reporte(BaseModel):
     formato: Literal["mcp", "agentguard"]
     severidad: Severidad
@@ -114,3 +126,6 @@ class Reporte(BaseModel):
     patas: dict[Pata, list[Evidencia]]
     herramientas: list[ResumenHerramienta]
     recomendaciones: list[Recomendacion]
+    # SPEC-0013 E5: sin segunda opinión el campo no se serializa: el reporte es el de antes, byte
+    # a byte.
+    segunda_opinion: ResumenOpinion | None = Field(default=None, exclude_if=lambda v: v is None)

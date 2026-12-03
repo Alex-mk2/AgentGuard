@@ -23,8 +23,11 @@ gestor=""
 en_marcha openbao && gestor="-f gestor.yml"
 referencia=""
 en_marcha modelo && referencia="-f referencia.yml"
+# SPEC-0013: la segunda opinión (opinion.yml) se reconoce por su red.
+opinion=""
+docker network inspect "${proyecto}_opinion" > /dev/null 2>&1 && opinion="-f opinion.yml"
 # shellcheck disable=SC2086 # vacíos o con dos palabras, a propósito
-dc() { docker compose -f compose.yml $gestor $referencia "$@"; }
+dc() { docker compose -f compose.yml $gestor $referencia $opinion "$@"; }
 
 fallas=0
 resultado() {  # resultado <0|1> <descripción> [detalle]
@@ -264,9 +267,31 @@ sys.exit(1 if fallas else 0)
   fi
 fi
 
+# 11. SPEC-0013 P-08: AgentGuard llega al modelo de la segunda opinión; el broker no.
+if [ -z "$opinion" ]; then
+  echo "omite  segunda opinión (no está en marcha: ver opinion.yml)"
+else
+  if dc exec -T app python -c "import urllib.request; urllib.request.urlopen('http://modelo:11434/api/version', timeout=5)" 2>/dev/null; then
+    resultado 0 "app → modelo de la segunda opinión"
+  else
+    resultado 1 "app → modelo de la segunda opinión"
+  fi
+  if dc exec -T broker python -c "import socket; socket.getaddrinfo('modelo', 11434)" 2>/dev/null; then
+    resultado 1 "broker ✗ modelo (ni resuelve)" "lo resuelve"
+  else
+    resultado 0 "broker ✗ modelo (ni resuelve)"
+  fi
+  if docker inspect "$(dc ps -q app)" -f '{{range .Config.Env}}{{println .}}{{end}}' |
+    grep -q '^SEGUNDA_OPINION_CONFIG='; then
+    resultado 0 "app recibe SEGUNDA_OPINION_CONFIG"
+  else
+    resultado 1 "app recibe SEGUNDA_OPINION_CONFIG"
+  fi
+fi
+
 echo
 if [ "$fallas" -gt 0 ]; then
-  echo "$fallas comprobación(es) fallaron: revisa SPEC-0008 (aislamiento), SPEC-0010 (broker), SPEC-0011 (gestor) y SPEC-0012 (agente de referencia)."
+  echo "$fallas comprobación(es) fallaron: revisa SPEC-0008 (aislamiento), SPEC-0010 (broker), SPEC-0011 (gestor), SPEC-0012 (agente de referencia) y SPEC-0013 (segunda opinión)."
   exit 1
 fi
 echo "Aislamiento y broker aparte verificados."

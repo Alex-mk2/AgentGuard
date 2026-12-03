@@ -7,8 +7,13 @@
 - la API externa simulada (`transporte_saliente`) y el DNS falso van al broker, que es quien envía.
 
 El modo lo fija la fixture `modo_broker` (conftest), con `pytestmark = usefixtures("modo_broker")`.
+
+SPEC-0013, la regla de oro: con `AGENTGUARD_PRUEBA_OPINION` (`limpio` o una falla de
+`tests/opinion_util.FALLAS`), toda app armada aquí sin `opinion` propia lleva un modelo falso que
+responde eso. `test_spec0013_regla_de_oro` corre así las pruebas de SPEC-0005 y la batería.
 """
 
+import os
 from collections.abc import Mapping, MutableMapping, Sequence
 from typing import Any, Literal
 
@@ -20,6 +25,8 @@ from app.core.config import Settings
 from app.core.salud import Dependencia
 from app.egresos import Resolutor, Transporte
 from app.main import crear_app as crear_app_real
+from app.opinion import SegundaOpinion
+from tests.opinion_util import FALLAS, ModeloFalso, opinion_de_prueba
 
 Modo = Literal["integrado", "aparte"]
 MODO: Modo = "integrado"
@@ -27,6 +34,19 @@ MODO: Modo = "integrado"
 TOKEN_SERVICIO = "token-de-servicio-de-prueba-0123456789abcdef"  # gitleaks:allow
 URL_BROKER = "http://broker.prueba"
 PREFIJO_SECRETO = "AGENTGUARD_SECRETO_"
+VARIABLE_OPINION = "AGENTGUARD_PRUEBA_OPINION"
+
+
+def opinion_del_entorno() -> SegundaOpinion | None:
+    """`limpio` dice limpio e inofensiva de todo; una falla dice «inyeccion» pero falla siempre
+    (si la falla se colara como respuesta, sumaría señales y lo vería alguna prueba)."""
+    valor = os.environ.get(VARIABLE_OPINION)
+    if not valor:
+        return None
+    if valor == "limpio":
+        return opinion_de_prueba(ModeloFalso("limpio"))
+    falla = next(f for f in FALLAS if f == valor)
+    return opinion_de_prueba(ModeloFalso("inyeccion", falla=falla))
 
 
 def separar(entorno: Mapping[str, str]) -> tuple[dict[str, str], dict[str, str]]:
@@ -60,6 +80,8 @@ def crear_app(
     resolutor: Resolutor | None = None,
     **resto: Any,
 ) -> FastAPI:
+    if resto.get("opinion") is None:
+        resto["opinion"] = opinion_del_entorno()
     if MODO == "integrado" or settings is None:
         return crear_app_real(
             settings, dependencias, entorno, transporte_saliente, resolutor, **resto

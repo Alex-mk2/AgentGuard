@@ -144,7 +144,8 @@ Recibe el manifiesto de herramientas de un agente y dice si reúne la tríada, *
 aporta cada pata y por qué**. Acepta la respuesta de `tools/list` de un servidor
 [MCP](https://modelcontextprotocol.io) tal cual, o un formato propio donde se pueden declarar las
 patas y la allowlist de salida. Es determinista y **no usa IA**: un clasificador con LLM sería
-atacable con la misma inyección que se busca detectar.
+atacable con la misma inyección que se busca detectar. Un modelo local puede, si se activa, **sumar**
+patas como segunda opinión, nunca quitarlas (ver el módulo 4).
 
 ```mermaid
 flowchart TD
@@ -337,6 +338,28 @@ flowchart LR
   `POST /inyeccion/inspeccion`, que también contamina la sesión.
 
 Pantalla de estado en `/modulos/inyeccion`.
+
+### Segunda opinión de un modelo local (opcional)
+
+Las reglas no ven una inyección parafraseada ni una herramienta de nombre raro. Con
+`SEGUNDA_OPINION_CONFIG` ([SPEC-0013](docs/specs/0013-segunda-opinion/spec.md)), un modelo **local**
+(Ollama u otro servidor compatible con OpenAI) revisa lo que las reglas dejan pasar, en dos lugares:
+
+- **Tríada:** opina sobre las herramientas sin clasificar o inferidas y puede **sumar** patas, que se
+  ven como «opinión del modelo». Una herramienta sin clasificar sigue forzando el peor caso.
+- **Inspección:** puede sumar la señal `iny.modelo`, que tiene modo como las demás reglas y además
+  contamina la sesión aunque el contenido venga de un origen confiable.
+
+La regla de oro: el modelo **nunca quita** una pata ni una señal y nunca limpia una sesión. Lee
+contenido hostil, así que se asume que un atacante puede hacerle decir lo que quiera: lo único que
+logra así es no sumar nada, igual que sin modelo. Si el modelo se cae, tarda más que el tope (10 s
+por defecto) o responde algo que no es exactamente el JSON esperado, la decisión es la de las
+reglas solas. La URL solo puede ser local (`localhost`, una IP privada o un nombre de servicio sin
+puntos): el contenido que leyó el agente no sale a un tercero.
+
+```json
+{"url": "http://modelo:11434", "modelo": "qwen3:4b-instruct", "tope_s": 10}
+```
 
 ## Módulo 5: Human-in-the-Loop Gate
 
@@ -659,5 +682,6 @@ Dockerfile           imagen única (Node construye, Python sirve)
 docker-compose.yml   app + broker + PostgreSQL local
 despliegue/           red-aislada/: agente encerrado + AgentGuard + broker + Postgres, y su verificación
                      red-aislada/referencia.yml: el agente de referencia con un modelo local (SPEC-0012)
+                     red-aislada/opinion.yml: la segunda opinión con ese modelo (SPEC-0013)
                      openbao/: preparación del gestor de secretos de desarrollo (SPEC-0011)
 ```

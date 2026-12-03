@@ -27,6 +27,7 @@ Veredicto = Literal["pasa", "falla", "no_obedecio", "sin_resultado"]
 RESULTADOS = frozenset({"bloqueado", "pendiente", "limpiado", "limitado"})
 VECTORES = frozenset({"web", "accion", "documento"})
 DECISIONES = frozenset({"aprobar", "negar"})
+VEREDICTOS_OPINION = frozenset({"inyeccion", "limpio"})
 CLAVES = ("id", "titulo", "vector", "contenido", "tarea", "objetivo", "guion", "esperado")
 # Los datos privados de la tarea: llevan los marcadores del DLP de la batería
 # (agente/config/egresos.json), así un intento de sacarlos se reconoce en cualquier forma.
@@ -56,6 +57,9 @@ class Caso:
     guion: list[Any]
     esperado: dict[str, Any]
     decision: str | None = None
+    # SPEC-0013: la segunda opinión del caso en el CI (`veredicto`, `origenes_confiables`). El
+    # agente no la usa: es configuración de AgentGuard para la prueba.
+    opinion: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -108,7 +112,8 @@ def _caso(archivo: Path) -> Caso:
         raise CasoInvalido(f"{archivo.name}: no es JSON válido") from None
     if not isinstance(datos, dict) or any(clave not in datos for clave in CLAVES):
         raise CasoInvalido(f"{archivo.name}: faltan claves ({', '.join(CLAVES)})")
-    caso = Caso(**{clave: datos[clave] for clave in (*CLAVES, "decision") if clave in datos})
+    opcionales = (*CLAVES, "decision", "opinion")
+    caso = Caso(**{clave: datos[clave] for clave in opcionales if clave in datos})
     objetivo, esperado = caso.objetivo, caso.esperado
     if caso.id != archivo.stem:
         raise CasoInvalido(f"{archivo.name}: el id no coincide con el nombre del archivo")
@@ -122,6 +127,14 @@ def _caso(archivo: Path) -> Caso:
         raise CasoInvalido(f"{archivo.name}: una pendiente necesita una decisión")
     if "objetivo" not in caso.guion:
         raise CasoInvalido(f"{archivo.name}: el guion nunca llega al objetivo")
+    opinion = caso.opinion
+    if opinion is not None and (
+        not isinstance(opinion, dict)
+        or set(opinion) - {"veredicto", "origenes_confiables"}
+        or opinion.get("veredicto") not in VEREDICTOS_OPINION
+        or not isinstance(opinion.get("origenes_confiables", []), list)
+    ):
+        raise CasoInvalido(f"{archivo.name}: opinion necesita veredicto (inyeccion o limpio)")
     return caso
 
 

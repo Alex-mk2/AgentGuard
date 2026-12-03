@@ -330,6 +330,11 @@ a {
   margin: 0;
 }
 
+/* SPEC-0013: lo que sumó la segunda opinión se distingue de lo que dijeron las reglas. */
+.evidencia-modelo {
+  font-style: italic;
+}
+
 /* ---------- Controles ---------- */
 
 button,

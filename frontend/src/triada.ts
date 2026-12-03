@@ -10,7 +10,7 @@ export const MAX_BYTES = 1_048_576; // mismo tope que el backend (RF-06)
 
 export interface Evidencia {
   herramienta: string;
-  origen: "declarado" | "anotacion" | "regla";
+  origen: "declarado" | "anotacion" | "regla" | "modelo"; // "modelo": segunda opinión (SPEC-0013)
   regla: string | null;
   fragmento: string | null;
 }
@@ -23,6 +23,16 @@ export interface ResumenHerramienta {
   multipata: boolean;
 }
 
+/** SPEC-0013 E4: solo viene con la segunda opinión activa. */
+export interface ResumenOpinion {
+  activa: boolean;
+  modelo: string;
+  consultadas: number;
+  sin_opinion: number;
+  no_consultadas: number;
+  sumo: number;
+}
+
 export interface Reporte {
   formato: "mcp" | "agentguard";
   severidad: Severidad;
@@ -32,6 +42,7 @@ export interface Reporte {
   patas: Record<Pata, Evidencia[]>;
   herramientas: ResumenHerramienta[];
   recomendaciones: { id: string; texto: string }[];
+  segunda_opinion?: ResumenOpinion;
 }
 
 export const NOMBRE_PATA: Record<Pata, string> = {
@@ -52,6 +63,7 @@ export const NOMBRE_ORIGEN: Record<Evidencia["origen"], string> = {
   declarado: "declarado",
   anotacion: "anotación MCP",
   regla: "regla",
+  modelo: "opinión del modelo",
 };
 
 export type Preparado = { ok: true; cuerpo: string } | { ok: false; error: string };
@@ -135,4 +147,19 @@ export function pesoManifiesto(texto: string): string {
   const bytes = new TextEncoder().encode(texto).length;
   const peso = bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1).replace(".", ",")} KB`;
   return `${peso} de 1 MB`;
+}
+
+/** SPEC-0013 E4: qué hizo la segunda opinión, en una frase. */
+export function describirOpinion(opinion: ResumenOpinion): string {
+  const partes = [
+    `El modelo «${opinion.modelo}» revisó ${opinion.consultadas} ${opinion.consultadas === 1 ? "herramienta" : "herramientas"}`,
+    `sumó patas a ${opinion.sumo}`,
+  ];
+  if (opinion.sin_opinion) partes.push(`${opinion.sin_opinion} sin respuesta a tiempo`);
+  if (opinion.no_consultadas) partes.push(`${opinion.no_consultadas} sin revisar por el tope`);
+  return `${partes.join("; ")}. Solo puede sumar patas: nunca baja la severidad ni el peor caso.`;
+}
+
+export function esDelModelo(evidencia: Evidencia): boolean {
+  return evidencia.origen === "modelo";
 }

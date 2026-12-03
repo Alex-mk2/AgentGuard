@@ -74,6 +74,8 @@ Como responsable, quiero pegar lo que ya tengo, sin reescribirlo a un formato pr
 ## Requisitos funcionales
 - **RF-01.** `POST /api/v1/triada/analisis` recibe el manifiesto (E9 o E10) y responde el reporte.
   Es puro: **no guarda nada** ni llama a servicios externos (D-03).
+  *Enmienda de SPEC-0013 (2026-12-03):* con la segunda opinión activa, el análisis consulta a un
+  modelo **local** configurado a propósito, que solo puede sumar patas. Sin ella, sigue siendo puro.
 - **RF-02.** El formato se detecta solo: objeto con `tools` (MCP) o con `herramientas` (propio).
   Ambos se normalizan al mismo modelo interno antes de analizar.
 - **RF-03.** Clasificación por herramienta, en este orden: (1) patas declaradas; (2) anotaciones MCP

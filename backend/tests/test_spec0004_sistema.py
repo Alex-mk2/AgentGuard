@@ -10,7 +10,9 @@ SPEC-0006 suma `aprobacion`: `secretos` y `egresos` la llaman, y ella solo usa `
 SPEC-0007 suma `mcp`: usa los módulos por su parte pública y ninguno lo importa (RF-01).
 
 SPEC-0009 suma `identidad`: la usan las rutas de los módulos y ella no importa ninguno de dominio,
-solo `base` y `core` (RF-04)."""
+solo `base` y `core` (RF-04).
+
+SPEC-0013 suma `opinion`: la usan `triada` e `inyeccion`, y ella no importa ningún módulo (P-01)."""
 
 import ast
 from pathlib import Path
@@ -23,6 +25,7 @@ MODULOS = (
     "identidad",
     "inyeccion",
     "mcp",
+    "opinion",
     "secretos",
     "triada",
 )
@@ -48,6 +51,7 @@ def test_spec0004_dependencias_en_un_sentido() -> None:
         "mcp": {"triada"},
         "secretos": {"mcp", "triada"},
         "triada": {"agentes", "aprobacion", "egresos", "identidad", "inyeccion", "mcp", "secretos"},
+        "opinion": set(MODULOS) - {"opinion"},
     }
     infractores = []
     for modulo, vetados in prohibido.items():
