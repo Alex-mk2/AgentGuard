@@ -126,6 +126,12 @@ usar los productos de Google Cloud.
   `inhibit_ipv4` (sin eso el host conserva una IP en el bridge y el agente le llega), Postgres en
   otra y solo AgentGuard en la red con salida. `verificar.sh` lo comprueba desde el agente al final
   de la capa `imagen`; requiere Docker ≥ 28.
+- **Agente de referencia (SPEC-0012):** `agente/` es un cliente aparte que solo habla MCP; no
+  importa `app` ni `app` lo importa (`test_spec0012_arquitectura`). Lo cubren ruff, mypy y bandit
+  desde `backend/` (`src`, `mypy_path`, `pythonpath`). La batería (`agente/bateria/casos/*.json`,
+  datos y no código) corre en `pytest` con el **modelo obediente**, que siempre cae en la
+  inyección: las aserciones son sobre AgentGuard, nunca sobre el modelo. La corrida real usa Ollama
+  en la red aislada (`referencia.yml`), con el modelo en una red interna que solo ve al agente.
 - **Sin IA en las decisiones de seguridad** mientras puedan ser deterministas: un clasificador con
   LLM es atacable con la misma inyección que se busca detectar (SPEC-0002 D-02). Un modelo local
   podría sumar señales, nunca quitarlas.
@@ -142,6 +148,7 @@ frontend/         # React + Vite + TypeScript; cliente REST único en src/api/cl
 Dockerfile        # imagen única del monolito
 docker-compose.yml
 despliegue/red-aislada/  # compose con el agente sin más salida que AgentGuard (SPEC-0008)
+agente/           # agente de referencia y batería de ataques (SPEC-0012): cliente MCP aparte
 ```
 
 | Para | Comando |
@@ -150,6 +157,7 @@ despliegue/red-aislada/  # compose con el agente sin más salida que AgentGuard 
 | Backend en desarrollo | en `backend/`: `uvicorn app.main:crear_app --factory --reload --no-access-log` |
 | Frontend en desarrollo | en `frontend/`: `npm run dev` (Vite reenvía `/api` a `localhost:8000`) |
 | Pruebas | `pytest` · `pytest -m integracion` (con `docker compose up db`) · `npm test` |
+| Batería de ataques | en `backend/`: `pytest tests/test_spec0012_bateria.py`; con un modelo local, los pasos de `despliegue/red-aislada/referencia.yml` |
 
 Las pruebas del frontend van en `src/**/*.test.ts` sin JSX: `node --test` las ejecuta sin compilar.
 La lógica se separa de los componentes para poder probarla así.

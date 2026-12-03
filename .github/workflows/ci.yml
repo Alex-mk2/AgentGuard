@@ -54,9 +54,11 @@ jobs:
 
       - name: Lint y formato
         if: steps.check.outputs.exists == 'true'
+        # SPEC-0012: también el agente de referencia y el revisor de transcripciones, que viven
+        # fuera de backend/ pero usan su configuración de ruff.
         run: |
-          ruff check .
-          ruff format --check .
+          ruff check . ../agente ../despliegue/red-aislada/revisar_transcripcion.py
+          ruff format --check . ../agente ../despliegue/red-aislada/revisar_transcripcion.py
 
       - name: Tipado
         if: steps.check.outputs.exists == 'true'
@@ -71,9 +73,10 @@ jobs:
           pip-audit --strict $ignorar
 
       - name: Analisis estatico de seguridad
-        # bandit sobre app/ con la config de pyproject.toml; cualquier hallazgo falla.
+        # bandit sobre app/ y el agente de referencia (SPEC-0012) con la config de pyproject.toml;
+        # cualquier hallazgo falla.
         if: steps.check.outputs.exists == 'true'
-        run: bandit -c pyproject.toml -r app
+        run: bandit -c pyproject.toml -r app ../agente/agente_referencia
 
       - name: Run tests
         if: steps.check.outputs.exists == 'true'
@@ -199,6 +202,12 @@ jobs:
         if: steps.check.outputs.exists == 'true'
         run: docker build -t agentguard .
 
+      - name: Construir la imagen del agente de referencia
+        # SPEC-0012: no corre en la red aislada del CI (necesita un modelo y una persona), pero
+        # se construye y pasa por Trivy como la principal.
+        if: steps.check.outputs.exists == 'true'
+        run: docker build -t agentguard-agente agente
+
       - name: Vulnerabilidades de la imagen
         # La primera pasada lista HIGH y CRITICAL sin fallar; la segunda falla solo con las que
         # tienen arreglo publicado.
@@ -207,8 +216,10 @@ jobs:
           trivy() {
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.76.2 "$@"
           }
-          trivy image --quiet --severity HIGH,CRITICAL --exit-code 0 agentguard
-          trivy image --quiet --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 agentguard
+          for imagen in agentguard agentguard-agente; do
+            trivy image --quiet --severity HIGH,CRITICAL --exit-code 0 "$imagen"
+            trivy image --quiet --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$imagen"
+          done
 
       - name: Levantar sin base
         # Abrir no conecta: con valores falsos la API arranca igual.

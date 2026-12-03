@@ -1,0 +1,3 @@
+# Dependencias del agente de referencia (SPEC-0012). Solo httpx, con la misma versión que el
+# backend (backend/requirements.txt): el agente es un cliente y no usa nada más.
+httpx==0.29.0

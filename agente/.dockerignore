@@ -1,0 +1,7 @@
+# Lista de permitidos: la imagen del agente lleva solo su código, sus dependencias y los casos.
+*
+!agente_referencia
+!bateria/casos
+!requirements.txt
+**/__pycache__
+**/*.pyc

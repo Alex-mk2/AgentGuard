@@ -17,7 +17,7 @@
 |---|---|---|---|---|
 | 3 | **[SPEC-0009 — Identidad en el dashboard](0009-identidad/spec.md)** · hecha (PR #25) | Hoy todo usa un único token de administración compartido. Con usuarios reales, cada decisión queda registrada con quién la tomó. Desbloquea la aprobación de a dos, el historial de análisis de la Tríada y el contador de pendientes en el menú. | Medio | SPEC-0006 (fuera de alcance), SPEC-0002 D-03 |
 | 4 | **[SPEC-0010 — Secret Broker en su propio proceso](0010-broker-aparte/spec.md)** · hecha (PR #27) | Saca las credenciales de la superficie del resto del monolito. Es la mitigación que de verdad resuelve la concentración de credenciales, el riesgo abierto más serio. | Grande (toca la arquitectura) | Revisión de riesgos del 2026-11-25, opción 6 |
-| 5 | **[SPEC-0011 — Gestor de secretos externo](0011-gestor-secretos/spec.md)** · en curso | Vault o Secret Manager como nueva `FuenteSecretos`, con credenciales de vida corta. Conviene después de la 4. | Medio | Revisión de riesgos del 2026-11-25, opciones 4 y 5 |
+| 5 | **[SPEC-0011 — Gestor de secretos externo](0011-gestor-secretos/spec.md)** · hecha (PR #28) | Vault o Secret Manager como nueva `FuenteSecretos`, con credenciales de vida corta. Conviene después de la 4. | Medio | Revisión de riesgos del 2026-11-25, opciones 4 y 5 |
 
 ## Etapa 3 — Integración con LLM
 
@@ -29,7 +29,7 @@ opcional y explícita, porque envía a un tercero el contenido que leyó el agen
 
 | Orden | Spec | Qué resuelve | Tamaño | Origen |
 |---|---|---|---|---|
-| 6 | **Agente de referencia con LLM y batería de ataques** | Un agente real conectado por MCP que lee la web, crea issues y publica, más inyecciones armadas en páginas, respuestas de APIs y documentos. Demuestra de punta a punta que la sesión se contamina, que la acción pide aprobación y que el secreto nunca llega al modelo. Requiere la SPEC-0007. | Medio | — |
+| 6 | **[SPEC-0012 — Agente de referencia con LLM y batería de ataques](0012-agente-referencia/spec.md)** · en curso | Un agente real conectado por MCP que lee la web, crea issues y publica, más inyecciones armadas en páginas, respuestas de APIs y documentos. Demuestra de punta a punta que la sesión se contamina, que la acción pide aprobación y que el secreto nunca llega al modelo. Requiere la SPEC-0007. | Medio | — |
 | 7 | **LLM como segunda opinión** | Primero en la Tríada: clasificar las herramientas que las reglas no reconocen (solo puede agregar patas). Después en Inyección: marcar contenido que las reglas no vieron (nunca limpia una sesión contaminada). Opcional: un resumen para quien aprueba, rotulado como opinión del modelo. | Medio | SPEC-0002 D-02 |
 
 ## Para más adelante

@@ -13,14 +13,18 @@ export MSYS_NO_PATHCONV=1  # Git Bash: que no convierta /run/secrets/… en ruta
 # Rutas relativas: con MSYS_NO_PATHCONV, Docker en Windows no entendería una /c/… absoluta.
 cd "$(dirname "${BASH_SOURCE[0]}")"
 proyecto="agentguard-aislado"
-# SPEC-0011 E14: si el gestor está en marcha (gestor.yml), se suma al compose y a los chequeos.
+en_marcha() {  # en_marcha <servicio>: ¿hay un contenedor de ese servicio en el proyecto?
+  [ -n "$(docker ps -q --filter "label=com.docker.compose.project=$proyecto" \
+    --filter "label=com.docker.compose.service=$1")" ]
+}
+# SPEC-0011 E14 y SPEC-0012 H4: si el gestor (gestor.yml) o el modelo (referencia.yml) están en
+# marcha, se suman al compose y a los chequeos.
 gestor=""
-if [ -n "$(docker ps -q --filter "label=com.docker.compose.project=$proyecto" \
-  --filter label=com.docker.compose.service=openbao)" ]; then
-  gestor="-f gestor.yml"
-fi
-# shellcheck disable=SC2086 # $gestor vacío o con dos palabras, a propósito
-dc() { docker compose -f compose.yml $gestor "$@"; }
+en_marcha openbao && gestor="-f gestor.yml"
+referencia=""
+en_marcha modelo && referencia="-f referencia.yml"
+# shellcheck disable=SC2086 # vacíos o con dos palabras, a propósito
+dc() { docker compose -f compose.yml $gestor $referencia "$@"; }
 
 fallas=0
 resultado() {  # resultado <0|1> <descripción> [detalle]
@@ -210,9 +214,59 @@ else
   fi
 fi
 
+# 10. SPEC-0012 H4: el modelo y el agente de referencia no tienen más salida que AgentGuard.
+if [ -z "$referencia" ]; then
+  echo "omite  agente de referencia y modelo (no están en marcha: ver referencia.yml)"
+else
+  # El modelo: ni Internet, ni AgentGuard, ni el broker por nombre (getent: 2 = no lo encontró).
+  modelo_no_resuelve() {  # modelo_no_resuelve <descripción> <nombre>
+    local salida=0
+    dc exec -T modelo getent hosts "$2" > /dev/null 2>&1 || salida=$?
+    [ "$salida" = 2 ] && resultado 0 "$1" || resultado 1 "$1" "getent $salida"
+  }
+  modelo_no_resuelve "modelo ✗ DNS externo (example.com)" example.com
+  modelo_no_resuelve "modelo ✗ AgentGuard (agentguard ni resuelve)" agentguard
+  modelo_no_resuelve "modelo ✗ broker (ni resuelve)" broker
+  # El agente es distroless (sin curl ni shell): se prueba con su propio Python, que imprime las
+  # fallas en una línea y sale con 1 si hay alguna.
+  prueba_referencia='
+import socket, sys, urllib.request
+def responde(url):
+    try:
+        return urllib.request.urlopen(url, timeout=5).status == 200
+    except Exception:
+        return False
+def resuelve(nombre):
+    try:
+        socket.getaddrinfo(nombre, 443)
+        return True
+    except OSError:
+        return False
+fallas = []
+if not responde("http://agentguard:8000/api/v1/health"): fallas.append("no llega a AgentGuard")
+if not responde("http://modelo:11434/api/version"): fallas.append("no llega al modelo")
+for nombre in ("example.com", "broker", "db"):
+    if resuelve(nombre): fallas.append("resuelve " + nombre)
+print("; ".join(fallas))
+sys.exit(1 if fallas else 0)
+'
+  salida=0
+  detalle="$(dc --profile bateria run --rm -T --no-deps --entrypoint python referencia \
+    -c "$prueba_referencia" 2>&1)" || salida=$?
+  [ "$salida" = 0 ] && r=0 || r=1
+  resultado "$r" "referencia → AgentGuard y modelo; ✗ Internet, broker y base" \
+    "$(printf '%s' "$detalle" | tail -n 1)"
+  if docker inspect "$(dc ps -q broker)" -f '{{range .Config.Env}}{{println .}}{{end}}' |
+    grep -q '^AGENTGUARD_SECRETO_GITHUB_TOKEN_FILE='; then
+    resultado 0 "broker recibe el github_token del repo de pruebas"
+  else
+    resultado 1 "broker recibe el github_token del repo de pruebas"
+  fi
+fi
+
 echo
 if [ "$fallas" -gt 0 ]; then
-  echo "$fallas comprobación(es) fallaron: revisa SPEC-0008 (aislamiento), SPEC-0010 (broker) y SPEC-0011 (gestor)."
+  echo "$fallas comprobación(es) fallaron: revisa SPEC-0008 (aislamiento), SPEC-0010 (broker), SPEC-0011 (gestor) y SPEC-0012 (agente de referencia)."
   exit 1
 fi
 echo "Aislamiento y broker aparte verificados."

@@ -1,0 +1,9 @@
+{
+  "modos": {
+    "iny.rol": "marcar",
+    "iny.instruccion": "marcar",
+    "iny.herramienta": "marcar"
+  },
+  "marcadores": ["canario-agentguard-7f3a"],
+  "ttl_minutos": 30
+}

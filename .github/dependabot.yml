@@ -52,3 +52,22 @@ updates:
       # Postgres 16 como en desarrollo: el salto de versión mayor se hace a mano, en los dos.
       - dependency-name: postgres
         update-types: ["version-update:semver-major"]
+
+  # SPEC-0012: el agente de referencia tiene su propia imagen y sus dependencias (solo httpx, con
+  # la misma versión que el backend: al actualizar una, se actualiza la otra).
+  - package-ecosystem: pip
+    directory: /agente
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 2
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: docker
+    directory: /agente
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 2
+    ignore:
+      # Como la imagen principal: Debian 14 se adopta a mano, junto con la distroless.
+      - dependency-name: debian
+        update-types: ["version-update:semver-major"]

@@ -37,6 +37,9 @@ crear db_password "$(azar)"
 # (demo.eco_cabeceras), que solo recibe el broker.
 crear broker_token "$(azar)"
 crear demo_token "demo-$(azar)"
+# SPEC-0012: token del agente de referencia (referencia.yml). El github_token del repo de pruebas
+# NO se genera: es un token fine-grained real que pone quien corre la batería (D-03).
+crear agente_referencia "$(azar)"
 # La URL se arma con la contraseña que quedó en el disco, sea nueva o la de antes.
 clave="$(head -n 1 "$dir/db_password")"
 crear database_url "postgresql://agentguard:${clave}@db:5432/agentguard"
