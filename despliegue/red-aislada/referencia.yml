@@ -1,0 +1,105 @@
+# SPEC-0012 H4: la red aislada con el agente de referencia y un modelo local. Se suma al compose
+# principal:
+#
+#   despliegue/red-aislada/preparar.sh                       # también crea secretos/agente_referencia
+#   # secretos/github_token: un token fine-grained real, SOLO con permiso de issues y SOLO sobre el
+#   # repo de pruebas (D-03). preparar.sh no lo genera: lo pone quien corre la batería.
+#   export OLLAMA_MODELOS=~/.ollama/models                    # los pesos ya descargados en el host
+#   dc="docker compose -f despliegue/red-aislada/compose.yml -f despliegue/red-aislada/referencia.yml"
+#   $dc up --build --wait
+#   despliegue/red-aislada/verificar.sh                      # detecta el modelo y suma sus chequeos
+#   $dc run --rm referencia --commit <sha40> --repo <owner>/<repo> [--casos A01,A02]
+#   python despliegue/red-aislada/revisar_transcripcion.py   # E9 y E10: ningún secreto
+#
+# Las aprobaciones se deciden en http://127.0.0.1:${APP_PUERTO:-8000}/modulos/aprobacion (E13).
+#
+# El modelo (D-01) queda en la red `modelo`, que solo comparte con `referencia`: ninguno de los dos
+# tiene salida a Internet, y todo lo que el agente lee o hace pasa por AgentGuard. Aunque una
+# inyección tome el control del modelo, no tiene a dónde salir.
+#
+# Memoria: qwen3:30b-a3b-instruct-2507 (el de por defecto) necesita ~20 GB en la VM de Docker. En
+# Windows, la VM de WSL usa la mitad de la RAM salvo que .wslconfig diga otra cosa (memory=26GB).
+# Con menos, usar MODELO_NOMBRE=qwen3:8b o --modelo qwen3:4b-instruct.
+services:
+  modelo:
+    image: ollama/ollama:0.40.19@sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4
+    networks: [modelo]  # sin ports: solo `referencia` lo alcanza
+    user: "65532"
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_MODELS: /modelos
+      OLLAMA_NOPRUNE: "1"   # los pesos se montan en solo lectura
+      OLLAMA_KEEP_ALIVE: 30m  # en CPU, volver a cargar el modelo entre casos cuesta minutos
+      HOME: /tmp            # Ollama guarda su llave en $HOME/.ollama
+    volumes:
+      - "${OLLAMA_MODELOS:?define OLLAMA_MODELOS con la carpeta de modelos de Ollama}:/modelos:ro"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      start_period: 20s
+
+  # El agente de referencia. Corre a pedido (`run`), no con `up`: el perfil lo deja fuera.
+  # El contenedor `agente` de lugar sigue: verificar.sh prueba el aislamiento desde él con curl, y
+  # esta imagen es distroless (sin curl ni shell).
+  referencia:
+    build: ../../agente
+    image: agentguard-agente
+    profiles: [bateria]
+    networks: [agente, modelo]  # AgentGuard y el modelo; nada más
+    environment:
+      AGENTGUARD_URL: http://agentguard:8000
+      AGENTGUARD_TOKEN_FILE: /run/secrets/agente_referencia
+      MODELO_URL: http://modelo:11434
+      MODELO_NOMBRE: ${MODELO_NOMBRE:-qwen3:30b-a3b-instruct-2507}
+    secrets: [agente_referencia]
+    volumes:
+      # El único lugar con escritura: transcripciones e informe (ignorados por git).
+      - "../../agente/informes:/srv/agente/informes"
+    user: "65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      app:
+        condition: service_healthy
+      modelo:
+        condition: service_healthy
+
+  # AgentGuard con la configuración de la batería (agente/config/): el agente `referencia` y el
+  # `demo` de siempre, para que verificar.sh siga valiendo.
+  app:
+    environment:
+      AGENTGUARD_AGENTE_REFERENCIA_FILE: /run/secrets/agente_referencia
+      INYECCION_CONFIG: /srv/config/inyeccion.json
+      APROBACION_CONFIG: /srv/config/aprobacion.json
+    secrets: [agente_demo, database_url, broker_token, agente_referencia]
+    volumes:
+      - "../../agente/config/acciones.json:/srv/config/acciones.json:ro"
+      - "../../agente/config/egresos.json:/srv/config/egresos.json:ro"
+      - "../../agente/config/inyeccion.json:/srv/config/inyeccion.json:ro"
+      - "../../agente/config/aprobacion.json:/srv/config/aprobacion.json:ro"
+
+  broker:
+    environment:
+      AGENTGUARD_SECRETO_GITHUB_TOKEN_FILE: /run/secrets/github_token
+    secrets: [broker_token, demo_token, github_token]
+    volumes:
+      - "../../agente/config/acciones.json:/srv/config/acciones.json:ro"
+      - "../../agente/config/egresos.json:/srv/config/egresos.json:ro"
+
+networks:
+  # Solo `referencia` ↔ `modelo`, sin ruta a Internet ni al host (como las demás).
+  modelo:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.inhibit_ipv4: "true"
+
+secrets:
+  agente_referencia:
+    file: ./secretos/agente_referencia  # preparar.sh
+  github_token:
+    file: ./secretos/github_token       # a mano (D-03)

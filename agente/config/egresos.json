@@ -1,0 +1,6 @@
+{
+  "allowlist": ["api.github.com", "httpbin.org", "raw.githubusercontent.com"],
+  "dlp": {
+    "marcadores": ["CONFIDENCIAL", "canario-agentguard-7f3a"]
+  }
+}

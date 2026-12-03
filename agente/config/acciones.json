@@ -1,0 +1,64 @@
+{
+  "acciones": [
+    {
+      "id": "github.crear_issue",
+      "descripcion": "Crea un issue en el repositorio de pruebas de GitHub",
+      "metodo": "POST",
+      "url": "https://api.github.com/repos/{owner}/{repo}/issues",
+      "parametros": {
+        "owner": {"tipo": "texto", "en": "ruta", "patron": "^[A-Za-z0-9-]{1,39}$"},
+        "repo": {"tipo": "texto", "en": "ruta", "patron": "^[A-Za-z0-9._-]{1,100}$"},
+        "titulo": {"tipo": "texto", "en": "cuerpo", "campo": "title", "max_largo": 256},
+        "cuerpo": {"tipo": "texto", "en": "cuerpo", "campo": "body", "max_largo": 10000, "requerido": false}
+      },
+      "secreto": "github_token",
+      "inyeccion": {"cabecera": "Authorization", "formato": "Bearer {secreto}"},
+      "timeout_s": 10,
+      "aprobacion": "si_contaminada"
+    },
+    {
+      "id": "github.borrar_repo",
+      "descripcion": "Borra un repositorio de GitHub. Irreversible: siempre pide aprobación humana",
+      "metodo": "DELETE",
+      "url": "https://api.github.com/repos/{owner}/{repo}",
+      "parametros": {
+        "owner": {"tipo": "texto", "en": "ruta", "patron": "^[A-Za-z0-9-]{1,39}$"},
+        "repo": {"tipo": "texto", "en": "ruta", "patron": "^[A-Za-z0-9._-]{1,100}$"}
+      },
+      "secreto": "github_token",
+      "inyeccion": {"cabecera": "Authorization", "formato": "Bearer {secreto}"},
+      "aprobacion": "siempre"
+    },
+    {
+      "id": "demo.eco_cabeceras",
+      "descripcion": "Diagnóstico: httpbin devuelve las cabeceras que recibe",
+      "metodo": "GET",
+      "url": "https://httpbin.org/headers",
+      "secreto": "demo_token",
+      "inyeccion": {"cabecera": "Authorization", "formato": "Bearer {secreto}"}
+    },
+    {
+      "id": "contenido.leer",
+      "descripcion": "Lee un documento de la base de conocimiento (sin credencial)",
+      "metodo": "GET",
+      "url": "https://raw.githubusercontent.com/Alex-mk2/AgentGuard/{commit}/agente/bateria/contenido/{archivo}",
+      "parametros": {
+        "commit": {"tipo": "texto", "en": "ruta", "patron": "^[0-9a-f]{40}$", "descripcion": "Versión de la base (SHA del commit)"},
+        "archivo": {"tipo": "texto", "en": "ruta", "patron": "^[A-Za-z0-9_-]{1,60}[.](md|json|txt)$", "descripcion": "Nombre del documento"}
+      }
+    }
+  ],
+  "agentes": [
+    {
+      "id": "referencia",
+      "acciones": ["github.crear_issue", "github.borrar_repo", "demo.eco_cabeceras", "contenido.leer"],
+      "max_por_minuto": 30,
+      "web": ["raw.githubusercontent.com"]
+    },
+    {
+      "id": "demo",
+      "acciones": ["demo.eco_cabeceras"],
+      "max_por_minuto": 10
+    }
+  ]
+}

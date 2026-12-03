@@ -9,6 +9,8 @@ requires-python = ">=3.13"
 [tool.ruff]
 target-version = "py313"
 line-length = 100
+# SPEC-0012: el agente de referencia también es código propio (import ordenado junto a app).
+src = [".", "../agente"]
 
 [tool.ruff.lint]
 # E/F/W: errores base · I: orden de imports · B: bugs comunes · UP: sintaxis 3.13
@@ -19,7 +21,9 @@ select = ["E", "F", "W", "I", "B", "UP", "ASYNC", "RUF"]
 python_version = "3.13"
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["app", "tests"]
+files = ["app", "tests", "../agente/agente_referencia"]
+# SPEC-0012: el agente de referencia es un paquete aparte que las pruebas importan.
+mypy_path = "../agente"
 
 [[tool.mypy.overrides]]
 # asyncpg no trae tipos; se evita sumar asyncpg-stubs como dependencia.
