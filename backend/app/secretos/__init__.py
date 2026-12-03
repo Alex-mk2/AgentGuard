@@ -13,6 +13,7 @@ from app.secretos.broker import (
 )
 from app.secretos.canal import PREFIJO as PREFIJO_CANAL
 from app.secretos.canal import (
+    EstadoFuente,
     InformeBroker,
     PedidoAccion,
     PedidoContiene,
@@ -25,23 +26,29 @@ from app.secretos.canal import (
 )
 from app.secretos.catalogo import catalogo_mcp
 from app.secretos.config import PREFIJO_RESERVADO, ConfiguracionBroker, ConfiguracionBrokerInvalida
+from app.secretos.config_vault import ConfiguracionVaultInvalida, cargar_vault
 from app.secretos.ejecutor import EjecutorLocal, SinSecreto
 from app.secretos.fuentes import FuenteEntorno
 from app.secretos.peticion import DestinoAlterado, ParametrosInvalidos, validar_parametros
 from app.secretos.remoto import EjecutorRemoto, FiltroRemoto, crear_ejecutor_remoto
 from app.secretos.rutas import router
+from app.secretos.vault import FuenteSinGestor, FuenteVault, leer_credenciales
 
 __all__ = [
     "PREFIJO_CANAL",
     "PREFIJO_RESERVADO",
     "ConfiguracionBroker",
     "ConfiguracionBrokerInvalida",
+    "ConfiguracionVaultInvalida",
     "DestinoAlterado",
     "EjecutorLocal",
     "EjecutorRemoto",
     "ErrorBroker",
+    "EstadoFuente",
     "FiltroRemoto",
     "FuenteEntorno",
+    "FuenteSinGestor",
+    "FuenteVault",
     "InformeBroker",
     "ParametrosInvalidos",
     "PedidoAccion",
@@ -54,9 +61,11 @@ __all__ = [
     "SinSecreto",
     "TokenServicioInvalido",
     "cargar_validada",
+    "cargar_vault",
     "catalogo_mcp",
     "crear_broker",
     "crear_ejecutor_remoto",
+    "leer_credenciales",
     "leer_token",
     "router",
     "token_coincide",

@@ -222,6 +222,8 @@ graphify-out/
 *.p12
 *.keystore
 secrets.*
+# Archivos de secrets de Compose (override de ejemplo) y del OpenBao de desarrollo (SPEC-0011).
+/secrets/
 # Configuración local de los módulos: se copia de config/*.ejemplo.json (esos sí se versionan).
 config/*.json
 !config/*.ejemplo.json

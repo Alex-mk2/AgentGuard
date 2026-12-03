@@ -1,0 +1,49 @@
+# SPEC-0011 E14: la red aislada con el gestor de secretos. Se suma al compose principal:
+#
+#   despliegue/red-aislada/preparar.sh
+#   dc="docker compose -f despliegue/red-aislada/compose.yml -f despliegue/red-aislada/gestor.yml"
+#   $dc up -d openbao
+#   despliegue/openbao/iniciar.sh --red-aislada      # AppRole, política y secretos/vault_*
+#   $dc up --build --wait
+#   despliegue/red-aislada/verificar.sh              # detecta el gestor y suma sus chequeos
+#
+# OpenBao queda en la red `gestor`, que solo comparte con `broker`: ni `app` ni el agente lo ven.
+# Es el modo DESARROLLO (en memoria, sin sellar): sirve para probar, no para producción.
+services:
+  openbao:
+    image: openbao/openbao:2.7.3@sha256:ba4b133eb9586630024e71a617e66f37f29cc3534cdd46a6233e098ceded8dc9
+    command: ["server", "-dev", "-dev-listen-address=0.0.0.0:8200"]
+    networks: [gestor]  # sin ports
+    environment:
+      SKIP_SETCAP: "true"  # el modo dev no necesita mlock
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  broker:
+    networks: [secretos, salida, gestor]
+    environment:
+      SECRETOS_FUENTE: vault
+      SECRETOS_VAULT_CONFIG: /srv/config/vault.json
+      SECRETOS_HTTP_LOCAL: "true"  # el gestor de desarrollo escucha en http dentro de `gestor`
+      AGENTGUARD_VAULT_ROLE_ID_FILE: /run/secrets/vault_role_id
+      AGENTGUARD_VAULT_SECRET_ID_FILE: /run/secrets/vault_secret_id
+    secrets: [broker_token, demo_token, vault_role_id, vault_secret_id]
+    volumes:
+      - "./vault.json:/srv/config/vault.json:ro"
+    depends_on:
+      openbao:
+        condition: service_started
+
+networks:
+  # Solo `broker` ↔ `openbao`.
+  gestor:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.inhibit_ipv4: "true"
+
+# Generados por despliegue/openbao/iniciar.sh --red-aislada (ignorados por git).
+secrets:
+  vault_role_id:
+    file: ./secretos/vault_role_id
+  vault_secret_id:
+    file: ./secretos/vault_secret_id

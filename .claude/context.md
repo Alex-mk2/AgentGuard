@@ -60,6 +60,14 @@ usar los productos de Google Cloud.
     pruebas, con un aviso permanente.
   - **Pruebas:** las de acciones y egreso web corren en los dos modos (fixture `modo_broker`,
     `tests/broker_util.py`, el broker montado en `ASGITransport`).
+- **Gestor de secretos (SPEC-0011):** con `SECRETOS_FUENTE=vault` el broker lee los secretos de
+  Vault u OpenBao (`FuenteVault`, `app/secretos/vault.py`): KV v2, AppRole
+  (`AGENTGUARD_VAULT_ROLE_ID`/`_SECRET_ID`, sensibles en el arranque) y token que se renueva en una
+  tarea de fondo. Caché por secreto de `ttl_s`; vencida y con el gestor caído, `503` (nunca un valor
+  vencido, D-03). Cada valor nuevo suma sus variantes al DLP y ninguna se quita (`FuenteRotativa`).
+  `SECRETOS_VAULT_CONFIG` lo monta solo el broker; con la fuente `vault` inválida, el broker queda
+  sin secretos y nunca cae al entorno. El canal es `ClienteInterno` (https salvo `localhost` o
+  `SECRETOS_HTTP_LOCAL`). Pruebas con `tests/vault_util.py` (gestor falso y reloj falso).
 - **Módulos por dominio dentro de `backend/app/`**, no por capa técnica. Un módulo no importa el
   interior de otro: se llaman por sus funciones públicas. Así, si algún día hace falta separar un
   servicio, el corte ya está hecho.

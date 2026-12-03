@@ -21,9 +21,29 @@ services:
     environment:
       SECRETOS_CONFIG: /srv/config/acciones.json
       EGRESOS_CONFIG: /srv/config/egresos.json
+      # SPEC-0011: secretos desde el gestor (OpenBao de desarrollo, abajo). Descomentar estas
+      # líneas, `secrets` y el volumen de vault.json (copiado de config/vault.ejemplo.json).
+      # SECRETOS_FUENTE: vault
+      # SECRETOS_VAULT_CONFIG: /srv/config/vault.json
+      # SECRETOS_HTTP_LOCAL: "true"  # el gestor de desarrollo escucha en http, no en https
+      # AGENTGUARD_VAULT_ROLE_ID_FILE: /run/secrets/vault_role_id
+      # AGENTGUARD_VAULT_SECRET_ID_FILE: /run/secrets/vault_secret_id
+    # secrets: [vault_role_id, vault_secret_id]
     volumes:
       - "./config/acciones.json:/srv/config/acciones.json:ro"
       - "./config/egresos.json:/srv/config/egresos.json:ro"
+      # - "./config/vault.json:/srv/config/vault.json:ro"
+
+  # SPEC-0011 E13: gestor de secretos de DESARROLLO. Todo en memoria, sin sellar, con el token
+  # raíz en el log: NO es para producción. Sin `ports`: solo lo alcanzan los servicios de compose.
+  # Tras levantarlo: despliegue/openbao/iniciar.sh (AppRole, política y secrets/vault_*).
+  # openbao:
+  #   image: openbao/openbao:2.7.3@sha256:ba4b133eb9586630024e71a617e66f37f29cc3534cdd46a6233e098ceded8dc9
+  #   command: ["server", "-dev", "-dev-listen-address=0.0.0.0:8200"]
+  #   environment:
+  #     SKIP_SETCAP: "true"  # el modo dev no necesita mlock
+  #   cap_drop: [ALL]
+  #   security_opt: ["no-new-privileges:true"]
 # El secreto va en el servicio `broker`, nunca en `app`:
 #   broker:
 #     secrets: [github_token]
@@ -33,3 +53,7 @@ services:
 # secrets:
 #   github_token:
 #     file: ./secrets/github_token.txt
+#   vault_role_id:          # SPEC-0011: los genera despliegue/openbao/iniciar.sh
+#     file: ./secrets/vault_role_id
+#   vault_secret_id:
+#     file: ./secrets/vault_secret_id

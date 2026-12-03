@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { estadoAccion, fichaModo, interpretarEstado, resumen } from "./secretos.ts";
-import type { EstadoBroker } from "./secretos.ts";
+import { estadoAccion, fichaFuente, fichaModo, interpretarEstado, lecturaSecreto, resumen } from "./secretos.ts";
+import type { EstadoBroker, EstadoFuente } from "./secretos.ts";
 
 const ESTADO: EstadoBroker = {
   configurado: true,
@@ -92,4 +92,44 @@ test("spec0010_e17_broker_aparte_caido_muestra_el_motivo", () => {
 
 test("spec0010_api_anterior_sin_modo", () => {
   assert.equal(fichaModo(ESTADO), null);
+});
+
+const GESTOR: EstadoFuente = {
+  tipo: "vault",
+  alcanzable: true,
+  error: null,
+  lecturas: { github_token: "2026-12-02T23:50:01Z" },
+  no_leidos: [],
+  ignorados: [],
+};
+
+test("spec0011_e11_fuente_ausente_o_de_entorno", () => {
+  assert.equal(fichaFuente(ESTADO), null);
+  const entorno = fichaFuente({ ...ESTADO, fuente: { ...GESTOR, tipo: "entorno", alcanzable: null, lecturas: {} } });
+  assert.equal(entorno?.tono, "neutro");
+  assert.ok(entorno?.detalle.includes("reiniciarlo"));
+});
+
+test("spec0011_e11_gestor_bien_con_faltantes_y_caido", () => {
+  assert.equal(fichaFuente({ ...ESTADO, fuente: GESTOR })?.tono, "permitir");
+  const faltan = fichaFuente({ ...ESTADO, fuente: { ...GESTOR, no_leidos: ["eco_key"] } });
+  assert.equal(faltan?.tono, "alerta");
+  assert.ok(faltan?.detalle.includes("eco_key"));
+  const caido = fichaFuente({
+    ...ESTADO,
+    fuente: { ...GESTOR, alcanzable: false, error: "el gestor no responde" },
+  });
+  assert.equal(caido?.texto, "Gestor sin respuesta");
+  assert.equal(caido?.tono, "bloquear");
+  assert.ok(caido?.detalle.includes("503"));
+  const sinConfig = fichaFuente({ ...ESTADO, fuente: { ...GESTOR, alcanzable: null, error: "vault.json inválido" } });
+  assert.equal(sinConfig?.texto, "Gestor sin acceso");
+});
+
+test("spec0011_e11_ultima_lectura_por_secreto", () => {
+  const estado = { ...ESTADO, fuente: GESTOR };
+  assert.equal(lecturaSecreto(estado, "github_token"), "leído 23:50:01 UTC");
+  assert.equal(lecturaSecreto(estado, "eco_key"), null);
+  assert.equal(lecturaSecreto(ESTADO, "github_token"), null);
+  assert.equal(lecturaSecreto({ ...estado, fuente: { ...GESTOR, lecturas: { github_token: "<b>x</b>" } } }, "github_token"), null);
 });

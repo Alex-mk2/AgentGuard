@@ -11,6 +11,7 @@ from app.egresos.interno import (
     RespuestaInterna,
     TransporteInterno,
     UrlInvalida,
+    validar_url,
 )
 from app.egresos.limpieza import decodificar_cuerpo, limpiar, limpiar_cabeceras, variantes
 from app.egresos.modelos import (
@@ -51,5 +52,6 @@ __all__ = [
     "limpiar",
     "limpiar_cabeceras",
     "router",
+    "validar_url",
     "variantes",
 ]

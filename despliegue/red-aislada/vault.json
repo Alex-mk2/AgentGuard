@@ -1,0 +1,7 @@
+{
+  "url": "http://openbao:8200",
+  "mount": "agentguard",
+  "ttl_s": 300,
+  "ca": null,
+  "rutas": {}
+}

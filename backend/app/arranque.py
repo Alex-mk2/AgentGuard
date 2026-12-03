@@ -30,7 +30,16 @@ logger = logging.getLogger("agentguard.arranque")
 
 PREFIJOS_SENSIBLES = ("AGENTGUARD_SECRETO_", "AGENTGUARD_AGENTE_")
 # SPEC-0010: el token de servicio entre el proceso principal y el broker aparte.
-SENSIBLES = frozenset({"AGENTGUARD_ADMIN_TOKEN", "AGENTGUARD_BROKER_TOKEN", "DATABASE_URL"})
+# SPEC-0011: la identidad AppRole del broker ante el gestor de secretos.
+SENSIBLES = frozenset(
+    {
+        "AGENTGUARD_ADMIN_TOKEN",
+        "AGENTGUARD_BROKER_TOKEN",
+        "AGENTGUARD_VAULT_ROLE_ID",
+        "AGENTGUARD_VAULT_SECRET_ID",
+        "DATABASE_URL",
+    }
+)
 SUFIJO_ARCHIVO = "_FILE"
 VARIABLE_FD = "AGENTGUARD_FD_ENTORNO"  # solo entre las dos ejecuciones del arranque
 MAX_ARCHIVO = 64 * 1024

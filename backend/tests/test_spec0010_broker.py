@@ -267,6 +267,15 @@ def test_spec0010_e3_estado_solo_nombres(broker: TestClient) -> None:
         "acciones": ["github.crear_issue", "eco.query"],
         "max_por_minuto": 120,
         "error": None,
+        # SPEC-0011 E11: la fuente, sin rutas ni valores.
+        "fuente": {
+            "tipo": "entorno",
+            "alcanzable": None,
+            "error": None,
+            "lecturas": {},
+            "no_leidos": [],
+            "ignorados": [],
+        },
     }
     assert SECRETO not in respuesta.text and ECO_KEY not in respuesta.text
 

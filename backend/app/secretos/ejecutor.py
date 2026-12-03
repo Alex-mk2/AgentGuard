@@ -21,7 +21,7 @@ from app.egresos import (
     variantes,
 )
 from app.secretos.config import Accion
-from app.secretos.fuentes import FuenteSecretos
+from app.secretos.fuentes import FuenteRotativa, FuenteSecretos
 from app.secretos.peticion import construir
 
 
@@ -74,8 +74,8 @@ class Ejecutor(Protocol):
         ...
 
     async def estado(self) -> dict[str, Any]:
-        """`{"secretos": [nombres cargados], "acciones": [...] | None, "error": str | None}`.
-        Nunca valores."""
+        """`{"secretos": [nombres cargados], "acciones": [...] | None, "error": str | None,
+        "fuente": EstadoFuente | None}` (SPEC-0011 E11). Nunca valores ni rutas del gestor."""
         ...
 
     async def cerrar(self) -> None: ...
@@ -90,18 +90,30 @@ class EjecutorLocal:
     def __init__(self, fuente: FuenteSecretos, salida: Salida) -> None:
         self.fuente, self.salida = fuente, salida
         self._formas: tuple[bytes, ...] | None = None
+        self._version = 0
 
     async def formas(self) -> tuple[bytes, ...]:
         """Variantes de **todos** los secretos cargados: se registran en el DLP de la salida
-        (`dlp.secreto_cargado`) y limpian toda respuesta, también la de acciones sin secreto."""
-        if self._formas is None:
-            formas: set[bytes] = set()
+        (`dlp.secreto_cargado`) y limpian toda respuesta, también la de acciones sin secreto.
+
+        SPEC-0011 P-05: con una `FuenteRotativa`, cada valor nuevo suma sus variantes y ninguna se
+        quita: el valor anterior de un secreto rotado sigue bloqueado y limpiado (E6). Se lee solo
+        la caché, así `/filtrar` nunca espera al gestor (E9)."""
+        rotativa = self.fuente if isinstance(self.fuente, FuenteRotativa) else None
+        version = rotativa.version if rotativa is not None else 0
+        if self._formas is None or version != self._version:
+            self._version = version
+            nuevas: set[bytes] = set()
             for nombre in sorted(self.fuente.nombres()):
-                secreto = await self.fuente.obtener(nombre)
+                if rotativa is not None:
+                    secreto = rotativa.en_cache(nombre)
+                else:
+                    secreto = await self.fuente.obtener(nombre)
                 if secreto is not None:
-                    formas.update(variantes(secreto.get_secret_value()))
-            self._formas = tuple(sorted(formas, key=len, reverse=True))
-            self.salida.dlp.registrar_sensibles(self._formas)
+                    nuevas.update(variantes(secreto.get_secret_value()))
+            todas = set(self._formas or ()) | nuevas
+            self._formas = tuple(sorted(todas, key=len, reverse=True))
+            self.salida.dlp.registrar_sensibles(nuevas)
         return self._formas
 
     async def preparar(self) -> None:
@@ -121,7 +133,13 @@ class EjecutorLocal:
         return limpiar_respuesta(respuesta, formas)
 
     async def estado(self) -> dict[str, Any]:
-        return {"secretos": sorted(self.fuente.nombres()), "acciones": None, "error": None}
+        estado_fuente = getattr(self.fuente, "estado", None)
+        return {
+            "secretos": sorted(self.fuente.nombres()),
+            "acciones": None,
+            "error": None,
+            "fuente": estado_fuente().model_dump() if callable(estado_fuente) else None,
+        }
 
     async def cerrar(self) -> None:
         return None

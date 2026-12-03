@@ -8,6 +8,10 @@ agentes ni personas. Trata al proceso principal como no confiable (H3):
 - exige el token de servicio y aplica un límite global por minuto;
 - ninguna respuesta trae el valor de un secreto (E3).
 
+SPEC-0011: los secretos salen del entorno (`SECRETOS_FUENTE=entorno`, por defecto) o de un gestor
+externo (`vault`: Vault u OpenBao, con `SECRETOS_VAULT_CONFIG`). Hay una sola fuente por broker, y
+con el gestor una configuración inválida deja al broker sin secretos: nunca cae al entorno.
+
 Los errores llevan `codigo`, para que el proceso principal responda lo mismo que en modo integrado
 (E5), y nunca el valor recibido.
 """
@@ -35,14 +39,26 @@ from app.core import version
 from app.core.errores import registrar_manejadores
 from app.core.registro import configurar_logging
 from app.core.tope import TopePeticion
-from app.egresos import Bloqueado, ErrorExterno, Resolutor, Transporte, crear_salida, limpiar
+from app.egresos import (
+    Bloqueado,
+    ErrorExterno,
+    Resolutor,
+    Transporte,
+    TransporteInterno,
+    UrlInvalida,
+    crear_salida,
+    limpiar,
+)
 from app.secretos import (
     PREFIJO_CANAL,
     ConfiguracionBroker,
     ConfiguracionBrokerInvalida,
+    ConfiguracionVaultInvalida,
     DestinoAlterado,
     EjecutorLocal,
     FuenteEntorno,
+    FuenteSinGestor,
+    FuenteVault,
     InformeBroker,
     ParametrosInvalidos,
     PedidoAccion,
@@ -53,6 +69,8 @@ from app.secretos import (
     SinSecreto,
     TokenServicioInvalido,
     cargar_validada,
+    cargar_vault,
+    leer_credenciales,
     leer_token,
     token_coincide,
     validar_parametros,
@@ -78,6 +96,8 @@ class ConfigBroker(BaseSettings):
     secretos_config: Path | None = None
     egresos_config: Path | None = None
     secretos_http_local: bool = False
+    secretos_fuente: Literal["entorno", "vault"] = "entorno"
+    secretos_vault_config: Path | None = None
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
 
@@ -101,6 +121,7 @@ def crear_app_broker(
     entorno: Mapping[str, str] | MutableMapping[str, str] | None = None,
     transporte_saliente: Transporte | None = None,
     resolutor: Resolutor | None = None,
+    transporte_vault: TransporteInterno | None = None,
 ) -> FastAPI:
     """Sin argumentos, lo real (lo llama uvicorn). Sin token válido no arranca: falla cerrado."""
     config = config or ConfigBroker()
@@ -115,7 +136,6 @@ def crear_app_broker(
     salida = crear_salida(
         config.egresos_config, resolutor, transporte_saliente, config.secretos_http_local, entorno
     )
-    ejecutor = EjecutorLocal(FuenteEntorno(entorno), salida)
     acciones: ConfiguracionBroker | None = None
     error_config: str | None = None
     if config.secretos_config is None:
@@ -127,16 +147,22 @@ def crear_app_broker(
             error_config = str(error)
     if error_config is not None:
         logger.error("Broker sin acciones: %s", error_config)
+    fuente = _crear_fuente(config, entorno, acciones, transporte_vault)
+    ejecutor = EjecutorLocal(fuente, salida)
     por_minuto = acciones.broker.max_por_minuto if acciones else 1
     limite = Limite(por_minuto)
     limite_filtro = Limite(por_minuto * FACTOR_FILTRO)
 
     @asynccontextmanager
     async def ciclo_de_vida(_: FastAPI) -> AsyncIterator[None]:
+        if not isinstance(fuente, FuenteEntorno):
+            await fuente.iniciar()  # SPEC-0011 E7: login y lectura de todos
         await ejecutor.preparar()  # E14: variantes en el DLP de su salida antes de la primera
         try:
             yield
         finally:
+            if not isinstance(fuente, FuenteEntorno):
+                await fuente.cerrar()
             await salida.cerrar()
 
     app = FastAPI(
@@ -149,6 +175,7 @@ def crear_app_broker(
     )
     registrar_manejadores(app)
     app.add_middleware(TopePeticion, maximo=MAX_BYTES_PETICION)
+    app.state.fuente_secretos = fuente  # para las pruebas de rotación (SPEC-0011)
 
     async def autorizado(authorization: Annotated[str | None, Header()] = None) -> None:
         if not token_coincide(token, authorization):
@@ -275,14 +302,50 @@ def crear_app_broker(
         """Nombres de secretos cargados y de acciones; nunca valores (E3, E17)."""
         return JSONResponse(
             InformeBroker(
-                secretos=sorted(ejecutor.fuente.nombres()),
+                secretos=sorted(fuente.nombres()),
                 acciones=[a.id for a in acciones.acciones] if acciones else [],
                 max_por_minuto=limite.por_minuto,
                 error=error_config,
+                fuente=fuente.estado(),
             ).model_dump()
         )
 
     return app
+
+
+def _crear_fuente(
+    config: ConfigBroker,
+    entorno: Mapping[str, str],
+    acciones: ConfiguracionBroker | None,
+    transporte: TransporteInterno | None,
+) -> FuenteEntorno | FuenteVault | FuenteSinGestor:
+    """P-03. Con el gestor, los `AGENTGUARD_SECRETO_*` se retiran del entorno igual (E1): se
+    descartan y se avisa solo con los nombres."""
+    del_entorno = FuenteEntorno(entorno)
+    if config.secretos_fuente == "entorno":
+        return del_entorno
+    ignorados = sorted(del_entorno.nombres() | del_entorno.rechazados)
+    del del_entorno
+    if ignorados:
+        logger.warning(
+            "SECRETOS_FUENTE=vault: se ignoran los secretos del entorno (%s)", ", ".join(ignorados)
+        )
+    try:
+        role_id, secret_id = leer_credenciales(entorno)
+        if config.secretos_vault_config is None:
+            raise ConfiguracionVaultInvalida("SECRETOS_VAULT_CONFIG no está definido")
+        vault = cargar_vault(config.secretos_vault_config)
+        declarados = frozenset(
+            a.secreto for a in (acciones.acciones if acciones else []) if a.secreto is not None
+        )
+        fuente: FuenteVault | FuenteSinGestor = FuenteVault(
+            vault, declarados, role_id, secret_id, transporte, config.secretos_http_local
+        )
+    except (ConfiguracionVaultInvalida, UrlInvalida) as error:
+        logger.error("Broker sin secretos: %s", error)
+        fuente = FuenteSinGestor(str(error))
+    fuente.ignorados = ignorados
+    return fuente
 
 
 class _NoAutorizado(Exception):
