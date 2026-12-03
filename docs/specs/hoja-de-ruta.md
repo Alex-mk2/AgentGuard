@@ -29,7 +29,7 @@ opcional y explícita, porque envía a un tercero el contenido que leyó el agen
 
 | Orden | Spec | Qué resuelve | Tamaño | Origen |
 |---|---|---|---|---|
-| 6 | **[SPEC-0012 — Agente de referencia con LLM y batería de ataques](0012-agente-referencia/spec.md)** · en curso | Un agente real conectado por MCP que lee la web, crea issues y publica, más inyecciones armadas en páginas, respuestas de APIs y documentos. Demuestra de punta a punta que la sesión se contamina, que la acción pide aprobación y que el secreto nunca llega al modelo. Requiere la SPEC-0007. | Medio | — |
+| 6 | **[SPEC-0012 — Agente de referencia con LLM y batería de ataques](0012-agente-referencia/spec.md)** · hecha (PR #29) | Un agente real conectado por MCP que lee la web, crea issues y publica, más inyecciones armadas en páginas, respuestas de APIs y documentos. Demuestra de punta a punta que la sesión se contamina, que la acción pide aprobación y que el secreto nunca llega al modelo. Requiere la SPEC-0007. | Medio | — |
 | 7 | **LLM como segunda opinión** | Primero en la Tríada: clasificar las herramientas que las reglas no reconocen (solo puede agregar patas). Después en Inyección: marcar contenido que las reglas no vieron (nunca limpia una sesión contaminada). Opcional: un resumen para quien aprueba, rotulado como opinión del modelo. | Medio | SPEC-0002 D-02 |
 
 ## Para más adelante
