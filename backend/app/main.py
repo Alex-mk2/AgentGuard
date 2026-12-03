@@ -20,7 +20,14 @@ from app.core.registro import RegistroAcceso, configurar_logging
 from app.core.salud import Dependencia
 from app.core.tope import TopePeticion
 from app.core.web import FrontendEstatico, frontend_disponible
-from app.egresos import EgresoWeb, Resolutor, Transporte, TransporteInterno, crear_salida
+from app.egresos import (
+    ClienteInterno,
+    EgresoWeb,
+    Resolutor,
+    Transporte,
+    TransporteInterno,
+    crear_salida,
+)
 from app.egresos import router as router_egresos
 from app.identidad import AlmacenPersonasPostgres, Identidad, SinCache, registrar
 from app.identidad import router as router_identidad
@@ -28,6 +35,8 @@ from app.inyeccion import crear_contencion
 from app.inyeccion import router as router_inyeccion
 from app.mcp import crear_servidor_mcp
 from app.mcp import router as router_mcp
+from app.opinion import MAX_BYTES as MAX_BYTES_OPINION
+from app.opinion import Canal, ConfiguracionOpinion, SegundaOpinion, crear_segunda_opinion
 from app.secretos import FiltroRemoto, SecretBroker, crear_broker, crear_ejecutor_remoto
 from app.secretos import router as router_secretos
 from app.triada import router as router_triada
@@ -49,6 +58,7 @@ def crear_app(
     aprobaciones: Almacen | None = None,
     identidad: Identidad | None = None,
     transporte_interno: TransporteInterno | None = None,
+    opinion: SegundaOpinion | None = None,
 ) -> FastAPI:
     """Sin argumentos usa la configuración y la base reales; los tests pasan settings y dobles.
 
@@ -56,7 +66,8 @@ def crear_app(
     los retira al leerlos); `transporte_saliente` y `resolutor` permiten simular las APIs externas y
     el DNS en las pruebas; `aprobaciones`, el almacén de solicitudes (por defecto, Postgres);
     `identidad`, las cuentas de personas (por defecto, en Postgres; SPEC-0009);
-    `transporte_interno`, el canal al broker aparte en las pruebas (SPEC-0010).
+    `transporte_interno`, el canal al broker aparte en las pruebas (SPEC-0010); `opinion`, la
+    segunda opinión con un modelo falso (SPEC-0013).
 
     Cada módulo nuevo agrega aquí su router bajo `PREFIJO_API`, antes del montaje del frontend.
     """
@@ -78,9 +89,12 @@ def crear_app(
         settings.secretos_http_local,
         entorno,
     )
+    # SPEC-0013: la segunda opinión la comparten la Tríada y la contención. Sale por el canal
+    # interno (RF-07): la `Salida` del agente solo admite IP públicas, y el modelo es local (E14).
+    opinion = opinion or crear_segunda_opinion(settings.segunda_opinion_config, _canal_opinion)
     # La contención no conoce el registro de agentes: se crea antes y la comparten el broker y
     # el egreso web (SPEC-0005 RF-03).
-    contencion = crear_contencion(settings.inyeccion_config)
+    contencion = crear_contencion(settings.inyeccion_config, opinion)
     entorno_real = os.environ if entorno is None else entorno
     # SPEC-0010: con SECRETOS_BROKER_URL las credenciales viven solo en el broker aparte. Este
     # proceso le pide las acciones y le pregunta por los secretos (DLP y limpieza); sin la URL,
@@ -131,6 +145,7 @@ def crear_app(
                 await dependencia.cerrar()
             await salida.cerrar()
             await broker.ejecutor.cerrar()
+            await opinion.cerrar()
 
     app = FastAPI(title="AgentGuard", version=version.VERSION, lifespan=ciclo_de_vida)
     app.state.settings = settings
@@ -141,6 +156,7 @@ def crear_app(
     app.state.agentes = broker.agentes
     app.state.servidor_mcp = servidor_mcp
     app.state.identidad = identidad
+    app.state.opinion = opinion
     registrar_manejadores(app)
     registrar(app)  # 401 y 403 de las personas (SPEC-0009)
     # Orden: el último agregado envuelve a los demás. Tope adentro de CORS (el 413 sale con CORS) y
@@ -169,6 +185,11 @@ def crear_app(
     if frontend_disponible(settings.frontend_dist):
         app.mount("/", FrontendEstatico(directory=settings.frontend_dist), name="frontend")
     return app
+
+
+def _canal_opinion(config: ConfiguracionOpinion) -> Canal:
+    """La URL ya es local (E14). Tope de 64 KiB: la respuesta esperada ocupa menos de 100 bytes."""
+    return ClienteInterno(config.url, validada=True, max_bytes=MAX_BYTES_OPINION)
 
 
 async def _avisar_sin_cuentas(identidad: Identidad) -> None:

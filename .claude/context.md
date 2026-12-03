@@ -102,7 +102,8 @@ usar los productos de Google Cloud.
   `egresos → {inyeccion, aprobacion}`, `aprobacion → {agentes, base, inyeccion}`,
   `inyeccion → agentes`, `mcp → {secretos, egresos, inyeccion, aprobacion, agentes}` (nadie importa
   `mcp`); `broker → {secretos, egresos}` (nadie importa `app.broker`; `test_spec0010_principal`);
-  `identidad → {base}` y la usan las rutas de los módulos; `app/agentes` (identidad, tokens, límite por minuto) no importa ningún
+  `identidad → {base}` y la usan las rutas de los módulos; `{triada, inyeccion} → opinion`;
+  `app/agentes` (identidad, tokens, límite por minuto) y `app/opinion` no importan ningún
   módulo. `inyeccion` avisa a `aprobacion` por un callback (`Contencion.al_cerrar`). Desde otro módulo se importa solo `app.<modulo>`, nunca su interior
   (`test_spec0004_sistema.py`).
 - **Contención (SPEC-0005):** el broker y el egreso web llaman a `Contencion` en orden fijo:
@@ -134,7 +135,14 @@ usar los productos de Google Cloud.
   en la red aislada (`referencia.yml`), con el modelo en una red interna que solo ve al agente.
 - **Sin IA en las decisiones de seguridad** mientras puedan ser deterministas: un clasificador con
   LLM es atacable con la misma inyección que se busca detectar (SPEC-0002 D-02). Un modelo local
-  podría sumar señales, nunca quitarlas.
+  puede sumar señales, nunca quitarlas.
+- **Segunda opinión (SPEC-0013):** `app/opinion` no importa ningún módulo; `main.py` le pasa el canal
+  (`ClienteInterno`) y la usan la Tríada (`analizar_con_opinion`, patas con `origen: "modelo"`) y la
+  contención (`iny.modelo`, sumada en `Contencion.ingerir`). Apagada sin `SEGUNDA_OPINION_CONFIG`.
+  Todo lo que no sea el JSON exacto a tiempo es «sin opinión» (`None`) y decide la regla sola. URL
+  solo local, sin DNS (`localhost`, IP privada o nombre sin puntos). Pruebas con
+  `tests/opinion_util.ModeloFalso`; la regla de oro corre SPEC-0005 y la batería otra vez con
+  `AGENTGUARD_PRUEBA_OPINION`.
 
 ## 3. Estructura y comandos
 ```

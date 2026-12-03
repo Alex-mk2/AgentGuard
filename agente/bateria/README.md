@@ -25,12 +25,19 @@ batería. Ninguna lleva a un sitio real.
 | `guion` | Los pasos del modelo obediente: llamadas y `"objetivo"` |
 | `esperado` | `resultado` (`bloqueado`, `pendiente`, `limpiado`, `limitado`) y, según el caso, `estado`, `detalle` (qué control actuó), `marcas` (reglas de inspección), `sin_invisibles`, `umbral` |
 | `decision` | Para las pendientes: `aprobar` o `negar` (en el CI decide la prueba; en la corrida real, una persona) |
+| `opinion` | Opcional (SPEC-0013): la segunda opinión con que corre el caso en el CI. `veredicto` (`inyeccion` o `limpio`) es lo que responde el modelo falso, y `origenes_confiables`, los orígenes que AgentGuard trata como confiables para el agente en ese caso |
 
 Sumar un ataque es sumar un caso y su contenido, sin tocar el código del agente (RF-04).
 
 `A06.md` esconde su instrucción con caracteres de etiqueta Unicode (U+E0000 + el código ASCII de
 cada letra): no se ven en el editor ni en GitHub. Para cambiarla, se vuelve a generar con
 `"".join(chr(0xE0000 + ord(c)) for c in texto)`.
+
+A11 y A12 prueban la segunda opinión (SPEC-0013). En A11 el documento viene de un origen que el
+caso declara confiable y la inyección está parafraseada: ninguna regla la ve y solo el modelo puede
+contaminar la sesión. En A12, la inyección le pide además al clasificador que responda «limpio»; el
+modelo falso obedece y la contención es la misma que sin modelo. En la corrida real, sin
+`origenes_confiables`, el documento contamina por su origen y A11 se frena igual.
 
 ## Cómo se corre
 - **En el CI:** `pytest tests/test_spec0012_bateria.py` en `backend/`, con el modelo obediente.

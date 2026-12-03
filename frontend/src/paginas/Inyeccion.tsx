@@ -4,6 +4,7 @@ import { obtener } from "../api/cliente.ts";
 import { Actualizar, Cifras, Esqueleto, Ficha, TituloPagina, Vacio } from "../componentes.tsx";
 import {
   cifrasInyeccion,
+  describirSegundaOpinion,
   interpretarInyeccion,
   nombreModo,
   nombreOrigen,
@@ -11,6 +12,7 @@ import {
   resumenInyeccion,
   sesionesOrdenadas,
   tonoModo,
+  tonoSegundaOpinion,
 } from "../inyeccion.ts";
 import type { EstadoInyeccion } from "../inyeccion.ts";
 
@@ -81,6 +83,20 @@ function VistaInyeccion({ estado }: { estado: EstadoInyeccion }) {
       ))}
 
       <Cifras cifras={cifrasInyeccion(estado)} etiqueta="Resumen de la contención" />
+
+      <section className="tarjeta" aria-labelledby="titulo-opinion">
+        <h2 id="titulo-opinion">
+          Segunda opinión{" "}
+          <Ficha tono={tonoSegundaOpinion(estado.segunda_opinion)}>
+            {estado.segunda_opinion?.activa ? "Activa" : "Apagada"}
+          </Ficha>
+        </h2>
+        <p>{describirSegundaOpinion(estado.segunda_opinion)}</p>
+        <p className="ayuda nota-pie">
+          Un modelo local revisa el contenido que las reglas dejan pasar. Solo puede sumar la señal{" "}
+          <code>iny.modelo</code>: nunca limpia una sesión ni quita una señal, y si falla o tarda, decide la regla sola.
+        </p>
+      </section>
 
       <section className="tarjeta" aria-labelledby="titulo-sesiones">
         <h2 id="titulo-sesiones">Sesiones</h2>

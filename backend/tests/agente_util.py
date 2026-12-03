@@ -14,6 +14,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings
+from app.opinion import SegundaOpinion
 from tests.broker_util import crear_app
 from tests.dobles.aprobaciones import AlmacenMemoria
 from tests.dobles.dependencias import DobleDependencia
@@ -89,13 +90,25 @@ def armar_bateria(
     postgres: DobleDependencia,
     internet: InternetFalso,
     almacen: AlmacenMemoria | None = None,
+    opinion: SegundaOpinion | None = None,
+    confiables: list[str] | None = None,
+    carpeta: Path | None = None,
 ) -> TestClient:
+    """`opinion` y `confiables` (con `carpeta` para escribir la configuración): la segunda
+    opinión de un caso y los orígenes que ese caso trata como confiables (SPEC-0013)."""
     cambios: dict[str, Any] = {
         "secretos_config": CONFIG / "acciones.json",
         "egresos_config": CONFIG / "egresos.json",
         "inyeccion_config": CONFIG / "inyeccion.json",
         "aprobacion_config": CONFIG / "aprobacion.json",
     }
+    if confiables:
+        if carpeta is None:
+            raise ValueError("confiables necesita una carpeta")
+        datos = leer_config("inyeccion.json")
+        datos["origenes_confiables"] = {"referencia": confiables}
+        cambios["inyeccion_config"] = carpeta / "inyeccion.json"
+        cambios["inyeccion_config"].write_text(json.dumps(datos), encoding="utf-8")
     app = crear_app(
         settings.model_copy(update=cambios),
         [postgres],
@@ -104,6 +117,7 @@ def armar_bateria(
         resolutor=ResolutorFalso(IPS),
         aprobaciones=almacen or AlmacenMemoria(),
         identidad=identidad_de_prueba(),
+        opinion=opinion,
     )
     return TestClient(app, raise_server_exceptions=False)
 

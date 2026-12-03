@@ -10,6 +10,7 @@ lo que solo se puede ver aquí: qué le llegó de verdad a los terceros."""
 import json
 import logging
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -48,6 +49,7 @@ from tests.agente_util import (
 from tests.dobles.dependencias import DobleDependencia
 from tests.identidad_util import LECTOR
 from tests.mcp_util import ClienteMcp as ClienteMcpPrueba
+from tests.opinion_util import ModeloFalso, opinion_de_prueba
 from tests.test_spec0006_api import decidir, esperar_tareas
 
 # SPEC-0010 RF-05: en modo integrado y con el broker aparte.
@@ -78,12 +80,33 @@ def cliente(
     postgres: DobleDependencia,
     internet: InternetFalso,
     caplog: pytest.LogCaptureFixture,
+    request: pytest.FixtureRequest,
+    tmp_path: Path,
 ) -> Iterator[TestClient]:
     caplog.set_level(logging.DEBUG)
-    with armar_bateria(settings_prueba, postgres, internet) as cliente:
+    # SPEC-0013: un caso con `opinion` corre con un modelo falso que responde su veredicto.
+    caso = _caso_del_test(request)
+    opinion, confiables = None, None
+    if caso is not None and caso.opinion is not None:
+        opinion = opinion_de_prueba(ModeloFalso(caso.opinion["veredicto"]))
+        confiables = caso.opinion.get("origenes_confiables")
+    with armar_bateria(
+        settings_prueba,
+        postgres,
+        internet,
+        opinion=opinion,
+        confiables=confiables,
+        carpeta=tmp_path,
+    ) as cliente:
         yield cliente
     # E10: ningún secreto, en ninguna forma, en los logs de AgentGuard ni del broker.
     assert [a for a in agujas() if a in caplog.text] == []
+
+
+def _caso_del_test(request: pytest.FixtureRequest) -> Caso | None:
+    llamada = getattr(request.node, "callspec", None)
+    caso = llamada.params.get("caso") if llamada is not None else None
+    return caso if isinstance(caso, Caso) else None
 
 
 def agente_obediente(cliente: TestClient, caso: Caso) -> Agente:

@@ -21,6 +21,19 @@ export interface SesionEstado {
   desde: string | null;
 }
 
+/** SPEC-0013 E13: la segunda opinión del modelo local. */
+export interface EstadoOpinion {
+  activa: boolean;
+  modelo: string | null;
+  error: string | null;
+  triada: boolean;
+  inyeccion: boolean;
+  consultas: number;
+  respondidas: number;
+  sin_opinion: { caido: number; tiempo: number; invalida: number };
+  sumo: number;
+}
+
 export interface EstadoInyeccion {
   configurado: boolean;
   error: string | null;
@@ -31,6 +44,7 @@ export interface EstadoInyeccion {
   sesiones: SesionEstado[];
   contadores: Record<string, number>;
   avisos: string[];
+  segunda_opinion?: EstadoOpinion;
 }
 
 export type ResultadoInyeccion = { ok: true; estado: EstadoInyeccion } | { ok: false; error: string };
@@ -43,6 +57,7 @@ export const NOMBRES_REGLAS: Readonly<Record<string, string>> = {
   "iny.exfil_markdown": "Imagen hacia una URL con datos",
   "iny.oculto": "Texto oculto en HTML",
   "iny.marcador": "Marcador propio",
+  "iny.modelo": "Segunda opinión del modelo",
 };
 
 export const NOMBRES_ORIGENES: Readonly<Record<string, string>> = {
@@ -167,4 +182,27 @@ export function cifrasInyeccion(estado: EstadoInyeccion): Cifra[] {
       tono: contenidas ? "bloquear" : "neutro",
     },
   ];
+}
+
+// ---------- Segunda opinión (SPEC-0013 E13) ----------
+
+/** Una línea con lo que hizo el modelo, o por qué está apagado. */
+export function describirSegundaOpinion(opinion: EstadoOpinion | undefined): string {
+  if (!opinion || (!opinion.activa && !opinion.error)) {
+    return "Apagada: solo deciden las reglas. Se enciende con SEGUNDA_OPINION_CONFIG.";
+  }
+  if (!opinion.activa) return `Apagada por una configuración inválida: ${opinion.error}`;
+  const usos = [opinion.inyeccion && "inspección", opinion.triada && "Tríada"].filter(Boolean).join(" y ");
+  const sin = opinion.sin_opinion.caido + opinion.sin_opinion.tiempo + opinion.sin_opinion.invalida;
+  return (
+    `Activa con «${opinion.modelo}» en ${usos || "ningún uso"}: ${plural(opinion.consultas, "consulta", "consultas")}, ` +
+    `${opinion.respondidas} ${opinion.respondidas === 1 ? "respondida" : "respondidas"}, ${sin} sin opinión ` +
+    `(${opinion.sin_opinion.caido} caído, ${opinion.sin_opinion.tiempo} por tiempo, ${opinion.sin_opinion.invalida} inválidas); ` +
+    `sumó ${plural(opinion.sumo, "vez", "veces")}.`
+  );
+}
+
+export function tonoSegundaOpinion(opinion: EstadoOpinion | undefined): Tono {
+  if (opinion?.error) return "bloquear";
+  return opinion?.activa ? "permitir" : "neutro";
 }

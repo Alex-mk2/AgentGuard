@@ -1,0 +1,9 @@
+{
+  "url": "http://modelo:11434",
+  "modelo": "qwen3:4b-instruct",
+  "tope_s": 30,
+  "tope_texto": 8000,
+  "max_herramientas": 20,
+  "tope_triada_s": 120,
+  "concurrencia": 1
+}

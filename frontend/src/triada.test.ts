@@ -6,6 +6,8 @@ import { paginaDe } from "./rutas.ts";
 import {
   DESCRIPCION_PATA,
   describirEvidencia,
+  describirOpinion,
+  esDelModelo,
   interpretarAnalisis,
   MAX_BYTES,
   PATAS,
@@ -107,4 +109,42 @@ test("diseno_peso_del_manifiesto", () => {
 
 test("diseno_cada_pata_tiene_descripcion", () => {
   for (const pata of PATAS) assert.ok(DESCRIPCION_PATA[pata].length > 0);
+});
+
+// ---------- SPEC-0013: segunda opinión ----------
+
+test("spec0013_e4_evidencia_del_modelo", () => {
+  const evidencia = { herramienta: "zorblax", origen: "modelo" as const, regla: null, fragmento: null };
+  assert.equal(describirEvidencia(evidencia), "opinión del modelo");
+  assert.equal(esDelModelo(evidencia), true);
+  assert.equal(esDelModelo({ ...evidencia, origen: "regla" }), false);
+});
+
+test("spec0013_e4_resumen_de_la_opinion", () => {
+  const texto = describirOpinion({
+    activa: true,
+    modelo: "qwen3:4b",
+    consultadas: 3,
+    sin_opinion: 1,
+    no_consultadas: 2,
+    sumo: 1,
+  });
+  assert.match(texto, /«qwen3:4b» revisó 3 herramientas; sumó patas a 1; 1 sin respuesta a tiempo; 2 sin revisar/);
+  assert.match(texto, /nunca baja la severidad/);
+});
+
+test("spec0013_e5_reporte_sin_opinion_sigue_valido", () => {
+  const reporte = {
+    formato: "mcp",
+    severidad: "baja",
+    incompleto: false,
+    severidad_peor_caso: null,
+    faltan: [],
+    patas: { datos_privados: [], no_confiable: [], salida_externa: [] },
+    herramientas: [],
+    recomendaciones: [],
+  };
+  const resultado = interpretarAnalisis({ tipo: "ok", status: 200, cuerpo: reporte });
+  assert.equal(resultado.ok, true);
+  if (resultado.ok) assert.equal(resultado.reporte.segunda_opinion, undefined);
 });

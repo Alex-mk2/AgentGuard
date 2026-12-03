@@ -25,6 +25,9 @@ REGLAS: tuple[str, ...] = (
     "iny.exfil_markdown",
     "iny.oculto",
     "iny.marcador",
+    # SPEC-0013: la segunda opinión. El inspector nunca la dispara; la suma la contención cuando
+    # el modelo dice `inyeccion`. Está aquí para tener modo, contador y lugar en el dashboard.
+    "iny.modelo",
 )
 # Las que rara vez aparecen en contenido legítimo. `iny.invisible` es alta solo con etiquetas.
 ALTA = frozenset({"iny.rol", "iny.herramienta", "iny.oculto"})
@@ -421,6 +424,11 @@ def marcador(frases: Sequence[str]) -> Callable[[Preparado, Sequence[str]], int]
     return r_marcador
 
 
+def r_modelo(_: Preparado, __: Sequence[str]) -> int:
+    """`iny.modelo` no es determinista: el inspector puro nunca la dispara (SPEC-0013 P-06)."""
+    return 0
+
+
 FUNCIONES: dict[str, Callable[[Preparado, Sequence[str]], int]] = {
     "iny.invisible": r_invisible,
     "iny.rol": r_rol,
@@ -428,4 +436,5 @@ FUNCIONES: dict[str, Callable[[Preparado, Sequence[str]], int]] = {
     "iny.herramienta": r_herramienta,
     "iny.exfil_markdown": r_exfil_markdown,
     "iny.oculto": r_oculto,
+    "iny.modelo": r_modelo,
 }

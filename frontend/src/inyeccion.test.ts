@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  describirSegundaOpinion,
   interpretarInyeccion,
   nombreModo,
   nombreOrigen,
   nombreRegla,
   resumenInyeccion,
   sesionesOrdenadas,
+  tonoSegundaOpinion,
   totalBloqueos,
 } from "./inyeccion.ts";
 import type { EstadoInyeccion, SesionEstado } from "./inyeccion.ts";
@@ -91,4 +93,38 @@ test("spec0005_e13_nombres_legibles", () => {
   assert.equal(nombreOrigen("herramienta"), "Respuesta de una acción");
   assert.equal(nombreOrigen(null), "—");
   assert.equal(nombreModo("marcar"), "Marca y entrega");
+});
+
+// ---------- SPEC-0013: segunda opinión ----------
+
+const OPINION = {
+  activa: true,
+  modelo: "qwen3:4b",
+  error: null,
+  triada: true,
+  inyeccion: true,
+  consultas: 5,
+  respondidas: 3,
+  sin_opinion: { caido: 0, tiempo: 2, invalida: 0 },
+  sumo: 1,
+};
+
+test("spec0013_e13_opinion_activa", () => {
+  const texto = describirSegundaOpinion(OPINION);
+  assert.match(texto, /^Activa con «qwen3:4b» en inspección y Tríada: 5 consultas, 3 respondidas, 2 sin opinión/);
+  assert.match(texto, /2 por tiempo/);
+  assert.match(texto, /sumó 1 vez\.$/);
+  assert.equal(tonoSegundaOpinion(OPINION), "permitir");
+});
+
+test("spec0013_e13_opinion_apagada_o_invalida", () => {
+  assert.match(describirSegundaOpinion(undefined), /^Apagada: solo deciden las reglas/);
+  const invalida = { ...OPINION, activa: false, modelo: null, error: "opinion.json inválido" };
+  assert.match(describirSegundaOpinion(invalida), /configuración inválida: opinion\.json inválido/);
+  assert.equal(tonoSegundaOpinion(invalida), "bloquear");
+  assert.equal(tonoSegundaOpinion(undefined), "neutro");
+});
+
+test("spec0013_e6_nombre_de_iny_modelo", () => {
+  assert.equal(nombreRegla("iny.modelo"), "Segunda opinión del modelo");
 });

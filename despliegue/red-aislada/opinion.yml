@@ -1,0 +1,30 @@
+# SPEC-0013 P-08: la segunda opinión. Se suma a compose.yml y referencia.yml (usa su `modelo`):
+#
+#   dc="docker compose -f despliegue/red-aislada/compose.yml -f despliegue/red-aislada/referencia.yml -f despliegue/red-aislada/opinion.yml"
+#   $dc up --build --wait
+#   despliegue/red-aislada/verificar.sh                      # detecta la opinión y suma sus chequeos
+#
+# AgentGuard habla con el modelo por la red `opinion`, que solo comparte con él: ni el agente ni el
+# broker entran (RF-07). El agente sigue llegando al modelo por la red `modelo`; son canales
+# separados, y se podrían apuntar a modelos distintos.
+#
+# El modelo de la opinión lo nombra agente/config/opinion.json. Si es otro que el del agente,
+# Ollama carga los dos: suma su memoria (qwen3:4b-instruct, ~3 GB) a la del agente.
+services:
+  modelo:
+    networks: [modelo, opinion]
+
+  app:
+    networks:
+      opinion: {}
+    environment:
+      SEGUNDA_OPINION_CONFIG: /srv/config/opinion.json
+    volumes:
+      - "../../agente/config/opinion.json:/srv/config/opinion.json:ro"
+
+networks:
+  # Solo `app` ↔ `modelo`, sin ruta a Internet ni al host (como las demás).
+  opinion:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.inhibit_ipv4: "true"
