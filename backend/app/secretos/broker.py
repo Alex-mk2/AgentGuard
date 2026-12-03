@@ -321,12 +321,19 @@ class SecretBroker:
                 "Hay secretos en el proceso principal: van solo en el broker "
                 f"({', '.join(sorted(self.descartados))}). Se ignoraron."
             )
+        fuente = informe.get("fuente")
+        if fuente and fuente.get("ignorados"):
+            avisos.append(
+                "El broker lee los secretos del gestor e ignoró los del entorno "
+                f"({', '.join(fuente['ignorados'])})."
+            )
         if self.config is None:
             return {
                 "configurado": False,
                 "error": self.error,
                 "modo": modo,
                 "broker": broker,
+                "fuente": fuente,
                 "acciones": [],
                 "agentes": [],
                 "secretos": [],
@@ -363,6 +370,7 @@ class SecretBroker:
             "error": None,
             "modo": modo,
             "broker": broker,
+            "fuente": fuente,
             "acciones": [
                 {
                     "id": a.id,

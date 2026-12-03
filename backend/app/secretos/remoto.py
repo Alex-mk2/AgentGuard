@@ -122,15 +122,16 @@ class EjecutorRemoto:
 
     async def estado(self) -> dict[str, Any]:
         if self.cliente is None:
-            return {"secretos": [], "acciones": None, "error": self.error}
+            return {"secretos": [], "acciones": None, "error": self.error, "fuente": None}
         try:
             informe = await self.informe()
         except BrokerNoDisponible:
-            return {"secretos": [], "acciones": None, "error": NO_DISPONIBLE}
+            return {"secretos": [], "acciones": None, "error": NO_DISPONIBLE, "fuente": None}
         return {
             "secretos": informe.secretos,
             "acciones": informe.acciones,
             "error": informe.error,
+            "fuente": informe.fuente.model_dump() if informe.fuente else None,
         }
 
     # Dependencia (SPEC-0001 D-01): `/health/dependencias`, nunca `/health`.

@@ -80,6 +80,19 @@ class RespuestaLimpieza(_Estricto):
     limpiado: bool
 
 
+class EstadoFuente(_Estricto):
+    """SPEC-0011 E11: de dónde salen los secretos. Solo nombres y textos fijos: nunca rutas del
+    gestor, valores ni tokens."""
+
+    tipo: Literal["entorno", "vault"]
+    alcanzable: bool | None = None  # None: la fuente no tiene un servicio detrás
+    error: str | None = Field(default=None, max_length=200)
+    lecturas: dict[str, str] = Field(default_factory=dict, max_length=500)  # nombre → ISO 8601 UTC
+    no_leidos: list[str] = Field(default_factory=list, max_length=500)
+    # E1: `AGENTGUARD_SECRETO_*` que se retiraron sin usar porque la fuente es el gestor.
+    ignorados: list[str] = Field(default_factory=list, max_length=500)
+
+
 class InformeBroker(_Estricto):
     """`GET /estado`: nombres, nunca valores (E3)."""
 
@@ -87,3 +100,4 @@ class InformeBroker(_Estricto):
     acciones: list[str]
     max_por_minuto: int
     error: str | None = None
+    fuente: EstadoFuente | None = None  # SPEC-0011: opcional, un broker anterior no lo trae

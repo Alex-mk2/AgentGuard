@@ -13,7 +13,14 @@ export MSYS_NO_PATHCONV=1  # Git Bash: que no convierta /run/secrets/… en ruta
 # Rutas relativas: con MSYS_NO_PATHCONV, Docker en Windows no entendería una /c/… absoluta.
 cd "$(dirname "${BASH_SOURCE[0]}")"
 proyecto="agentguard-aislado"
-dc() { docker compose -f compose.yml "$@"; }
+# SPEC-0011 E14: si el gestor está en marcha (gestor.yml), se suma al compose y a los chequeos.
+gestor=""
+if [ -n "$(docker ps -q --filter "label=com.docker.compose.project=$proyecto" \
+  --filter label=com.docker.compose.service=openbao)" ]; then
+  gestor="-f gestor.yml"
+fi
+# shellcheck disable=SC2086 # $gestor vacío o con dos palabras, a propósito
+dc() { docker compose -f compose.yml $gestor "$@"; }
 
 fallas=0
 resultado() {  # resultado <0|1> <descripción> [detalle]
@@ -174,9 +181,38 @@ else
   resultado 0 "el secreto no aparece en los logs"
 fi
 
+# 9. SPEC-0011 E14: el gestor lo alcanza solo el broker.
+if [ -z "$gestor" ]; then
+  echo "omite  gestor de secretos (no está en marcha: ver gestor.yml)"
+else
+  no_resuelve "agente ✗ gestor (openbao ni resuelve)" openbao
+  if dc exec -T app python -c "import socket; socket.getaddrinfo('openbao', 8200)" 2>/dev/null; then
+    resultado 1 "app ✗ gestor (openbao ni resuelve)"
+  else
+    resultado 0 "app ✗ gestor (openbao ni resuelve)"
+  fi
+  if dc exec -T broker python -c "import urllib.request; urllib.request.urlopen('http://openbao:8200/v1/sys/health', timeout=3)" 2>/dev/null; then
+    resultado 0 "broker → gestor: health"
+  else
+    resultado 1 "broker → gestor: health"
+  fi
+  if docker inspect "$(dc ps -q broker)" -f '{{range .Config.Env}}{{println .}}{{end}}' |
+    grep -q '^SECRETOS_FUENTE=vault$'; then
+    resultado 0 "broker con SECRETOS_FUENTE=vault"
+  else
+    resultado 1 "broker con SECRETOS_FUENTE=vault"
+  fi
+  # El secret_id no aparece en los logs de ningún servicio.
+  if dc logs app broker openbao 2>&1 | grep -qF -f secretos/vault_secret_id; then
+    resultado 1 "el secret_id no aparece en los logs"
+  else
+    resultado 0 "el secret_id no aparece en los logs"
+  fi
+fi
+
 echo
 if [ "$fallas" -gt 0 ]; then
-  echo "$fallas comprobación(es) fallaron: revisa SPEC-0008 (aislamiento) y SPEC-0010 (broker)."
+  echo "$fallas comprobación(es) fallaron: revisa SPEC-0008 (aislamiento), SPEC-0010 (broker) y SPEC-0011 (gestor)."
   exit 1
 fi
 echo "Aislamiento y broker aparte verificados."

@@ -249,6 +249,18 @@ sequenceDiagram
   configuradas, pero no leer las credenciales. Sin `SECRETOS_BROKER_URL` funciona el **modo
   integrado**, pensado para desarrollo: los secretos viven en el proceso principal y la pantalla lo
   avisa siempre.
+- **Las credenciales pueden vivir en un gestor de secretos**
+  ([SPEC-0011](docs/specs/0011-gestor-secretos/spec.md)). Con `SECRETOS_FUENTE=vault`, el broker
+  las lee de HashiCorp Vault u OpenBao (KV v2) en vez de su entorno:
+  - entra con su propia identidad (AppRole, por `_FILE`), y el token del gestor vence y se renueva;
+  - guarda cada secreto en caché a lo sumo `ttl_s` (300 s por defecto): rotarlo en el gestor llega
+    sin reiniciar, y el valor anterior sigue bloqueado por el DLP;
+  - si el gestor cae y la caché vence, la acción responde `503`: nunca usa un valor vencido;
+  - la configuración (`SECRETOS_VAULT_CONFIG`, [ejemplo](config/vault.ejemplo.json)) la monta solo
+    el broker, y ni la pantalla ni los logs muestran rutas, valores ni el token.
+
+  El override de ejemplo trae un OpenBao **de desarrollo** y `despliegue/openbao/iniciar.sh`, que
+  configura AppRole y la política de solo lectura. No es para producción.
 
 Pantalla de estado en `/modulos/secretos` (con la sesión de una persona; nunca muestra valores).
 
@@ -443,6 +455,8 @@ Si el puerto 8000 o el 5434 están ocupados, cambia `APP_PUERTO` o `POSTGRES_PUE
 Compose levanta `app`, `broker` y `db`. Los secretos de terceros (`AGENTGUARD_SECRETO_*`) van en
 `.env.broker` y **no** en `.env`. `AGENTGUARD_BROKER_TOKEN` va en los dos, con el mismo valor. Con
 `uvicorn` en desarrollo no hay broker: es el modo integrado, y los secretos siguen en `.env`.
+Para leerlos de un gestor (SPEC-0011), descomenta el servicio `openbao` y las líneas del broker en
+el override, y corre `despliegue/openbao/iniciar.sh`.
 
 Para desarrollar (Python 3.13 y Node 24):
 
@@ -550,6 +564,10 @@ Compose no logra construir. Los guiones sí corren en Git Bash.
   - que AgentGuard alcance al broker;
   - que una acción con secreto funcione de punta a punta contra httpbin sin que el valor aparezca
     en la respuesta ni en los logs.
+
+  Con el gestor de secretos (`-f gestor.yml`, SPEC-0011), además: que ni el agente ni `app`
+  resuelvan `openbao`, que el broker sí lo alcance y lea de él, y que el `secret_id` no aparezca en
+  los logs.
 - **Qué no cubre.** Es Docker en un solo host: en Kubernetes, el equivalente es una
   `NetworkPolicy` de egreso; en la nube, los grupos de seguridad. Tampoco aísla lo que el agente
   ejecute dentro de su contenedor (sandbox, SPEC-0005 D-03) ni limita la salida del propio
@@ -599,4 +617,5 @@ docs/specs/          especificación, plan y tareas de cada funcionalidad
 Dockerfile           imagen única (Node construye, Python sirve)
 docker-compose.yml   app + broker + PostgreSQL local
 despliegue/           red-aislada/: agente encerrado + AgentGuard + broker + Postgres, y su verificación
+                     openbao/: preparación del gestor de secretos de desarrollo (SPEC-0011)
 ```

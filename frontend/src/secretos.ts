@@ -37,11 +37,22 @@ export interface CanalBroker {
   error: string | null;
 }
 
+/** SPEC-0011 E11: de dónde saca el broker los secretos. Solo nombres: nunca rutas ni valores. */
+export interface EstadoFuente {
+  tipo: "entorno" | "vault";
+  alcanzable: boolean | null;
+  error: string | null;
+  lecturas: Record<string, string>; // nombre → ISO 8601 UTC de la última lectura correcta
+  no_leidos: string[];
+  ignorados: string[];
+}
+
 export interface EstadoBroker {
   configurado: boolean;
   error: string | null;
   modo?: Modo; // ausente en una API anterior a SPEC-0010
   broker?: CanalBroker | null;
+  fuente?: EstadoFuente | null; // ausente en una API anterior a SPEC-0011
   acciones: AccionEstado[];
   agentes: AgenteEstado[];
   secretos: SecretoEstado[];
@@ -118,6 +129,45 @@ export function fichaModo(estado: EstadoBroker): FichaModo | null {
     tono: "bloquear",
     detalle: estado.broker?.error ?? "El broker aparte no responde: las acciones devuelven 503.",
   };
+}
+
+/** SPEC-0011 E11: la fuente de los secretos y si el gestor responde. `null` si no se informa. */
+export function fichaFuente(estado: EstadoBroker): FichaModo | null {
+  const fuente = estado.fuente;
+  if (!fuente) return null;
+  if (fuente.tipo === "entorno") {
+    return {
+      texto: "Secretos del entorno",
+      tono: "neutro",
+      detalle: "El broker los lee de sus variables al arrancar: rotarlos exige reiniciarlo.",
+    };
+  }
+  if (fuente.error || fuente.alcanzable !== true) {
+    return {
+      texto: fuente.alcanzable === false ? "Gestor sin respuesta" : "Gestor sin acceso",
+      tono: "bloquear",
+      detalle: `${fuente.error ?? "El broker no llega al gestor"}. Al vencer la caché, las acciones con secreto responden 503.`,
+    };
+  }
+  if (fuente.no_leidos.length) {
+    return {
+      texto: "Gestor de secretos",
+      tono: "alerta",
+      detalle: `No se pudieron leer: ${fuente.no_leidos.join(", ")}.`,
+    };
+  }
+  return {
+    texto: "Gestor de secretos",
+    tono: "permitir",
+    detalle: "El broker lee los secretos del gestor, con caché de vida corta y token que vence.",
+  };
+}
+
+/** SPEC-0011 E11: «leído 14:03:22 UTC», o `null` si la fuente no es el gestor o nunca se leyó. */
+export function lecturaSecreto(estado: EstadoBroker, nombre: string): string | null {
+  const iso = estado.fuente?.tipo === "vault" ? estado.fuente.lecturas[nombre] : undefined;
+  if (!iso || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(iso)) return null;
+  return `leído ${iso.slice(11, 19)} UTC`;
 }
 
 // ---------- Presentación ----------
