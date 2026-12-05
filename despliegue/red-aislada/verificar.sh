@@ -23,9 +23,12 @@ gestor=""
 en_marcha openbao && gestor="-f gestor.yml"
 referencia=""
 en_marcha modelo && referencia="-f referencia.yml"
-# SPEC-0013: la segunda opinión (opinion.yml) se reconoce por su red.
+# SPEC-0013: la segunda opinión (opinion.yml) se reconoce por su red, y solo con el modelo en
+# marcha: la red sobrevive a un stack detenido, y opinion.yml sin referencia.yml no es un compose
+# válido (`modelo` sin imagen).
 opinion=""
-docker network inspect "${proyecto}_opinion" > /dev/null 2>&1 && opinion="-f opinion.yml"
+[ -n "$referencia" ] && docker network inspect "${proyecto}_opinion" > /dev/null 2>&1 \
+  && opinion="-f opinion.yml"
 # shellcheck disable=SC2086 # vacíos o con dos palabras, a propósito
 dc() { docker compose -f compose.yml $gestor $referencia $opinion "$@"; }
 
@@ -165,9 +168,11 @@ resultado "$r" "AgentGuard → broker y base: dependencias 200" "HTTP $codigo, c
 # 8c. Una acción de punta a punta: demo.eco_cabeceras pide a httpbin que devuelva las cabeceras
 # que recibió. El broker inyecta el secreto y limpia la respuesta: el agente ve [SECRETO], nunca el
 # valor. Si httpbin no responde (502/504), se informa y no cuenta como falla: no depende de nosotros.
+# 90 s: con opinion.yml la respuesta pasa además por la segunda opinión (tope_s 30, más la carga
+# del modelo si está frío); con 20 s curl se rendía antes y quedaba HTTP 000.
 respuesta="$(dc exec -T agente sh -c '
   printf "Authorization: Bearer %s\n" "$(cat /run/secrets/agente_demo)" |
-    curl -s -m 20 -w "\n%{http_code}" -H @- -H "Content-Type: application/json" \
+    curl -s -m 90 -w "\n%{http_code}" -H @- -H "Content-Type: application/json" \
       -d "{\"parametros\": {}}" \
       http://agentguard:8000/api/v1/secretos/acciones/demo.eco_cabeceras
 ' || true)"
