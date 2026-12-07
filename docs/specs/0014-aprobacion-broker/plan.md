@@ -1,6 +1,6 @@
 # SPEC-0014 — Plan
 
-> Estado: **borrador** · Spec: [spec.md](spec.md) · Tareas: tasks.md (después de aprobar el plan)
+> Estado: **aprobado** (Alex, 2026-12-07) · Spec: [spec.md](spec.md) · Tareas: [tasks.md](tasks.md)
 
 ## Contexto técnico
 - **El proceso principal decide la aprobación.** `SecretBroker.ejecutar` (`app/secretos/broker.py`)
