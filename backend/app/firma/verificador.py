@@ -20,7 +20,18 @@ from app.firma.webauthn import (
     verificar_asercion,
 )
 
-MotivoRechazo = Literal["config", "sin-firma", "credencial", "firma", "desafio", "vencida", "usada"]
+MotivoRechazo = Literal[
+    "config",
+    "sin-firma",
+    "credencial",
+    "firma",
+    "desafio",
+    "origen",
+    "vencida",
+    "usada",
+    "desconocida",
+    "ya-firmada",
+]
 TOLERANCIA = timedelta(seconds=30)
 # El máximo de `minutos_boleto` (60) más la tolerancia: una firma no vale para más adelante.
 MAX_ADELANTO = timedelta(minutes=61)
@@ -55,16 +66,22 @@ class Verificador:
     def activo(self) -> bool:
         return self.aprobadores is not None or self.error is not None
 
-    def estado(self, acciones_siempre: Iterable[str]) -> EstadoVerificacion:
+    def estado(
+        self, acciones_siempre: Iterable[str], anuncios: int = 0, firmas: int = 0
+    ) -> EstadoVerificacion:
         aprobadores = self.aprobadores
         return EstadoVerificacion(
             verificada=aprobadores is not None and self.error is None,
             error=self.error,
             rp_id=None if aprobadores is None else aprobadores.rp_id,
             origenes=[] if aprobadores is None else sorted(aprobadores.origenes),
+            pagina=None if aprobadores is None else aprobadores.origenes_pagina[0],
+            usuarios=[] if aprobadores is None else aprobadores.usuarios,
             aprobadores=0 if aprobadores is None else aprobadores.cantidad,
             credenciales=[] if aprobadores is None else sorted(aprobadores.credenciales),
             acciones_siempre=sorted(acciones_siempre) if self.activo else [],
+            anuncios=anuncios,
+            firmas=firmas,
         )
 
     def verificar(self, firma: FirmaAprobacion | None, huella: bytes, agente: str) -> str:

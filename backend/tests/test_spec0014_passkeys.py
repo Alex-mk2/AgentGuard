@@ -111,7 +111,11 @@ def test_spec0014_e5_el_bloque_pega_en_aprobadores(cliente: TestClient) -> None:
     autenticador = Autenticador(-257, usuario="ana")
     bloque = registrar(cliente, autenticador).json()["bloque"]
     config = ConfiguracionAprobadores.model_validate(
-        {"rp_id": "localhost", "origenes": ["http://localhost:8000"], "aprobadores": [bloque]}
+        {
+            "rp_id": "localhost",
+            "origenes_pagina": ["http://localhost:8000"],
+            "aprobadores": [bloque],
+        }
     )
     cargada = desde_config(config)
     assert cargada.credenciales[autenticador.id].usuario == "ana"
@@ -156,7 +160,7 @@ def _tipo(respuesta: Any) -> str:
 
 def test_spec0014_p06_origen_distinto(cliente: TestClient) -> None:
     respuesta = registrar(cliente, Autenticador(-7), origen="https://atacante.example")
-    assert _tipo(respuesta) == "registro_firma"
+    assert _tipo(respuesta) == "registro_origen"  # SPEC-0015 P-04: motivo propio
 
 
 def test_spec0014_p06_sin_cabecera_origin(cliente: TestClient) -> None:
@@ -263,7 +267,11 @@ def test_spec0014_registrar_y_aprobar_con_esa_passkey(
     aprobadores = tmp_path / "aprobadores.json"
     aprobadores.write_text(
         json.dumps(
-            {"rp_id": "localhost", "origenes": ["http://localhost:8000"], "aprobadores": [bloque]}
+            {
+                "rp_id": "localhost",
+                "origenes_pagina": ["http://localhost:8000"],
+                "aprobadores": [bloque],
+            }
         ),
         encoding="utf-8",
     )

@@ -3,26 +3,26 @@
 > Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md). Se marcan al terminarlas.
 
 ## Anuncios y firmas en memoria del broker (H1, H2; `app/firma` sigue sin dependencias)
-- [ ] **T1** `app/firma/webauthn.py`: `FirmaNoVerifica` distingue `origen` de `firma` (P-04).
+- [x] **T1** `app/firma/webauthn.py`: `FirmaNoVerifica` distingue `origen` de `firma` (P-04).
   `test_spec0014_firma.py` ajusta el motivo esperado del caso de origen ajeno (cambio
   intencional, con comentario).
-- [ ] **T2** `app/firma/aprobadores.py`: `origenes` → `origenes_pagina`; `aprobadores` admite la
+- [x] **T2** `app/firma/aprobadores.py`: `origenes` → `origenes_pagina`; `aprobadores` admite la
   lista vacía; un archivo con `origenes` da un error que dice qué renombrar (P-08). Pruebas de
   carga nuevas y las de SPEC-0014 ajustadas. Depende de T1 solo por el archivo de pruebas.
-- [ ] **T3** `app/firma/modelos.py`: `Anuncio` (estado interno), `PedidoFirma` (la aserción sin
+- [x] **T3** `app/firma/modelos.py`: `Anuncio` (estado interno), `PedidoFirma` (la aserción sin
   `vence` ni `solicitud`), `VistaAnuncio` (lo que ve la página) y `EstadoVerificacion` con
   `pagina`, `usuarios`, `anuncios` y `firmas` (P-13). Fuera `FirmaDecision` y `FirmaAprobacion`
   (sus usos se van en T7–T13). Depende de T2.
-- [ ] **T4** `app/firma/anuncios.py`: `Anuncios.anunciar` (idempotente con los mismos datos, `409`
+- [x] **T4** `app/firma/anuncios.py`: `Anuncios.anunciar` (idempotente con los mismos datos, `409`
   con otros, topes 500/50, `vence` acotado a 25 h 30 s, purga), `firmar` (desafío del anuncio,
   `origenes_pagina`, motivos `origen | credencial | firma | desafio | vencida`, `409` si ya está
   firmado, guarda solo usuario y credencial), `consumir` (motivos `desconocida | sin-firma |
   desafio | vencida | usada`, síncrono, el usado queda marcado hasta vencer), `firmante(id)` y
   `vista(id)` (P-03 a P-05). `verificador.py` se reduce a configuración y estado. Depende de T3.
-- [ ] **T5** `app/firma/registro.py`: desafíos de registro en memoria (5 min, tope 100), verificar
+- [x] **T5** `app/firma/registro.py`: desafíos de registro en memoria (5 min, tope 100), verificar
   con `verificar_registro` y `origenes_pagina`, y armar el bloque para `APROBADORES_CONFIG` (P-09).
   `__init__.py` con lo público. Depende de T3.
-- [ ] **T6** `tests/firma_util.py` gana el origen como parámetro; `test_spec0015_anuncios.py`:
+- [x] **T6** `tests/firma_util.py` gana el origen como parámetro; `test_spec0015_anuncios.py`:
   cada operación y cada motivo, topes, vencimiento y tolerancia, reuso, firma con el origen del
   dashboard → `origen`, registro feliz y con cada rechazo, nada de la aserción en el log (RF-06).
   Depende de T4 y T5.
@@ -114,7 +114,11 @@
 - **Mismo archivo, en secuencia:** `secretos/canal.py` solo T7; `broker/servicio.py` T8 antes de
   T9; `aprobacion/puerta.py` solo T13; `main.py` solo T15; `tests/firma_util.py` en T6 y luego
   solo lectura.
-- **El árbol no compila entre T3 y T15:** quitar `FirmaDecision`/`FirmaAprobacion` rompe a
+- **Ajuste al implementar (T3):** `FirmaDecision`, `FirmaAprobacion`, `Verificador.verificar` y
+  `EstadoVerificacion.origenes` se quedan hasta la tarea que quita su último uso (T8–T13), así la
+  suite completa corre entre tareas. `CredencialConfig` suma un `nombre` opcional: el que la
+  persona le dio al registrarla en la página.
+- **(Plan original) El árbol no compila entre T3 y T15:** quitar `FirmaDecision`/`FirmaAprobacion` rompe a
   `canal`, `remoto`, `puerta`, `rutas` e `identidad` hasta que cada uno se ajusta. Se implementan
   seguidas y se corre la suite completa al cerrar T15; las pruebas de cada tarea corren por
   archivo mientras tanto.

@@ -282,9 +282,13 @@ def test_spec0010_e3_estado_solo_nombres(broker: TestClient) -> None:
             "error": None,
             "rp_id": None,
             "origenes": [],
+            "pagina": None,
+            "usuarios": [],
             "aprobadores": 0,
             "credenciales": [],
             "acciones_siempre": [],
+            "anuncios": 0,
+            "firmas": 0,
         },
     }
     assert SECRETO not in respuesta.text and ECO_KEY not in respuesta.text

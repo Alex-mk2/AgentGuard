@@ -1,9 +1,18 @@
-"""Firma de quien aprueba (SPEC-0014). Lo público del módulo.
+"""Firma de quien aprueba (SPEC-0014, SPEC-0015). Lo público del módulo.
 
-La usan el broker (verifica), la aprobación (calcula el desafío y adelanta la verificación) e
-identidad (registra passkeys). No importa ningún módulo de AgentGuard (P-01).
+La usan el broker (anuncios, firmas en su página, registro y consumo al ejecutar), la aprobación
+(la huella) y el canal (los modelos). No importa ningún módulo de AgentGuard (SPEC-0014 P-01).
 """
 
+from app.firma.anuncios import (
+    MAX_POR_AGENTE,
+    MAX_TOTAL,
+    MAX_VIGENCIA,
+    Anuncio,
+    AnuncioRechazado,
+    Anuncios,
+    MotivoAnuncio,
+)
 from app.firma.aprobadores import (
     Aprobadores,
     ConfiguracionAprobadores,
@@ -16,10 +25,15 @@ from app.firma.canonico import desafio, huella, instante
 from app.firma.modelos import (
     PATRON_SOLICITUD,
     Asercion,
+    DesafioRegistro,
     EstadoVerificacion,
     FirmaAprobacion,
     FirmaDecision,
+    PedidoRegistro,
+    PedidoRegistroDesafio,
+    VistaAnuncio,
 )
+from app.firma.registro import MotivoRegistro, Registro, RegistroRechazado
 from app.firma.verificador import (
     MAX_ADELANTO,
     TOLERANCIA,
@@ -46,8 +60,14 @@ __all__ = [
     "MAX_ADELANTO",
     "MAX_AUTENTICADOR",
     "MAX_CLIENTE",
+    "MAX_POR_AGENTE",
+    "MAX_TOTAL",
+    "MAX_VIGENCIA",
     "PATRON_SOLICITUD",
     "TOLERANCIA",
+    "Anuncio",
+    "AnuncioRechazado",
+    "Anuncios",
     "Aprobadores",
     "Asercion",
     "ClaveInvalida",
@@ -55,13 +75,21 @@ __all__ = [
     "ConfiguracionAprobadores",
     "ConfiguracionAprobadoresInvalida",
     "Credencial",
+    "DesafioRegistro",
     "EstadoVerificacion",
     "FirmaAprobacion",
     "FirmaDecision",
     "FirmaInvalida",
     "FirmaNoVerifica",
+    "MotivoAnuncio",
     "MotivoRechazo",
+    "MotivoRegistro",
+    "PedidoRegistro",
+    "PedidoRegistroDesafio",
+    "Registro",
+    "RegistroRechazado",
     "Verificador",
+    "VistaAnuncio",
     "b64url",
     "cargar",
     "cargar_clave",

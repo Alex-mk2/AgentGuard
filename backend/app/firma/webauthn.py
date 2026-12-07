@@ -34,12 +34,12 @@ MAX_AUTENTICADOR = 1024  # bytes de authenticatorData en una aserción
 MIN_RSA = 2048
 
 _UP, _UV = 0x01, 0x04
-Motivo = Literal["firma", "desafio"]
+Motivo = Literal["firma", "desafio", "origen"]
 
 
 class FirmaNoVerifica(Exception):
-    """La aserción no vale. `motivo`: `desafio` (firmó otra cosa) o `firma` (todo lo demás). Nunca
-    lleva los datos recibidos."""
+    """La aserción no vale. `motivo`: `desafio` (firmó otra cosa), `origen` (se firmó en otra
+    página: SPEC-0015 P-04) o `firma` (todo lo demás). Nunca lleva los datos recibidos."""
 
     def __init__(self, motivo: Motivo) -> None:
         super().__init__(motivo)
@@ -102,7 +102,7 @@ def _revisar_cliente(
     if datos.get("type") != tipo or datos.get("crossOrigin") is True:
         raise FirmaNoVerifica("firma")
     if datos.get("origin") not in origenes:
-        raise FirmaNoVerifica("firma")
+        raise FirmaNoVerifica("origen")
     recibido = datos.get("challenge")
     if not isinstance(recibido, str) or not hmac.compare_digest(
         recibido.encode("ascii", "replace"), b64url(desafio).encode("ascii")

@@ -259,7 +259,7 @@ def test_spec0014_aprobar_sin_firma_y_negar(cliente: TestClient, modo_broker: st
     ("alterar", "tipo"),
     [
         ({"romper_firma": True}, "firma_firma"),
-        ({"origen": "https://atacante.example"}, "firma_firma"),
+        ({"origen": "https://atacante.example"}, "firma_origen"),  # SPEC-0015 P-04: motivo propio
         ({"banderas": 0x01}, "firma_firma"),
     ],
 )

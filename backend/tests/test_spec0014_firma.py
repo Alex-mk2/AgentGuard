@@ -143,8 +143,6 @@ def test_spec0014_credencial_desconocida(tmp_path: Path, es256: Autenticador) ->
     "alterar",
     [
         {"romper_firma": True},
-        {"origen": "http://localhost:9999"},
-        {"origen": "https://atacante.example"},
         {"rp_id": "atacante.example"},
         {"banderas": UP},
         {"banderas": UV},
@@ -157,6 +155,14 @@ def test_spec0014_firma_que_no_vale(
 ) -> None:
     firma = es256.firmar_aprobacion(HUELLA, "demo", SOLICITUD, VENCE, **alterar)
     assert _rechazo(_verificador(tmp_path, es256), firma) == "firma"
+
+
+@pytest.mark.parametrize("origen", ["http://localhost:9999", "https://atacante.example"])
+def test_spec0014_firma_de_otro_origen(tmp_path: Path, es256: Autenticador, origen: str) -> None:
+    """SPEC-0015 P-04 (cambio intencional): el origen ajeno tiene motivo propio, `origen`; antes
+    caía en `firma`."""
+    firma = es256.firmar_aprobacion(HUELLA, "demo", SOLICITUD, VENCE, origen=origen)
+    assert _rechazo(_verificador(tmp_path, es256), firma) == "origen"
 
 
 def test_spec0014_cross_origin_falso_pasa(tmp_path: Path, es256: Autenticador) -> None:
@@ -288,8 +294,8 @@ def test_spec0014_config_invalida_cada_forma(tmp_path: Path, es256: Autenticador
         "{no es json",
         [],
         {**base, "extra": 1},
-        {**base, "origenes": ["http://atacante.example"]},
-        {**base, "origenes": []},
+        {**base, "origenes_pagina": ["http://atacante.example"]},
+        {**base, "origenes_pagina": []},
         {**base, "rp_id": "Con Espacios"},
         {**base, "aprobadores": base["aprobadores"] * 2},
         {
@@ -329,7 +335,7 @@ def test_spec0014_config_invalida_no_cita_valores(tmp_path: Path, es256: Autenti
     marca = "VALOR-SECRETO-QUE-NO-DEBE-APARECER"
     for datos in [
         {**base, "rp_id": marca},
-        {**base, "origenes": [marca]},
+        {**base, "origenes_pagina": [marca]},
         {**base, "aprobadores": [{"usuario": marca, "credenciales": []}]},
     ]:
         assert marca not in _invalida(tmp_path, datos)
