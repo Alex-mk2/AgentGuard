@@ -4,6 +4,11 @@ No conoce el broker ni la red. Recibe la sesión ya resuelta, la huella de lo qu
 y los parámetros para mostrar. Sin boleto, crea la solicitud y lanza `Pendiente` (`202`). Con un
 boleto, lo consume y deja seguir, o lanza `Rechazada` (`403`). Si la base no responde, sale
 `ServicioNoDisponible` (`503`): en ningún caso se ejecuta sin aprobación.
+
+SPEC-0014: si el broker aparte verifica las aprobaciones, la solicitud nace con `requiere_firma` y
+aprobarla exige la firma WebAuthn de quien decide, sobre el desafío que entrega `desafio()`. La
+puerta la revisa para avisar a tiempo (P-04), la guarda y la devuelve al consumir el boleto, para
+que el broker la verifique por su cuenta: la revisión de aquí no es un control.
 """
 
 import asyncio
@@ -14,7 +19,9 @@ import secrets
 from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
+
+from pydantic import ValidationError
 
 from app.aprobacion.almacen import Almacen, Saturada
 from app.aprobacion.config import (
@@ -25,6 +32,22 @@ from app.aprobacion.config import (
 from app.aprobacion.huella import huella, huella_sesion
 from app.aprobacion.modelos import Motivo, Solicitud
 from app.core.errores import ServicioNoDisponible
+from app.firma import (
+    MAX_AUTENTICADOR,
+    MAX_CLIENTE,
+    TOLERANCIA,
+    ClaveInvalida,
+    EstadoVerificacion,
+    FirmaAprobacion,
+    FirmaDecision,
+    FirmaNoVerifica,
+    b64url,
+    cargar_clave,
+    de_b64url,
+    desafio,
+    instante,
+    verificar_asercion,
+)
 from app.inyeccion import Sesion, sanear
 
 logger = logging.getLogger("agentguard.aprobacion")
@@ -40,6 +63,20 @@ _FORMA_BOLETO = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
 # (id de la acción del broker, texto) → la ejecuta el broker (E13). Lo entrega `main`.
 Notificador = Callable[[str, str], Awaitable[None]]
 Reloj = Callable[[], datetime]
+# SPEC-0014 P-05: lo que informa el broker aparte (`None`: modo integrado, apagado o sin respuesta).
+Verificacion = Callable[[], Awaitable[EstadoVerificacion | None]]
+NO_VERIFICABLE = "El broker no informa la verificación de aprobaciones: no se puede firmar"
+MAX_FIRMA = 1024
+
+
+class Claves(Protocol):
+    """Las passkeys que las personas registraron en el dashboard (identidad, SPEC-0014 E5)."""
+
+    async def obtener(self, usuario: str, credencial: str) -> tuple[int, bytes] | None:
+        """(algoritmo, clave pública SPKI) de esa passkey de esa persona, o `None`."""
+        ...
+
+    async def ids(self, usuario: str) -> list[str]: ...
 
 
 class Pendiente(Exception):
@@ -58,11 +95,12 @@ class Pendiente(Exception):
 
 
 class Rechazada(Exception):
-    """No se ejecuta: boleto no válido (403), tope (429), desconocida (404) o ya decidida (409)."""
+    """No se ejecuta: boleto no válido (403), tope (429), desconocida (404) o ya decidida (409).
+    SPEC-0014: `tipo` dice qué falló de la firma al decidir (`422`)."""
 
-    def __init__(self, codigo: int, detalle: str) -> None:
+    def __init__(self, codigo: int, detalle: str, tipo: str | None = None) -> None:
         super().__init__(str(codigo))
-        self.codigo, self.detalle = codigo, detalle
+        self.codigo, self.detalle, self.tipo = codigo, detalle, tipo
 
 
 def _ahora() -> datetime:
@@ -85,6 +123,8 @@ class Puerta:
         self.error = error or (None if almacen is not None else "Sin almacén de aprobaciones")
         self.reloj = reloj
         self.notificador: Notificador | None = None
+        self.verificacion: Verificacion | None = None  # SPEC-0014: lo conecta `main`
+        self.claves: Claves | None = None  # SPEC-0014: lo conecta `main`
         self.avisos: list[str] = []
         self._tareas: set[asyncio.Task[None]] = set()
 
@@ -105,11 +145,14 @@ class Puerta:
         motivo: Motivo,
         boleto: str | None,
         por_huella: bool = False,
-    ) -> None:
-        """Vuelve solo si el boleto es válido y se consumió. Si no, lanza (E3, E8, E9).
+        requiere_firma: bool = False,
+    ) -> FirmaAprobacion | None:
+        """Vuelve solo si el boleto es válido y se consumió. Si no, lanza (E3, E8, E9). Devuelve la
+        firma de quien aprobó, si la hubo (SPEC-0014), para mandarla al broker.
 
         `por_huella` (solo el servidor MCP, SPEC-0007 D-01): sin boleto, consume el aprobado y
-        vigente de esta misma huella y sesión, si hay; si no, sigue como siempre."""
+        vigente de esta misma huella y sesión, si hay; si no, sigue como siempre.
+        `requiere_firma`: la solicitud nueva pedirá firma al aprobarla (SPEC-0014 P-05)."""
         if self.error is not None or self.almacen is None:
             _auditar(agente, destino, "403-no-disponible", nivel=logging.WARNING)
             raise Rechazada(403, NO_DISPONIBLE)
@@ -124,12 +167,12 @@ class Puerta:
                 _auditar(agente, destino, "403-boleto", nivel=logging.WARNING)
                 raise Rechazada(403, APROBACION_NO_VALIDA)
             _auditar(agente, destino, "boleto-usado", solicitud=boleto[:8])
-            return
+            return await self._firma(boleto)
         if por_huella:
             usado = await self.almacen.consumir_por_huella(agente, de_sesion, firma, ahora)
             if usado is not None:
                 _auditar(agente, destino, "boleto-usado", solicitud=usado[:8])
-                return
+                return await self._firma(usado)
         nueva = Solicitud(
             id=secrets.token_urlsafe(24),
             agente=agente,
@@ -145,6 +188,7 @@ class Puerta:
             vence=ahora + timedelta(minutes=self.config.minutos_decision),
             senales=dict(sesion.senales),
             parametros={clave: _mostrable(valor) for clave, valor in parametros.items()},
+            requiere_firma=requiere_firma,
         )
         try:
             solicitud, es_nueva = await self.almacen.crear(
@@ -194,21 +238,61 @@ class Puerta:
             raise Rechazada(404, "Solicitud desconocida")
         return solicitud.vigente(self.reloj())
 
-    async def decidir(
-        self, id_solicitud: str, aprobar: bool, nota: str | None, por: str
-    ) -> Solicitud:
-        """`por`: el usuario de la persona que decide (SPEC-0009 E6)."""
+    async def desafio(self, id_solicitud: str, usuario: str) -> dict[str, Any]:
+        """SPEC-0014 E7: lo que firma quien aprueba. El vencimiento lo fija la puerta (el del
+        boleto, P-03); `credenciales`: las passkeys de esta persona que el broker conoce."""
         almacen = self._almacen()
-        if await almacen.obtener(id_solicitud) is None:
+        solicitud = await almacen.obtener(id_solicitud)
+        if solicitud is None:
             raise Rechazada(404, "Solicitud desconocida")
         ahora = self.reloj()
+        if solicitud.vigente(ahora).estado != "pendiente":
+            raise Rechazada(409, "La solicitud ya no está pendiente")
+        if not solicitud.requiere_firma:
+            raise Rechazada(409, "Esta solicitud no pide firma")
+        verificacion = await self._verificacion()
+        if verificacion is None or not verificacion.verificada or verificacion.rp_id is None:
+            raise Rechazada(503, NO_VERIFICABLE)
+        propias = await self.claves.ids(usuario) if self.claves is not None else []
+        vence = ahora.replace(microsecond=0) + timedelta(minutes=self.config.minutos_boleto)
+        reto = desafio(solicitud.huella, solicitud.agente, solicitud.id, vence)
+        return {
+            "desafio": b64url(reto),
+            "vence": instante(vence),
+            "rp_id": verificacion.rp_id,
+            "credenciales": [c for c in propias if c in verificacion.credenciales],
+        }
+
+    async def decidir(
+        self,
+        id_solicitud: str,
+        aprobar: bool,
+        nota: str | None,
+        por: str,
+        firma: FirmaDecision | None = None,
+    ) -> Solicitud:
+        """`por`: el usuario de la persona que decide (SPEC-0009 E6). SPEC-0014: aprobar una
+        solicitud que `requiere_firma` exige la firma de `por` sobre el desafío; negar, no."""
+        almacen = self._almacen()
+        solicitud = await almacen.obtener(id_solicitud)
+        if solicitud is None:
+            raise Rechazada(404, "Solicitud desconocida")
+        ahora = self.reloj()
+        vence_boleto = ahora + timedelta(minutes=self.config.minutos_boleto)
+        guardar: dict[str, Any] | None = None
+        if aprobar and solicitud.requiere_firma:
+            if firma is None:
+                raise Rechazada(422, "Esta acción pide la firma con tu passkey", "falta_firma")
+            await self._revisar_firma(solicitud, firma, por, ahora)
+            vence_boleto, guardar = firma.vence, firma.model_dump(mode="json")
         decidida = await almacen.decidir(
             id_solicitud,
             "aprobada" if aprobar else "negada",
             None if nota is None else sanear(nota)[0],
             por,
             ahora,
-            ahora + timedelta(minutes=self.config.minutos_boleto),
+            vence_boleto,
+            guardar,
         )
         if decidida is None:
             raise Rechazada(409, "La solicitud ya no está pendiente")
@@ -218,6 +302,7 @@ class Puerta:
             decidida.estado,
             solicitud=id_solicitud[:8],
             por=por,
+            **({"firmada": True} if guardar is not None else {}),
         )
         return decidida
 
@@ -249,6 +334,68 @@ class Puerta:
             await asyncio.gather(*list(self._tareas), return_exceptions=True)
 
     # --- interno
+
+    async def _verificacion(self) -> EstadoVerificacion | None:
+        if self.verificacion is None:
+            return None
+        try:
+            return await self.verificacion()
+        except Exception as error:  # sin informe es como sin verificación: no se puede firmar
+            logger.warning("No se pudo leer la verificación del broker (%s)", type(error).__name__)
+            return None
+
+    async def _revisar_firma(
+        self, solicitud: Solicitud, firma: FirmaDecision, por: str, ahora: datetime
+    ) -> None:
+        """P-04: la misma revisión que hará el broker, para avisar ahora y no al ejecutar. No es
+        el control: un proceso principal comprometido se la salta."""
+        limite = ahora + timedelta(minutes=self.config.minutos_boleto) + TOLERANCIA
+        if not ahora < firma.vence <= limite:
+            raise Rechazada(422, "La firma venció: vuelve a aprobar", "firma_vencida")
+        verificacion = await self._verificacion()
+        if verificacion is None or not verificacion.verificada or verificacion.rp_id is None:
+            raise Rechazada(503, NO_VERIFICABLE)
+        clave = None if self.claves is None else await self.claves.obtener(por, firma.credencial)
+        if clave is None or firma.credencial not in verificacion.credenciales:
+            raise Rechazada(
+                422,
+                "Esa passkey no es tuya o no está en APROBADORES_CONFIG del broker",
+                "firma_credencial",
+            )
+        algoritmo, spki = clave
+        try:
+            verificar_asercion(
+                cargar_clave(spki, algoritmo),
+                algoritmo,
+                de_b64url(firma.autenticador, MAX_AUTENTICADOR),
+                de_b64url(firma.cliente, MAX_CLIENTE),
+                de_b64url(firma.firma, MAX_FIRMA),
+                desafio(solicitud.huella, solicitud.agente, solicitud.id, firma.vence),
+                verificacion.rp_id,
+                frozenset(verificacion.origenes),
+            )
+        except FirmaNoVerifica as error:
+            raise Rechazada(
+                422, "La firma no corresponde a esta solicitud", f"firma_{error.motivo}"
+            ) from None
+        except (ClaveInvalida, ValueError):
+            raise Rechazada(
+                422, "La firma no corresponde a esta solicitud", "firma_firma"
+            ) from None
+
+    async def _firma(self, id_solicitud: str) -> FirmaAprobacion | None:
+        """La firma guardada al aprobar, una vez. Una guardada que no tiene la forma esperada no
+        se manda: el broker niega sin firma."""
+        if self.almacen is None:
+            return None
+        datos = await self.almacen.tomar_firma(id_solicitud)
+        if datos is None:
+            return None
+        try:
+            return FirmaAprobacion.model_validate({**datos, "solicitud": id_solicitud})
+        except ValidationError:
+            logger.warning("La firma guardada de una solicitud no tiene la forma esperada")
+            return None
 
     def _almacen(self) -> Almacen:
         if self.almacen is None:

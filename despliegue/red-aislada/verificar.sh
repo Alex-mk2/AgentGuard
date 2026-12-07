@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Comprueba que el agente solo alcanza a AgentGuard (SPEC-0008 E6 y E7) y que las credenciales
-# viven solo en el broker aparte (SPEC-0010 E16). Lo usan el CI y quien despliega, con el compose
+# Comprueba que el agente solo alcanza a AgentGuard (SPEC-0008 E6 y E7), que las credenciales
+# viven solo en el broker aparte (SPEC-0010 E16) y, con aprobadores.yml, que el broker exige la
+# firma de quien aprueba (SPEC-0014). Lo usan el CI y quien despliega, con el compose
 # ya levantado:
 #
 #   despliegue/red-aislada/verificar.sh
@@ -29,8 +30,13 @@ en_marcha modelo && referencia="-f referencia.yml"
 opinion=""
 [ -n "$referencia" ] && docker network inspect "${proyecto}_opinion" > /dev/null 2>&1 \
   && opinion="-f opinion.yml"
+# SPEC-0014: la verificación de aprobaciones (aprobadores.yml) se reconoce por el entorno del broker.
+aprobadores=""
+broker_id="$(docker ps -q --filter "label=com.docker.compose.project=$proyecto"   --filter "label=com.docker.compose.service=broker")"
+[ -n "$broker_id" ] && docker inspect "$broker_id" -f '{{range .Config.Env}}{{println .}}{{end}}' |
+  grep -q '^APROBADORES_CONFIG=' && aprobadores="-f aprobadores.yml"
 # shellcheck disable=SC2086 # vacíos o con dos palabras, a propósito
-dc() { docker compose -f compose.yml $gestor $referencia $opinion "$@"; }
+dc() { docker compose -f compose.yml $gestor $referencia $opinion $aprobadores "$@"; }
 
 fallas=0
 resultado() {  # resultado <0|1> <descripción> [detalle]
@@ -294,9 +300,62 @@ else
   fi
 fi
 
+# 12. SPEC-0014: el broker exige la firma de quien aprueba, aunque el proceso principal mienta.
+if [ -z "$aprobadores" ]; then
+  echo "omite  aprobación verificada por el broker (no está activa: ver aprobadores.yml)"
+else
+  # 12a. Solo el broker tiene la lista de aprobadores: `app` no la recibe ni la ve.
+  if docker inspect "$(dc ps -q app)" -f '{{range .Config.Env}}{{println .}}{{end}}' |
+    grep -q '^APROBADORES_CONFIG='; then
+    resultado 1 "app sin APROBADORES_CONFIG"
+  elif dc exec -T app python -c "import os, sys; sys.exit(os.path.exists('/srv/config/aprobadores.json'))" 2>/dev/null; then
+    resultado 0 "app sin APROBADORES_CONFIG ni el archivo"
+  else
+    resultado 1 "app sin APROBADORES_CONFIG ni el archivo" "el archivo está montado en app"
+  fi
+  # 12b y 12c, desde `app` con su token de servicio: lo que tendría un proceso principal
+  # comprometido. El token se lee dentro del contenedor y nunca sale.
+  canal='
+import json, sys, urllib.error, urllib.request
+token = open("/run/secrets/broker_token").read().strip()
+def pedir(ruta, cuerpo=None):
+    datos = None if cuerpo is None else json.dumps(cuerpo).encode()
+    pedido = urllib.request.Request("http://broker:8001/interno/v1" + ruta, data=datos,
+        headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(pedido, timeout=10) as respuesta:
+            return respuesta.status, json.load(respuesta)
+    except urllib.error.HTTPError as error:
+        return error.code, json.load(error)
+'
+  # 12b. El broker informa la verificación activa.
+  detalle="$(dc exec -T app python -c "$canal
+estado, cuerpo = pedir('/estado')
+aprobacion = cuerpo.get('aprobacion') or {}
+print(estado, aprobacion.get('verificada'), aprobacion.get('error'))
+sys.exit(0 if estado == 200 and aprobacion.get('verificada') is True else 1)
+" 2>&1)" && r=0 || r=1
+  resultado "$r" "broker: aprobación verificada en /estado" "$(printf '%s' "$detalle" | tail -n 1)"
+  # 12c. El principal comprometido pide una acción `siempre` directo al broker, sin firma: 403.
+  # P-08: se niega antes de ejecutar, así que no importa si el secreto de GitHub está cargado.
+  detalle="$(dc exec -T app python -c "$canal
+estado, cuerpo = pedir('/acciones/github.borrar_repo',
+    {'agente': 'soporte', 'parametros': {'owner': 'ejemplo', 'repo': 'no-existe'}})
+print(estado, cuerpo.get('codigo'), cuerpo.get('motivo'))
+sys.exit(0 if estado == 403 and cuerpo.get('codigo') == 'aprobacion' else 1)
+" 2>&1)" && r=0 || r=1
+  resultado "$r" "principal comprometido → broker sin firma: 403 aprobacion"     "$(printf '%s' "$detalle" | tail -n 1)"
+  # 12d. El broker lo deja en su log de auditoría con el motivo (E13).
+  if dc logs broker 2>&1 | grep -q 'github.borrar_repo.*sin-firma'; then
+    resultado 0 "el log del broker registra el rechazo (sin-firma)"
+  else
+    resultado 1 "el log del broker registra el rechazo (sin-firma)"
+  fi
+fi
+
 echo
 if [ "$fallas" -gt 0 ]; then
-  echo "$fallas comprobación(es) fallaron: revisa SPEC-0008 (aislamiento), SPEC-0010 (broker), SPEC-0011 (gestor), SPEC-0012 (agente de referencia) y SPEC-0013 (segunda opinión)."
+  echo "$fallas comprobación(es) fallaron: revisa SPEC-0008 (aislamiento), SPEC-0010 (broker), SPEC-0011 (gestor), SPEC-0012 (agente de referencia), SPEC-0013 (segunda opinión) y SPEC-0014 (aprobación verificada)."
   exit 1
 fi
 echo "Aislamiento y broker aparte verificados."

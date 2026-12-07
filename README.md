@@ -420,6 +420,30 @@ if r.status_code == 202:
 
 Bandeja de aprobación en `/modulos/aprobacion`.
 
+### Aprobación verificada por el broker (opcional)
+
+El boleto lo emite el proceso principal. Si ese proceso estuviera comprometido, podría emitirse
+boletos a sí mismo y pedirle al broker las acciones `siempre`. Con `APROBADORES_CONFIG`
+([SPEC-0014](docs/specs/0014-aprobacion-broker/spec.md)), el broker exige además la **firma con
+passkey** (WebAuthn) de una persona que él conoce, sobre esa acción exacta: sin ella responde `403`
+aunque el boleto sea válido.
+
+1. Cada aprobador entra al dashboard por `https://` o `http://localhost:<puerto>` (WebAuthn no
+   acepta una IP) y registra su passkey en **Aprobación → Tu passkey de aprobación**.
+2. Quien opera el broker copia el bloque que muestra esa pantalla en la lista `aprobadores` de
+   `config/aprobadores.json` (plantilla: [`aprobadores.ejemplo.json`](config/aprobadores.ejemplo.json);
+   `rp_id` y `origenes` son el host y la dirección exacta del dashboard) y reinicia el broker.
+3. Desde entonces, aprobar una acción `siempre` pide la passkey en el navegador. Negar no la pide.
+
+El archivo se monta **solo en el broker** (`despliegue/red-aislada/aprobadores.yml`, o las líneas
+comentadas del servicio `broker` en `docker-compose.yml`): la copia de las passkeys en la base del
+proceso principal sirve para ofrecerlas al firmar, no para aprobar. Un archivo inválido niega toda
+acción `siempre`. La pantalla del Secret Broker muestra si la verificación está activa, cuántos
+aprobadores conoce y qué acciones cubre; el log del broker registra quién firmó cada una o por qué
+se rechazó. Para el agente nada cambia, y en modo integrado no aplica (no hay un proceso aparte).
+Lo que no cubre: un frontend comprometido podría mostrarle a la persona otros parámetros que los
+que firma (está en la hoja de ruta).
+
 ## Conectar un agente por MCP
 
 AgentGuard es también un **servidor MCP**: cualquier cliente MCP se conecta con el token de su
@@ -630,6 +654,11 @@ Compose no logra construir. Los guiones sí corren en Git Bash.
   Con el gestor de secretos (`-f gestor.yml`, SPEC-0011), además: que ni el agente ni `app`
   resuelvan `openbao`, que el broker sí lo alcance y lea de él, y que el `secret_id` no aparezca en
   los logs.
+
+  Con la aprobación verificada (`-f aprobadores.yml`, SPEC-0014), además: que `app` no tenga
+  `APROBADORES_CONFIG` ni el archivo, que el broker informe la verificación activa, y que un
+  proceso principal comprometido (con el token de servicio de `app`) que pide `github.borrar_repo`
+  directo al broker sin firma reciba `403` y quede en el log del broker.
 - **Qué no cubre.** Es Docker en un solo host: en Kubernetes, el equivalente es una
   `NetworkPolicy` de egreso; en la nube, los grupos de seguridad. Tampoco aísla lo que el agente
   ejecute dentro de su contenedor (sandbox, SPEC-0005 D-03) ni limita la salida del propio
@@ -671,6 +700,7 @@ backend/
     inyeccion/       módulo 4: sesiones · contaminación · reglas de inspección · envoltorio
     aprobacion/      módulo 5: solicitudes · huella · boleto de un solo uso · aviso por webhook
     mcp/             servidor MCP: JSON-RPC · transporte · traducción al broker y al egreso web
+    firma/           firma de quien aprueba (SPEC-0014): WebAuthn · huella y desafío · aprobadores
   db/postgres/       migraciones NNN_nombre.sql; la app las aplica al arrancar
   tests/             unitarias con dobles; integración marcada `integracion`
 frontend/src/        React + TypeScript: página de estado y pantallas de los módulos
@@ -683,5 +713,6 @@ docker-compose.yml   app + broker + PostgreSQL local
 despliegue/           red-aislada/: agente encerrado + AgentGuard + broker + Postgres, y su verificación
                      red-aislada/referencia.yml: el agente de referencia con un modelo local (SPEC-0012)
                      red-aislada/opinion.yml: la segunda opinión con ese modelo (SPEC-0013)
+                     red-aislada/aprobadores.yml: el broker exige la passkey de quien aprueba (SPEC-0014)
                      openbao/: preparación del gestor de secretos de desarrollo (SPEC-0011)
 ```

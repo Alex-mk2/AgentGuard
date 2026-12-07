@@ -4,6 +4,8 @@ import type { Respuesta } from "./api/cliente.ts";
 import type { Cifra, Tono } from "./diseno.ts";
 import { plural } from "./diseno.ts";
 import { mensajeAcceso } from "./identidad.ts";
+import { leerVerificacion } from "./webauthn.ts";
+import type { EstadoVerificacion } from "./webauthn.ts";
 
 export interface AccionEstado {
   id: string;
@@ -53,6 +55,7 @@ export interface EstadoBroker {
   modo?: Modo; // ausente en una API anterior a SPEC-0010
   broker?: CanalBroker | null;
   fuente?: EstadoFuente | null; // ausente en una API anterior a SPEC-0011
+  aprobacion?: unknown; // SPEC-0014 E12; se lee con `leerVerificacion`
   acciones: AccionEstado[];
   agentes: AgenteEstado[];
   secretos: SecretoEstado[];
@@ -168,6 +171,47 @@ export function lecturaSecreto(estado: EstadoBroker, nombre: string): string | n
   const iso = estado.fuente?.tipo === "vault" ? estado.fuente.lecturas[nombre] : undefined;
   if (!iso || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(iso)) return null;
   return `leído ${iso.slice(11, 19)} UTC`;
+}
+
+/** SPEC-0014 E12: si el broker aparte exige la firma de quien aprueba. `null` en modo integrado
+ * (no hay un proceso aparte que verifique, E11) o si el broker no responde. */
+export function fichaAprobacion(estado: EstadoBroker): FichaModo | null {
+  if (estado.modo !== "aparte" || !estado.broker?.alcanzable) return null;
+  const verificacion = leerVerificacion(estado.aprobacion);
+  if (verificacion?.error) {
+    return {
+      texto: "Aprobadores inválidos",
+      tono: "bloquear",
+      detalle: `${verificacion.error}. El broker niega toda acción que siempre pide aprobación.`,
+    };
+  }
+  if (verificacion?.verificada) {
+    const cubre = verificacion.acciones_siempre;
+    return {
+      texto: "Aprobación verificada por el broker",
+      tono: "permitir",
+      detalle:
+        `${plural(verificacion.aprobadores, "aprobador", "aprobadores")} con passkey · ` +
+        (cubre.length ? `exige su firma en ${cubre.join(", ")}` : "ninguna acción siempre pide aprobación"),
+    };
+  }
+  return {
+    texto: "Aprobación sin firma",
+    tono: "neutro",
+    detalle:
+      "Sin APROBADORES_CONFIG el broker confía en el boleto del proceso principal. Con ella, exige la passkey de quien aprueba (SPEC-0014).",
+  };
+}
+
+/** SPEC-0014: esta acción pide la passkey de quien aprueba. */
+export function pideFirma(estado: EstadoBroker, accion: Pick<AccionEstado, "id">): boolean {
+  const verificacion = leerVerificacion(estado.aprobacion);
+  return verificacion?.verificada === true && verificacion.acciones_siempre.includes(accion.id);
+}
+
+/** Lo que la pantalla de aprobación usa para avisar si una passkey no está en el broker. */
+export function verificacionDe(estado: EstadoBroker | null): EstadoVerificacion | null {
+  return estado ? leerVerificacion(estado.aprobacion) : null;
 }
 
 // ---------- Presentación ----------

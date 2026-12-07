@@ -29,6 +29,7 @@ from app.egresos import (
     UrlInvalida,
     Valor,
 )
+from app.firma import EstadoVerificacion, FirmaAprobacion
 from app.secretos.canal import (
     PREFIJO,
     InformeBroker,
@@ -40,6 +41,7 @@ from app.secretos.canal import (
 from app.secretos.config import Accion
 from app.secretos.ejecutor import (
     AccionDesconocida,
+    AprobacionNoVerificada,
     BloqueadoEnBroker,
     BrokerNoDisponible,
     LimiteBroker,
@@ -104,12 +106,21 @@ class EjecutorRemoto:
     async def tiene_secreto(self, nombre: str) -> bool:
         return nombre in (await self.informe()).secretos
 
-    async def ejecutar(self, accion: Accion, valores: dict[str, Valor], agente: str) -> Resultado:
+    async def verificacion(self) -> EstadoVerificacion | None:
+        return (await self.informe()).aprobacion
+
+    async def ejecutar(
+        self,
+        accion: Accion,
+        valores: dict[str, Valor],
+        agente: str,
+        firma: FirmaAprobacion | None = None,
+    ) -> Resultado:
+        pedido: dict[str, Any] = {"agente": agente, "parametros": valores}
+        if firma is not None:
+            pedido["aprobacion"] = firma.model_dump(mode="json")
         respuesta = await self.pedir(
-            "POST",
-            f"{PREFIJO}/acciones/{accion.id}",
-            {"agente": agente, "parametros": valores},
-            accion.timeout_s + MARGEN_S,
+            "POST", f"{PREFIJO}/acciones/{accion.id}", pedido, accion.timeout_s + MARGEN_S
         )
         if respuesta.estado == 200:
             try:
@@ -118,20 +129,37 @@ class EjecutorRemoto:
             except (ValidationError, binascii.Error, ValueError):
                 raise BrokerNoDisponible() from None
             return Resultado(datos.estado, datos.cabeceras, cuerpo, datos.limpiado)
-        raise _error(respuesta)
+        error = _error(respuesta)
+        if isinstance(error, AprobacionNoVerificada):
+            # SPEC-0014 P-05: el broker pudo cambiar su APROBADORES_CONFIG; se vuelve a leer.
+            self._informe = None
+        raise error
 
     async def estado(self) -> dict[str, Any]:
         if self.cliente is None:
-            return {"secretos": [], "acciones": None, "error": self.error, "fuente": None}
+            return {
+                "secretos": [],
+                "acciones": None,
+                "error": self.error,
+                "fuente": None,
+                "aprobacion": None,
+            }
         try:
             informe = await self.informe()
         except BrokerNoDisponible:
-            return {"secretos": [], "acciones": None, "error": NO_DISPONIBLE, "fuente": None}
+            return {
+                "secretos": [],
+                "acciones": None,
+                "error": NO_DISPONIBLE,
+                "fuente": None,
+                "aprobacion": None,
+            }
         return {
             "secretos": informe.secretos,
             "acciones": informe.acciones,
             "error": informe.error,
             "fuente": informe.fuente.model_dump() if informe.fuente else None,
+            "aprobacion": informe.aprobacion.model_dump() if informe.aprobacion else None,
         }
 
     # Dependencia (SPEC-0001 D-01): `/health/dependencias`, nunca `/health`.
@@ -174,6 +202,9 @@ def _error(respuesta: RespuestaInterna) -> Exception:
         )
     if codigo == "destino_alterado":
         return DestinoAlterado()
+    if codigo == "aprobacion" and respuesta.estado == 403:
+        motivo = datos.get("motivo")
+        return AprobacionNoVerificada(motivo[:32] if isinstance(motivo, str) else "desconocido")
     if codigo == "externo" and respuesta.estado in (502, 504) and isinstance(detalle, str):
         return ErrorExterno(respuesta.estado, detalle)
     # token, sin_config, forma o algo inesperado: para el agente, el broker no está disponible.

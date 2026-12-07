@@ -43,8 +43,10 @@ class Almacen(Protocol):
         por: str,
         ahora: datetime,
         vence_boleto: datetime,
+        firma: dict[str, Any] | None = None,
     ) -> Solicitud | None:
-        """Solo una pendiente no vencida; si no, `None`. Borra los parámetros (E14)."""
+        """Solo una pendiente no vencida; si no, `None`. Borra los parámetros (E14). `firma`
+        solo al aprobar (SPEC-0014)."""
         ...
 
     async def consumir(
@@ -60,6 +62,10 @@ class Almacen(Protocol):
         id. Una sola vez por boleto y uno por llamada, aunque compitan dos llamadas iguales."""
         ...
 
+    async def tomar_firma(self, id_solicitud: str) -> dict[str, Any] | None:
+        """SPEC-0014: la firma de una solicitud ya usada, una sola vez (la borra al leerla)."""
+        ...
+
     async def vencer(self, ahora: datetime) -> int: ...
 
     async def cancelar_sesion(self, sesion: bytes) -> int: ...
@@ -69,7 +75,8 @@ class Almacen(Protocol):
 
 _COLUMNAS = (
     "id, agente, sesion, sesion_corta, destino, metodo, huella, motivo, origen, senales,"
-    " parametros, estado, nota, decidida_por, creada, vence, decidida, usada"
+    " parametros, estado, nota, decidida_por, creada, vence, decidida, usada, requiere_firma,"
+    " firma"
 )
 # Solo se interpola `_COLUMNAS`, una constante de este módulo; los valores van siempre como $n.
 _SELECT = f"SELECT {_COLUMNAS} FROM aprobaciones"  # nosec B608
@@ -77,12 +84,13 @@ _RETURNING = f" RETURNING {_COLUMNAS}"
 _INSERT = (
     f"INSERT INTO aprobaciones ({_COLUMNAS})"  # nosec B608
     " VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11::jsonb, $12, $13, $14,"
-    " $15, $16, $17, $18)"
+    " $15, $16, $17, $18, $19, $20::jsonb)"
     " ON CONFLICT (agente, sesion, huella) WHERE estado = 'pendiente' DO NOTHING" + _RETURNING
 )
 _DECIDIR = (
     "UPDATE aprobaciones SET estado = $2, nota = $3, decidida_por = $4, decidida = $5,"  # nosec B608
-    " vence = CASE WHEN $2 = 'aprobada' THEN $6 ELSE vence END, parametros = NULL"
+    " vence = CASE WHEN $2 = 'aprobada' THEN $6 ELSE vence END, parametros = NULL,"
+    " firma = CASE WHEN $2 = 'aprobada' THEN $7::jsonb ELSE NULL END"
     f" WHERE id = $1 AND estado = 'pendiente' AND vence > $5{_RETURNING}"
 )
 
@@ -90,6 +98,7 @@ _DECIDIR = (
 def _solicitud(fila: dict[str, Any]) -> Solicitud:
     senales = fila["senales"]
     parametros = fila["parametros"]
+    firma = fila["firma"]
     return Solicitud(
         id=fila["id"],
         agente=fila["agente"],
@@ -109,6 +118,8 @@ def _solicitud(fila: dict[str, Any]) -> Solicitud:
         decidida_por=fila["decidida_por"],
         decidida=fila["decidida"],
         usada=fila["usada"],
+        requiere_firma=fila["requiere_firma"],
+        firma=json.loads(firma) if isinstance(firma, str) else firma,
     )
 
 
@@ -153,6 +164,8 @@ class AlmacenPostgres:
             s.vence,
             s.decidida,
             s.usada,
+            s.requiere_firma,
+            None if s.firma is None else json.dumps(s.firma),
         )
         if fila is not None:
             return _solicitud(fila), True
@@ -196,6 +209,7 @@ class AlmacenPostgres:
         por: str,
         ahora: datetime,
         vence_boleto: datetime,
+        firma: dict[str, Any] | None = None,
     ) -> Solicitud | None:
         fila = await self.base.fetchrow(
             _DECIDIR,
@@ -205,6 +219,7 @@ class AlmacenPostgres:
             por,
             ahora,
             vence_boleto,
+            None if firma is None else json.dumps(firma),
         )
         return None if fila is None else _solicitud(fila)
 
@@ -242,9 +257,24 @@ class AlmacenPostgres:
         )
         return None if fila is None else str(fila["id"])
 
+    async def tomar_firma(self, id_solicitud: str) -> dict[str, Any] | None:
+        # FOR UPDATE: de dos lecturas simultáneas, la segunda ve la firma ya borrada.
+        fila = await self.base.fetchrow(
+            "UPDATE aprobaciones SET firma = NULL"
+            " FROM (SELECT id, firma FROM aprobaciones WHERE id = $1 AND estado = 'usada'"
+            " AND firma IS NOT NULL FOR UPDATE) AS previa"
+            " WHERE aprobaciones.id = previa.id AND aprobaciones.firma IS NOT NULL"
+            " RETURNING previa.firma",
+            id_solicitud,
+        )
+        if fila is None:
+            return None
+        firma = fila["firma"]
+        return json.loads(firma) if isinstance(firma, str) else dict(firma)
+
     async def vencer(self, ahora: datetime) -> int:
         resultado = await self.base.execute(
-            "UPDATE aprobaciones SET estado = 'vencida', parametros = NULL"
+            "UPDATE aprobaciones SET estado = 'vencida', parametros = NULL, firma = NULL"
             " WHERE estado IN ('pendiente', 'aprobada') AND vence <= $1",
             ahora,
         )
@@ -252,7 +282,7 @@ class AlmacenPostgres:
 
     async def cancelar_sesion(self, sesion: bytes) -> int:
         resultado = await self.base.execute(
-            "UPDATE aprobaciones SET estado = 'cancelada', parametros = NULL"
+            "UPDATE aprobaciones SET estado = 'cancelada', parametros = NULL, firma = NULL"
             " WHERE sesion = $1 AND estado IN ('pendiente', 'aprobada')",
             sesion,
         )

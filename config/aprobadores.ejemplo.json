@@ -1,0 +1,16 @@
+{
+  "rp_id": "localhost",
+  "origenes": ["http://localhost:8000"],
+  "aprobadores": [
+    {
+      "usuario": "aprobador",
+      "credenciales": [
+        {
+          "id": "aqsYGW1SU8cvJuBR6ADhe9KhaVq-qgLuVNBACWPU9tQ",
+          "algoritmo": -7,
+          "clave_publica": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE9eYddFcdkOGs0+Pef9Y54A81xhNReKYImgO6Js4K4S349cQYILnEUG7MXqylcBfU4p32tn+1K1ytDcGv0HPZWA=="
+        }
+      ]
+    }
+  ]
+}

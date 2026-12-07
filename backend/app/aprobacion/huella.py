@@ -1,18 +1,15 @@
-"""Huellas (SPEC-0006 E8, RF-04): lo que ata un boleto a una acción exacta y a una sesión."""
+"""Huellas (SPEC-0006 E8, RF-04): lo que ata un boleto a una acción exacta y a una sesión.
+
+`huella()` vive en `app.firma` desde SPEC-0014 (P-02): el broker la recalcula para verificar la
+firma de quien aprueba y no puede importar este módulo. Es la misma función.
+"""
 
 import hashlib
-import json
-from collections.abc import Mapping
-from typing import Any
 
+from app.firma import huella
 from app.inyeccion import Sesion
 
-
-def huella(datos: Mapping[str, Any]) -> bytes:
-    """SHA-256 del JSON canónico: claves ordenadas, sin espacios, UTF-8. La misma llamada da
-    siempre la misma huella, y cualquier valor distinto da otra."""
-    texto = json.dumps(datos, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return hashlib.sha256(texto.encode("utf-8")).digest()
+__all__ = ["huella", "huella_sesion"]
 
 
 def huella_sesion(sesion: Sesion) -> bytes:

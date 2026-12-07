@@ -66,12 +66,15 @@ services:
       # Los mismos archivos que `app` (el override de ejemplo los monta en los dos):
       # SECRETOS_CONFIG: /srv/config/acciones.json
       # EGRESOS_CONFIG: /srv/config/egresos.json
+      # SPEC-0014: la lista de aprobadores con sus passkeys, SOLO aquí (nunca en `app`):
+      # APROBADORES_CONFIG: /srv/config/aprobadores.json
     env_file:
       - path: .env.broker  # AGENTGUARD_BROKER_TOKEN y AGENTGUARD_SECRETO_<NOMBRE>
         required: false
     # volumes:
     #   - "./config/acciones.json:/srv/config/acciones.json:ro"
     #   - "./config/egresos.json:/srv/config/egresos.json:ro"
+    #   - "./config/aprobadores.json:/srv/config/aprobadores.json:ro"
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]

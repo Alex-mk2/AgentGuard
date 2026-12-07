@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from app.agentes import AVISO_ADMIN_OBSOLETO, Agente, RegistroAgentes
 from app.aprobacion import Motivo, Puerta, Rechazada
 from app.egresos import Bloqueado, ErrorExterno, Salida, decodificar_cuerpo
+from app.firma import EstadoVerificacion, FirmaAprobacion
 from app.inyeccion import Contencion, Contenida, Sesion
 from app.secretos.config import (
     ConfiguracionBroker,
@@ -30,6 +31,7 @@ from app.secretos.config import (
 )
 from app.secretos.ejecutor import (
     AccionDesconocida,
+    AprobacionNoVerificada,
     BloqueadoEnBroker,
     BrokerNoDisponible,
     Ejecutor,
@@ -51,6 +53,8 @@ auditoria = logging.getLogger("agentguard.secretos.auditoria")
 HOSTS_LOCALES = frozenset({"localhost", "127.0.0.1", "::1"})
 # SPEC-0010 E6: el broker aparte no respondió. Sin su dirección.
 NO_DISPONIBLE = "Secret Broker no disponible"
+# SPEC-0014: al agente le llega lo mismo que con un boleto no válido; el motivo, solo al log.
+APROBACION_NO_VERIFICADA = "Aprobación no válida para esta acción"
 # SPEC-0010 E4: permanente en modo integrado; no se puede apagar.
 AVISO_INTEGRADO = "Credenciales en el proceso principal: usa el broker aparte (SPEC-0010)."
 
@@ -179,6 +183,7 @@ class SecretBroker:
             raise ErrorBroker(503, NO_DISPONIBLE) from None
 
         inicio = time.perf_counter()
+        firma: FirmaAprobacion | None = None
         try:
             if motivo is not None or self.ejecutor.remoto:
                 # SPEC-0006 E3: lo que igual no saldría se bloquea antes de pedir aprobación. La
@@ -187,10 +192,18 @@ class SecretBroker:
                 # a revisar con lo suyo), así lo bloqueado ni viaja y queda en /egresos/estado.
                 await self.salida.revisar(construir(accion, valores, None), agente.id)
             if motivo is not None:
-                await self._aprobar(
-                    agente, sesion, accion.id, accion.metodo, valores, motivo, boleto, por_huella
+                firma = await self._aprobar(
+                    agente,
+                    sesion,
+                    accion.id,
+                    accion.metodo,
+                    valores,
+                    motivo,
+                    boleto,
+                    por_huella,
+                    await self._requiere_firma(accion.id, accion.aprobacion),
                 )
-            resultado = await self.ejecutor.ejecutar(accion, valores, agente.id)
+            resultado = await self.ejecutor.ejecutar(accion, valores, agente.id, firma)
         except SinSecreto:
             self._auditar(agente.id, accion.id, "503")
             raise ErrorBroker(503, "La acción no está disponible: falta su secreto") from None
@@ -200,6 +213,12 @@ class SecretBroker:
         except AccionDesconocida:
             self._auditar(agente.id, accion.id, "503-config", nivel=logging.WARNING)
             raise ErrorBroker(503, "La acción no está disponible") from None
+        except AprobacionNoVerificada as error:
+            # SPEC-0014 E1: el broker aparte no verificó la firma. El agente no ve el motivo.
+            self._auditar(
+                agente.id, accion.id, f"403-aprobacion-{error.motivo}", nivel=logging.WARNING
+            )
+            raise ErrorBroker(403, APROBACION_NO_VERIFICADA) from None
         except LimiteBroker as error:
             self._auditar(agente.id, accion.id, "429-broker", nivel=logging.WARNING)
             raise ErrorBroker(
@@ -254,11 +273,13 @@ class SecretBroker:
         motivo: Motivo,
         boleto: str | None,
         por_huella: bool = False,
-    ) -> None:
+        requiere_firma: bool = False,
+    ) -> FirmaAprobacion | None:
         """La huella lleva los valores ya validados: el reintento debe pedir exactamente lo
-        aprobado (E8). `Pendiente` sube hasta la ruta, que responde 202."""
+        aprobado (E8). `Pendiente` sube hasta la ruta, que responde 202. Devuelve la firma de
+        quien aprobó, si hubo (SPEC-0014 E9)."""
         try:
-            await self.puerta.exigir(
+            return await self.puerta.exigir(
                 agente.id,
                 sesion,
                 id_accion,
@@ -268,10 +289,34 @@ class SecretBroker:
                 motivo,
                 boleto,
                 por_huella,
+                requiere_firma,
             )
         except Rechazada as error:
             self._auditar(agente.id, id_accion, f"{error.codigo}-aprobacion", nivel=logging.WARNING)
             raise ErrorBroker(error.codigo, error.detalle) from None
+
+    async def verificacion(self) -> EstadoVerificacion | None:
+        """SPEC-0014 P-05: lo que informa el broker aparte. `None` en modo integrado, con un
+        broker anterior o si no responde (sin informe no se puede firmar)."""
+        try:
+            return await self.ejecutor.verificacion()
+        except BrokerNoDisponible:
+            return None
+
+    async def _requiere_firma(self, id_accion: str, aprobacion: str) -> bool:
+        """P-05: solo acciones `siempre` en modo aparte. Si el broker no responde, se pide (el
+        lado seguro: a lo sumo una firma de más); con un broker anterior o apagada, no."""
+        if not self.ejecutor.remoto or aprobacion != "siempre":
+            return False
+        try:
+            verificacion = await self.ejecutor.verificacion()
+        except BrokerNoDisponible:
+            return True
+        if verificacion is None:
+            return False
+        return verificacion.error is not None or (
+            verificacion.verificada and id_accion in verificacion.acciones_siempre
+        )
 
     def problema_notificador(self, id_accion: str) -> str | None:
         """SPEC-0006 E13: la acción de `notificar` debe existir, ser POST, no pedir aprobación y
@@ -334,6 +379,7 @@ class SecretBroker:
                 "modo": modo,
                 "broker": broker,
                 "fuente": fuente,
+                "aprobacion": informe.get("aprobacion"),
                 "acciones": [],
                 "agentes": [],
                 "secretos": [],
@@ -371,6 +417,8 @@ class SecretBroker:
             "modo": modo,
             "broker": broker,
             "fuente": fuente,
+            # SPEC-0014 E12: si el broker aparte verifica las aprobaciones; nunca claves.
+            "aprobacion": informe.get("aprobacion"),
             "acciones": [
                 {
                     "id": a.id,
