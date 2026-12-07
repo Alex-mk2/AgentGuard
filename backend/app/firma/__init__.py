@@ -10,6 +10,7 @@ from app.firma.aprobadores import (
     ConfiguracionAprobadoresInvalida,
     Credencial,
     cargar,
+    desde_config,
 )
 from app.firma.canonico import desafio, huella, instante
 from app.firma.modelos import (
@@ -66,6 +67,7 @@ __all__ = [
     "cargar_clave",
     "de_b64url",
     "desafio",
+    "desde_config",
     "huella",
     "instante",
     "verificar_asercion",

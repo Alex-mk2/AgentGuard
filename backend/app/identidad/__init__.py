@@ -15,6 +15,7 @@ from app.identidad.dependencias import (
     registrar,
     tiene_cookie,
 )
+from app.identidad.passkeys import AlmacenPasskeys, AlmacenPasskeysPostgres, Passkey, Passkeys
 from app.identidad.rutas import router
 from app.identidad.servicio import Identidad
 
@@ -22,9 +23,13 @@ __all__ = [
     "CABECERA_CSRF",
     "COOKIE",
     "ROLES",
+    "AlmacenPasskeys",
+    "AlmacenPasskeysPostgres",
     "AlmacenPersonas",
     "AlmacenPersonasPostgres",
     "Identidad",
+    "Passkey",
+    "Passkeys",
     "Persona",
     "Rol",
     "SinCache",

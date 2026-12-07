@@ -68,13 +68,13 @@
   cambios; informe sin llegar → `requiere_firma` verdadero. Depende de T13, T14 y T10.
 
 ## Passkeys del aprobador (H2)
-- [ ] **T16** `identidad/passkeys.py` y `identidad/rutas.py`: desafío de registro en memoria (5
+- [x] **T16** `identidad/passkeys.py` y `identidad/rutas.py`: desafío de registro en memoria (5
   min, por usuario), alta con `verificar_registro`, lista con el bloque para copiar, baja; solo
   aprobadores, CSRF, tope de 5 (E5, P-06). `almacen.py` con las consultas. Depende de T3 y T11.
-- [ ] **T17** `test_spec0014_passkeys.py`: alta válida por algoritmo, desafío ajeno o vencido,
+- [x] **T17** `test_spec0014_passkeys.py`: alta válida por algoritmo, desafío ajeno o vencido,
   origen distinto, clave ilegible, algoritmo que no calza, lector → `403`, tope, baja, el bloque
   pega tal cual en un `ConfiguracionAprobadores` válido. Depende de T16.
-- [ ] **T18** Integración (`-m integracion`): migración 003, consultas nuevas del almacén
+- [x] **T18** Integración (`-m integracion`): migración 003, consultas nuevas del almacén
   (firma guardada, devuelta y borrada al usar y al vencer) y de passkeys. Depende de T12 y T16.
 
 ## Frontend (H2, H4)
