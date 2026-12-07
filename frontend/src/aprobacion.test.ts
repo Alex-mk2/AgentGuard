@@ -15,6 +15,7 @@ import {
   nombreMotivo,
   parametrosVisibles,
   pendientes,
+  pideFirma,
   resumenBandeja,
   tiempoRestante,
   tonoEstado,
@@ -159,4 +160,32 @@ test("diseno_hora_de_la_decision_o_del_vencimiento", () => {
   assert.equal(horaDe({ decidida: local, vence: "x" }), "20:56");
   assert.equal(horaDe({ decidida: null, vence: new Date(2026, 10, 27, 9, 5).toISOString() }), "09:05");
   assert.equal(horaDe({ decidida: null, vence: "no-es-fecha" }), "—");
+});
+
+const FIRMA = { credencial: "c", autenticador: "a", cliente: "j", firma: "f", vence: "2026-12-07T15:05:00Z" };
+
+test("spec0014_e7_la_firma_va_solo_al_aprobar", () => {
+  assert.deepEqual(JSON.parse(cuerpoDecision("aprobar", " ok ", FIRMA)), { decision: "aprobar", nota: "ok", firma: FIRMA });
+  assert.deepEqual(JSON.parse(cuerpoDecision("negar", "", FIRMA)), { decision: "negar" });
+  assert.equal(pideFirma({ requiere_firma: true }), true);
+  assert.equal(pideFirma({ requiere_firma: false }), false);
+  assert.equal(pideFirma({}), false); // una API anterior a SPEC-0014
+});
+
+test("spec0014_e8_una_firma_rechazada_dice_por_que", () => {
+  const vencida = interpretarDecision({
+    tipo: "ok",
+    status: 422,
+    cuerpo: { detail: [{ loc: ["body", "firma"], msg: "x", type: "firma_vencida" }] },
+  });
+  assert.ok(!vencida.ok && vencida.error.includes("venció"));
+  const sinInforme = interpretarDecision({
+    tipo: "ok",
+    status: 503,
+    cuerpo: { detail: "El broker no informa la verificación de aprobaciones: no se puede firmar" },
+  });
+  assert.ok(!sinInforme.ok && sinInforme.error.includes("sigue pendiente"));
+  // Un 503 de la base sigue con el mensaje de siempre.
+  const base = interpretarDecision({ tipo: "ok", status: 503, cuerpo: { detail: "Servicio no disponible" } });
+  assert.ok(!base.ok && base.error.includes("no disponible"));
 });

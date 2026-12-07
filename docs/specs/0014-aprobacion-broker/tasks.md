@@ -78,10 +78,10 @@
   (firma guardada, devuelta y borrada al usar y al vencer) y de passkeys. Depende de T12 y T16.
 
 ## Frontend (H2, H4)
-- [ ] **T19** `src/webauthn.ts` + `webauthn.test.ts`: base64url ida y vuelta, opciones de
+- [x] **T19** `src/webauthn.ts` + `webauthn.test.ts`: base64url ida y vuelta, opciones de
   `create` y `get` desde las respuestas de la API, firma para enviar desde la aserción, bloque para
   copiar, mensajes por motivo (E8). `api/cliente.ts`: rutas nuevas.
-- [ ] **T20** `paginas/Aprobacion.tsx`: aprobar una `requiere_firma` pide la passkey (sin WebAuthn
+- [x] **T20** `paginas/Aprobacion.tsx`: aprobar una `requiere_firma` pide la passkey (sin WebAuthn
   o sin contexto seguro, lo dice); sección «Tu passkey de aprobación» para aprobadores (registrar,
   copiar el bloque, quitar). `paginas/Secretos.tsx`: estado de la verificación en el broker (E12).
   Depende de T19, T13, T14 y T16.

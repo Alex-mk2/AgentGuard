@@ -17,6 +17,7 @@ import {
   nombreMotivo,
   parametrosVisibles,
   pendientes,
+  pideFirma,
   resumenBandeja,
   tiempoRestante,
   tonoEstado,
@@ -25,6 +26,8 @@ import type { Decision, EstadoAprobacion, Solicitud } from "../aprobacion.ts";
 import { puedeDecidir } from "../identidad.ts";
 import type { Persona } from "../identidad.ts";
 import { nombreRegla } from "../inyeccion.ts";
+import type { FirmaDecision } from "../webauthn.ts";
+import { firmarSolicitud, TuPasskey } from "./TuPasskey.tsx";
 
 /** Bandeja de aprobación humana (SPEC-0006 E5–E7, E15). Carga con la sesión de la persona (SPEC-0009). */
 export function Aprobacion({ persona }: { persona: Persona }) {
@@ -51,9 +54,12 @@ export function Aprobacion({ persona }: { persona: Persona }) {
     setError(lista.ok ? null : lista.error);
   }
 
-  async function decidir(id: string, decision: Decision, nota: string): Promise<string | null> {
+  async function decidir(id: string, decision: Decision, nota: string, firma?: FirmaDecision): Promise<string | null> {
     const resultado = interpretarDecision(
-      await enviar(`/aprobacion/solicitudes/${encodeURIComponent(id)}/decision`, cuerpoDecision(decision, nota)),
+      await enviar(
+        `/aprobacion/solicitudes/${encodeURIComponent(id)}/decision`,
+        cuerpoDecision(decision, nota, firma),
+      ),
     );
     await cargar();
     return resultado.ok ? null : resultado.error;
@@ -103,6 +109,8 @@ export function Aprobacion({ persona }: { persona: Persona }) {
           </Vacio>
         )
       )}
+
+      {puedeDecidir(persona) && <TuPasskey />}
     </>
   );
 }
@@ -110,7 +118,7 @@ export function Aprobacion({ persona }: { persona: Persona }) {
 interface PropsBandeja {
   solicitudes: Solicitud[];
   estado: EstadoAprobacion | null;
-  decidir: (id: string, decision: Decision, nota: string) => Promise<string | null>;
+  decidir: (id: string, decision: Decision, nota: string, firma?: FirmaDecision) => Promise<string | null>;
   decide: boolean;
 }
 
@@ -209,9 +217,23 @@ function TarjetaPendiente({
   const parametros = parametrosVisibles(solicitud.parametros);
   const idNota = `nota-${solicitud.id}`;
 
+  const conFirma = pideFirma(solicitud);
+
   async function responder(decision: Decision) {
     setEnviando(true);
-    setError(await decidir(solicitud.id, decision, nota));
+    setError(null);
+    let firma: FirmaDecision | undefined;
+    if (decision === "aprobar" && conFirma) {
+      // SPEC-0014 E7, E8: sin la firma la solicitud sigue pendiente y se dice por qué.
+      const firmada = await firmarSolicitud(solicitud.id);
+      if (!firmada.ok) {
+        setError(firmada.error);
+        setEnviando(false);
+        return;
+      }
+      firma = firmada.valor;
+    }
+    setError(await decidir(solicitud.id, decision, nota, firma));
     setEnviando(false);
   }
 
@@ -231,6 +253,7 @@ function TarjetaPendiente({
         <Ficha tono="neutro">
           sesión <span className="mono">{solicitud.sesion}</span>
         </Ficha>
+        {conFirma && <Ficha tono="marca">el broker exige tu passkey</Ficha>}
       </p>
 
       {esRiesgosa(solicitud) && (
@@ -276,7 +299,7 @@ function TarjetaPendiente({
           onChange={(evento) => setNota(evento.target.value)}
         />
         <button type="button" className="aprobar" disabled={enviando} onClick={() => void responder("aprobar")}>
-          Aprobar una vez
+          {conFirma ? "Aprobar con passkey" : "Aprobar una vez"}
         </button>
         <button type="button" className="negar" disabled={enviando} onClick={() => void responder("negar")}>
           Negar

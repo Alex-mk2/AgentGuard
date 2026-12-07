@@ -1,7 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { estadoAccion, fichaFuente, fichaModo, interpretarEstado, lecturaSecreto, resumen } from "./secretos.ts";
+import {
+  estadoAccion,
+  fichaAprobacion,
+  fichaFuente,
+  fichaModo,
+  interpretarEstado,
+  lecturaSecreto,
+  pideFirma,
+  resumen,
+  verificacionDe,
+} from "./secretos.ts";
 import type { EstadoBroker, EstadoFuente } from "./secretos.ts";
 
 const ESTADO: EstadoBroker = {
@@ -132,4 +142,43 @@ test("spec0011_e11_ultima_lectura_por_secreto", () => {
   assert.equal(lecturaSecreto(estado, "eco_key"), null);
   assert.equal(lecturaSecreto(ESTADO, "github_token"), null);
   assert.equal(lecturaSecreto({ ...estado, fuente: { ...GESTOR, lecturas: { github_token: "<b>x</b>" } } }, "github_token"), null);
+});
+
+const VERIFICADA = {
+  verificada: true,
+  error: null,
+  rp_id: "localhost",
+  origenes: ["http://localhost:8000"],
+  aprobadores: 2,
+  credenciales: ["c".repeat(22)],
+  acciones_siempre: ["github.borrar_repo"],
+};
+const APARTE: EstadoBroker = { ...ESTADO, modo: "aparte", broker: { alcanzable: true, error: null } };
+
+test("spec0014_e12_ficha_de_la_aprobacion_verificada", () => {
+  const ficha = fichaAprobacion({ ...APARTE, aprobacion: VERIFICADA });
+  assert.equal(ficha?.tono, "permitir");
+  assert.ok(ficha?.detalle.includes("2 aprobadores") && ficha.detalle.includes("github.borrar_repo"));
+  assert.equal(pideFirma({ ...APARTE, aprobacion: VERIFICADA }, { id: "github.borrar_repo" }), true);
+  assert.equal(pideFirma({ ...APARTE, aprobacion: VERIFICADA }, { id: "github.crear_issue" }), false);
+  assert.deepEqual(verificacionDe({ ...APARTE, aprobacion: VERIFICADA }), VERIFICADA);
+
+  const invalida = fichaAprobacion({
+    ...APARTE,
+    aprobacion: { ...VERIFICADA, verificada: false, error: "APROBADORES_CONFIG inválido" },
+  });
+  assert.equal(invalida?.tono, "bloquear");
+  assert.ok(invalida?.detalle.includes("niega"));
+
+  const apagada = fichaAprobacion({ ...APARTE, aprobacion: { ...VERIFICADA, verificada: false, aprobadores: 0 } });
+  assert.equal(apagada?.texto, "Aprobación sin firma");
+  // Un broker anterior a SPEC-0014 no informa el bloque: lo mismo que apagada.
+  assert.equal(fichaAprobacion(APARTE)?.texto, "Aprobación sin firma");
+  assert.equal(pideFirma(APARTE, { id: "github.borrar_repo" }), false);
+});
+
+test("spec0014_e11_sin_ficha_en_modo_integrado_o_sin_broker", () => {
+  assert.equal(fichaAprobacion({ ...ESTADO, modo: "integrado", aprobacion: VERIFICADA }), null);
+  assert.equal(fichaAprobacion({ ...APARTE, broker: { alcanzable: false, error: "x" }, aprobacion: null }), null);
+  assert.equal(verificacionDe(null), null);
 });

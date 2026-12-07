@@ -4,6 +4,8 @@ import type { Respuesta } from "./api/cliente.ts";
 import type { Cifra, Tono } from "./diseno.ts";
 import { nombreOrigen } from "./inyeccion.ts";
 import { mensajeAcceso } from "./identidad.ts";
+import { detalleTexto, mensajeFirma, tipoError } from "./webauthn.ts";
+import type { FirmaDecision } from "./webauthn.ts";
 
 export type { Cifra, Tono };
 
@@ -26,6 +28,7 @@ export interface Solicitud {
   vence: string;
   decidida: string | null;
   usada: string | null;
+  requiere_firma?: boolean; // SPEC-0014: aprobarla pide la passkey; ausente en una API anterior
 }
 
 export interface EstadoAprobacion {
@@ -98,10 +101,20 @@ export function resumenBandeja(solicitudes: readonly Solicitud[]): string {
   return `${cantidad} ${cantidad === 1 ? "solicitud pendiente" : "solicitudes pendientes"}`;
 }
 
-/** El cuerpo de E6. La nota es opcional y se recorta: el backend rechaza más de 500 caracteres. */
-export function cuerpoDecision(decision: Decision, nota: string): string {
+/** El cuerpo de E6. La nota es opcional y se recorta: el backend rechaza más de 500 caracteres.
+ * SPEC-0014 E7: al aprobar una que pide firma, va la firma de la passkey. */
+export function cuerpoDecision(decision: Decision, nota: string, firma?: FirmaDecision): string {
   const limpia = nota.trim().slice(0, MAX_NOTA);
-  return JSON.stringify(limpia ? { decision, nota: limpia } : { decision });
+  return JSON.stringify({
+    decision,
+    ...(limpia ? { nota: limpia } : {}),
+    ...(firma && decision === "aprobar" ? { firma } : {}),
+  });
+}
+
+/** SPEC-0014 E7: aprobar esta solicitud pide la passkey (negar, nunca). */
+export function pideFirma(solicitud: Pick<Solicitud, "requiere_firma">): boolean {
+  return solicitud.requiere_firma === true;
 }
 
 function sinRespuesta<T>(respuesta: Respuesta): Resultado<T> | null {
@@ -138,6 +151,15 @@ export function interpretarEstado(respuesta: Respuesta): Resultado<EstadoAprobac
 }
 
 export function interpretarDecision(respuesta: Respuesta): Resultado<Solicitud> {
+  if (respuesta.tipo === "ok" && respuesta.status === 503) {
+    // SPEC-0014: sin informe del broker no se puede firmar; lo dice el backend.
+    const detalle = detalleTexto(respuesta.cuerpo);
+    if (detalle?.includes("broker")) return { ok: false, error: `${detalle}. La solicitud sigue pendiente.` };
+  }
+  if (respuesta.tipo === "ok" && respuesta.status === 422) {
+    // SPEC-0014 E8: la firma no pasó; la solicitud sigue pendiente. Nunca detalles de la firma.
+    return { ok: false, error: mensajeFirma(tipoError(respuesta.cuerpo)) };
+  }
   const fallo = sinRespuesta<Solicitud>(respuesta);
   if (fallo) return fallo;
   if (respuesta.tipo === "ok" && respuesta.status === 409) {

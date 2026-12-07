@@ -5,10 +5,12 @@ import { Actualizar, Cifras, Esqueleto, Ficha, TituloPagina, Vacio } from "../co
 import {
   cifrasBroker,
   estadoAccion,
+  fichaAprobacion,
   fichaFuente,
   fichaModo,
   interpretarEstado,
   lecturaSecreto,
+  pideFirma,
   resumen,
   tonoAccion,
 } from "../secretos.ts";
@@ -83,6 +85,7 @@ export function Secretos() {
 function VistaEstado({ estado, mcp }: { estado: EstadoBroker; mcp: EstadoMcp | null }) {
   const modo = fichaModo(estado);
   const fuente = fichaFuente(estado);
+  const aprobacion = fichaAprobacion(estado);
   return (
     <div role="status" aria-label={resumen(estado)}>
       {modo && (
@@ -93,6 +96,11 @@ function VistaEstado({ estado, mcp }: { estado: EstadoBroker; mcp: EstadoMcp | n
       {fuente && (
         <p className="modo-broker">
           <Ficha tono={fuente.tono}>{fuente.texto}</Ficha> <span className="suave">{fuente.detalle}</span>
+        </p>
+      )}
+      {aprobacion && (
+        <p className="modo-broker">
+          <Ficha tono={aprobacion.tono}>{aprobacion.texto}</Ficha> <span className="suave">{aprobacion.detalle}</span>
         </p>
       )}
       {estado.error && <p className="error">{estado.error}</p>}
@@ -140,6 +148,7 @@ function VistaEstado({ estado, mcp }: { estado: EstadoBroker; mcp: EstadoMcp | n
                       </td>
                       <td>
                         <Ficha tono={tonoAccion(accion)}>{estadoAccion(accion)}</Ficha>
+                        {pideFirma(estado, accion) && <Ficha tono="marca">pide passkey</Ficha>}
                       </td>
                     </tr>
                   ))}
