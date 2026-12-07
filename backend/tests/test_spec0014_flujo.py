@@ -184,7 +184,12 @@ def test_spec0014_flujo_rest(
     ana: Autenticador,
     modo_broker: str,
     caplog: pytest.LogCaptureFixture,
+    request: pytest.FixtureRequest,
 ) -> None:
+    # SPEC-0015 (cambio intencional, T7 a T11): el broker ya no acepta la firma hecha en el
+    # dashboard (RF-03). Este recorrido se reescribe con la firma en la página en T17.
+    if modo_broker == "aparte":
+        request.applymarker(pytest.mark.xfail(strict=True, reason="SPEC-0015: se reescribe en T17"))
     sesion = abrir(cliente)
     id_solicitud = pendiente(cliente, sesion)
     assert fila(cliente, id_solicitud)["requiere_firma"] is _aparte(modo_broker)
@@ -203,8 +208,16 @@ def test_spec0014_flujo_rest(
 
 
 def test_spec0014_e9_flujo_mcp_por_huella(
-    cliente: TestClient, api: ApiFalsa, ana: Autenticador, modo_broker: str
+    cliente: TestClient,
+    api: ApiFalsa,
+    ana: Autenticador,
+    modo_broker: str,
+    request: pytest.FixtureRequest,
 ) -> None:
+    # SPEC-0015 (cambio intencional, T7 a T11): el broker ya no acepta la firma hecha en el
+    # dashboard (RF-03). Este recorrido se reescribe con la firma en la página en T17.
+    if modo_broker == "aparte":
+        request.applymarker(pytest.mark.xfail(strict=True, reason="SPEC-0015: se reescribe en T17"))
     mcp = ClienteMcp(cliente)
     resultado = mcp.llamar("github__borrar_repo", PARAMETROS)
     id_solicitud = str(metadatos(resultado)["aprobacion"]["id"])

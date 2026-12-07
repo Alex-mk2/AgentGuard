@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from app.broker import ConfigBroker, crear_app_broker
 from app.broker.limite import Limite
-from tests.broker_util import TOKEN_SERVICIO
+from tests.broker_util import TOKEN_SERVICIO, URL_CANAL
 from tests.egresos_util import ResolutorFalso, escribir_egresos
 from tests.secretos_util import CONFIG, ECO_KEY, SECRETO, ApiFalsa, config, escribir
 
@@ -48,7 +48,7 @@ def armar(
         egresos_config=escribir_egresos(tmp_path) if con_egresos else None,
     )
     app = crear_app_broker(ajustes, entorno or entorno_broker(), api.transporte, ResolutorFalso())
-    return TestClient(app, raise_server_exceptions=False)
+    return TestClient(app, raise_server_exceptions=False, base_url=URL_CANAL)
 
 
 @pytest.fixture
@@ -211,7 +211,7 @@ def test_spec0010_falta_el_secreto_503(tmp_path: Path, api: ApiFalsa) -> None:
 
 def test_spec0010_sin_configuracion_503(api: ApiFalsa) -> None:
     app = crear_app_broker(ConfigBroker(), entorno_broker(), api.transporte, ResolutorFalso())
-    with TestClient(app) as broker:
+    with TestClient(app, base_url=URL_CANAL) as broker:
         respuesta = broker.post(ACCION, json=PEDIDO, headers=CON_TOKEN)
         estado = broker.get("/interno/v1/estado", headers=CON_TOKEN).json()
     assert respuesta.status_code == 503

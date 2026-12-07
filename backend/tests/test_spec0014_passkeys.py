@@ -255,8 +255,13 @@ def test_spec0014_registrar_y_aprobar_con_esa_passkey(
     tmp_path: Path,
     almacen: AlmacenPasskeysMemoria,
     modo_broker: str,
+    request: pytest.FixtureRequest,
 ) -> None:
     """Lo que hará Alex en T24, sin navegador: registrar, copiar el bloque al broker, aprobar."""
+    # SPEC-0015 (cambio intencional, T7 a T11): el broker ya no acepta la firma hecha en el
+    # dashboard (RF-03). El registro pasa a la página del broker; esta prueba se retira en T16.
+    if modo_broker == "aparte":
+        request.applymarker(pytest.mark.xfail(strict=True, reason="SPEC-0015: se retira en T16"))
     if modo_broker != "aparte":
         pytest.skip("solo el broker aparte verifica")
     ana = Autenticador(-257, usuario="ana")

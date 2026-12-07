@@ -28,22 +28,22 @@
   Depende de T4 y T5.
 
 ## El broker: canal y página (H1, H3, H4)
-- [ ] **T7** `secretos/canal.py`: `PedidoAnuncio`, `EstadoAnuncio`, `PedidoAccion.solicitud` en vez
+- [x] **T7** `secretos/canal.py`: `PedidoAnuncio`, `EstadoAnuncio`, `PedidoAccion.solicitud` en vez
   de `aprobacion`; `InformeBroker.aprobacion` con el estado nuevo. Depende de T3.
-- [ ] **T8** `broker/servicio.py`: carga de `Anuncios` y `Registro`; `POST/GET
+- [x] **T8** `broker/servicio.py`: carga de `Anuncios` y `Registro`; `POST/GET
   /interno/v1/anuncios`; `ejecutar` consume el anuncio en las `siempre` (mismo orden que P-08 de
   SPEC-0014); `/estado` con los contadores; auditoría de anuncios rechazados (E12). Depende de T4
   y T7.
-- [ ] **T9** `broker/pagina.py`: la app de la página (API `/pagina/v1`, `GET /firmar`, `/registro`
+- [x] **T9** `broker/pagina.py`: la app de la página (API `/pagina/v1`, `GET /firmar`, `/registro`
   y `/assets/<nombre>` desde `dist-firma`, cabeceras de P-11, `Origin` y `Content-Type` en los POST,
   límite de 60 por minuto, errores sin el valor, auditoría de firmas y registros), y
   `broker/despacho.py` (reparte por `scope["server"][1]`, otro puerto `404`, el ciclo de vida va al
   canal). `crear_app_broker` devuelve el despacho y expone las dos apps para las pruebas
   (P-01, P-10). Depende de T5 y T8.
-- [ ] **T10** `arranque.py` y `broker/__main__.py`: un segundo socket con `FIRMA_PUERTO` (8002 por
+- [x] **T10** `arranque.py` y `broker/__main__.py`: un segundo socket con `FIRMA_PUERTO` (8002 por
   defecto), los dos en el mismo `uvicorn.Server`; el principal sigue con uno. Prueba de
   `puerto`/sockets sin red real. Depende de T9.
-- [ ] **T11** `test_spec0015_broker.py`, contra el broker en `ASGITransport` (canal en `:8001`,
+- [x] **T11** `test_spec0015_broker.py`, contra el broker en `ASGITransport` (canal en `:8001`,
   página en `:8002`): anuncio feliz, duplicado y cada rechazo; página con un anuncio (texto, sin
   HTML), CSP y cabeceras, `Origin` ajeno y `Content-Type` → `403`/`415`, estáticos sin rutas
   (`../`), límite; el canal en el puerto de la página y la página en el del canal → `404`;
@@ -118,6 +118,16 @@
   `EstadoVerificacion.origenes` se quedan hasta la tarea que quita su último uso (T8–T13), así la
   suite completa corre entre tareas. `CredencialConfig` suma un `nombre` opcional: el que la
   persona le dio al registrarla en la página.
+- **Ajuste al implementar (T7–T11):**
+  - `PedidoAccion.aprobacion` se queda, ignorada por el broker, hasta que `remoto.py` deja de
+    mandarla (T12).
+  - `crear_app_broker` devuelve el `Despacho`, así que las pruebas hablan con el canal con el
+    puerto en la URL (`broker_util.URL_BROKER`, `:8001`).
+  - Anunciar no usa el límite de acciones del broker (no toca ninguna credencial); lo acotan los
+    topes de `Anuncios`.
+  - Los tres recorridos de punta a punta de SPEC-0014 que firman en el dashboard quedan como
+    `xfail` estricto en modo aparte: los reescribe T17 y el de passkeys se retira en T16.
+  - La prueba de latencia pasa a `test_spec0015_broker.py` (firmar y consumir).
 - **(Plan original) El árbol no compila entre T3 y T15:** quitar `FirmaDecision`/`FirmaAprobacion` rompe a
   `canal`, `remoto`, `puerta`, `rutas` e `identidad` hasta que cada uno se ajusta. Se implementan
   seguidas y se corre la suite completa al cerrar T15; las pruebas de cada tarea corren por

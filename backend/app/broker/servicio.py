@@ -17,6 +17,11 @@ exige la firma WebAuthn de un aprobador que él conoce, sobre la huella que él 
 valores validados. Así un proceso principal comprometido no la ejecuta sin una persona. Sin el
 archivo, todo sigue como antes y se avisa; con uno inválido, toda `siempre` se niega.
 
+SPEC-0015: la firma ya no pasa por el principal. Él **anuncia** la solicitud (`/anuncios`), la
+persona la firma en la página del broker (`app.broker.pagina`, en su propio puerto) y al ejecutar
+el principal manda solo el id: el broker consume el anuncio firmado. `crear_app_broker` devuelve el
+despacho que reparte cada socket a su app (P-01).
+
 Los errores llevan `codigo`, para que el proceso principal responda lo mismo que en modo integrado
 (E5), y nunca el valor recibido.
 """
@@ -32,15 +37,19 @@ from collections.abc import AsyncIterator, Mapping, MutableMapping
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 
 from fastapi import Body, Depends, FastAPI, Header
 from fastapi import Path as Ruta
 from fastapi.responses import JSONResponse
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.broker.despacho import Despacho
 from app.broker.limite import Limite
+from app.broker.pagina import crear_app_pagina
 from app.core import version
+from app.core.config import RAIZ_REPO
 from app.core.errores import registrar_manejadores
 from app.core.registro import configurar_logging
 from app.core.tope import TopePeticion
@@ -55,8 +64,12 @@ from app.egresos import (
     limpiar,
 )
 from app.firma import (
+    PATRON_SOLICITUD,
+    AnuncioRechazado,
+    Anuncios,
     ConfiguracionAprobadoresInvalida,
     FirmaInvalida,
+    Registro,
     Verificador,
     cargar,
     huella,
@@ -68,12 +81,14 @@ from app.secretos import (
     ConfiguracionVaultInvalida,
     DestinoAlterado,
     EjecutorLocal,
+    EstadoAnuncio,
     FuenteEntorno,
     FuenteSinGestor,
     FuenteVault,
     InformeBroker,
     ParametrosInvalidos,
     PedidoAccion,
+    PedidoAnuncio,
     PedidoContiene,
     PedidoLimpiar,
     RespuestaEjecucion,
@@ -92,6 +107,7 @@ logger = logging.getLogger("agentguard.broker")
 auditoria = logging.getLogger("agentguard.broker.auditoria")
 
 PUERTO = 8001
+PUERTO_FIRMA = 8002  # SPEC-0015 P-01: la página de firma, en su propio socket
 # El cuerpo a limpiar llega en base64 dentro de JSON (P-04).
 MAX_BYTES_PETICION = 2 * 1_048_576
 # `/filtrar` lo dispara cada egreso web: cupo aparte y más amplio que el de las acciones (P-06).
@@ -111,6 +127,11 @@ class ConfigBroker(BaseSettings):
     secretos_fuente: Literal["entorno", "vault"] = "entorno"
     secretos_vault_config: Path | None = None
     aprobadores_config: Path | None = None  # SPEC-0014
+    # SPEC-0015 P-01: los mismos puertos que abre el arranque (`PORT`, `FIRMA_PUERTO`); el
+    # despacho reparte por el socket que recibió cada conexión.
+    port: int = Field(default=PUERTO, ge=1, le=65535)
+    firma_puerto: int = Field(default=PUERTO_FIRMA, ge=1, le=65535)
+    firma_dist: Path = RAIZ_REPO / "frontend" / "dist-firma"  # el build de la página (P-10)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
 
@@ -135,10 +156,14 @@ def crear_app_broker(
     transporte_saliente: Transporte | None = None,
     resolutor: Resolutor | None = None,
     transporte_vault: TransporteInterno | None = None,
-) -> FastAPI:
-    """Sin argumentos, lo real (lo llama uvicorn). Sin token válido no arranca: falla cerrado."""
+) -> Despacho:
+    """Sin argumentos, lo real (lo llama uvicorn). Sin token válido no arranca: falla cerrado.
+    Devuelve el despacho; `.canal` y `.pagina` son las dos apps (para las pruebas)."""
     config = config or ConfigBroker()
     configurar_logging(config.log_level)
+    if config.port == config.firma_puerto:
+        logger.error("El broker no arranca: PORT y FIRMA_PUERTO deben ser distintos")
+        raise SystemExit("El broker no arranca: PORT y FIRMA_PUERTO deben ser distintos")
     entorno = os.environ if entorno is None else entorno
     try:
         token = leer_token(entorno)
@@ -162,6 +187,7 @@ def crear_app_broker(
         logger.error("Broker sin acciones: %s", error_config)
     fuente = _crear_fuente(config, entorno, acciones, transporte_vault)
     verificador = _crear_verificador(config.aprobadores_config)
+    anuncios, registro = Anuncios(verificador), Registro(verificador)
     ejecutor = EjecutorLocal(fuente, salida)
     por_minuto = acciones.broker.max_por_minuto if acciones else 1
     limite = Limite(por_minuto)
@@ -191,6 +217,7 @@ def crear_app_broker(
     app.add_middleware(TopePeticion, maximo=MAX_BYTES_PETICION)
     app.state.fuente_secretos = fuente  # para las pruebas de rotación (SPEC-0011)
     app.state.verificador = verificador  # para las pruebas de SPEC-0014
+    app.state.anuncios = anuncios  # y las de SPEC-0015
 
     async def autorizado(authorization: Annotated[str | None, Header()] = None) -> None:
         if not token_coincide(token, authorization):
@@ -233,12 +260,13 @@ def crear_app_broker(
             _auditar(pedido.agente, accion.id, "422")
             return _error(422, "parametros", error.errores)
         # SPEC-0014 P-08: después de validar (la huella lleva los valores) y antes de ejecutar (una
-        # `siempre` sin firma no revela si su secreto está cargado).
+        # `siempre` sin firma no revela si su secreto está cargado). SPEC-0015 E8: la firma es la
+        # que el broker guardó al firmar en su página; del principal llega solo el id.
         aprobador: str | None = None
         if accion.aprobacion == "siempre" and verificador.activo:
             datos = {"accion": accion.id, "metodo": accion.metodo, "valores": dict(valores)}
             try:
-                aprobador = verificador.verificar(pedido.aprobacion, huella(datos), pedido.agente)
+                aprobador = anuncios.consumir(pedido.solicitud, pedido.agente, huella(datos))
             except FirmaInvalida as error:
                 _auditar(
                     pedido.agente,
@@ -289,6 +317,56 @@ def crear_app_broker(
                 limpiado=resultado.limpiado,
             ).model_dump()
         )
+
+    @app.post(f"{PREFIJO_CANAL}/anuncios/{{id_accion}}", dependencies=con_token)
+    async def anunciar(
+        id_accion: Annotated[str, Ruta(max_length=128)],
+        cuerpo: Annotated[Any, Body()] = None,
+    ) -> JSONResponse:
+        """SPEC-0015 E1, P-03: el broker valida con **su** configuración lo que se va a mostrar y
+        firmar. Sin el límite de acciones: anunciar no usa ninguna credencial, y los topes de
+        `Anuncios` acotan la memoria."""
+        try:
+            pedido = PedidoAnuncio.model_validate(cuerpo)
+        except ValidationError:
+            return _invalido()
+        if acciones is None:
+            return _error(503, "sin_config", "El broker no tiene acciones configuradas")
+        accion = acciones.accion(id_accion)
+        if accion is None:
+            _auditar(pedido.agente, id_accion[:64], "anuncio-404", nivel=logging.WARNING)
+            return _error(404, "desconocida", "Acción desconocida")
+        if accion.aprobacion != "siempre":
+            _auditar(pedido.agente, accion.id, "anuncio-422-no-siempre", nivel=logging.WARNING)
+            return _error(422, "no_siempre", "La acción no pide firma: no se anuncia")
+        try:
+            valores = validar_parametros(accion, pedido.parametros)
+        except ParametrosInvalidos as error:
+            _auditar(pedido.agente, accion.id, "anuncio-422", nivel=logging.WARNING)
+            return _error(422, "parametros", error.errores)
+        try:
+            nuevo = anuncios.anunciar(
+                pedido.solicitud,
+                pedido.agente,
+                accion.id,
+                accion.metodo,
+                valores,
+                pedido.vence,
+                host=urlsplit(accion.url).hostname or "",
+                descripcion=accion.descripcion,
+            )
+        except AnuncioRechazado as error:
+            _auditar(pedido.agente, accion.id, f"anuncio-{error.motivo}", nivel=logging.WARNING)
+            return _rechazo_anuncio(error)
+        if nuevo:
+            _auditar(pedido.agente, accion.id, "anuncio")
+        return JSONResponse({"nuevo": nuevo}, status_code=201 if nuevo else 200)
+
+    @app.get(f"{PREFIJO_CANAL}/anuncios/{{solicitud}}", dependencies=con_token)
+    async def anuncio(solicitud: Annotated[str, Ruta(pattern=PATRON_SOLICITUD)]) -> JSONResponse:
+        """SPEC-0015 E6: el principal pregunta antes de aprobar. Solo quién firmó."""
+        conocida, firmante = anuncios.firmante(solicitud)
+        return JSONResponse(EstadoAnuncio(conocida=conocida, firmante=firmante).model_dump())
 
     @app.post(f"{PREFIJO_CANAL}/filtrar", dependencies=con_token)
     async def filtrar(cuerpo: Annotated[Any, Body()] = None) -> JSONResponse:
@@ -343,7 +421,7 @@ def crear_app_broker(
                 max_por_minuto=limite.por_minuto,
                 error=error_config,
                 fuente=fuente.estado(),
-                aprobacion=verificador.estado(
+                aprobacion=anuncios.estado(
                     a.id
                     for a in (acciones.acciones if acciones else [])
                     if a.aprobacion == "siempre"
@@ -351,7 +429,21 @@ def crear_app_broker(
             ).model_dump()
         )
 
-    return app
+    pagina = crear_app_pagina(anuncios, registro, config.firma_dist)
+    return Despacho(app, pagina, config.port, config.firma_puerto)
+
+
+def _rechazo_anuncio(error: AnuncioRechazado) -> JSONResponse:
+    """Contrato de P-03. Ningún rechazo trae los datos recibidos."""
+    if error.motivo == "distinto":
+        return _error(409, "anuncio_distinto", "Ya hay un anuncio con ese id y otros datos")
+    if error.motivo == "tope":
+        return _error(429, "limite", "El broker tiene demasiados anuncios pendientes")
+    if error.motivo == "vencido":
+        return _error(422, "vencido", "La solicitud ya venció")
+    return _error(
+        403, "aprobacion", "La verificación de aprobaciones no es válida", motivo="config"
+    )
 
 
 def _crear_fuente(
