@@ -30,7 +30,7 @@ opcional y explícita, porque envía a un tercero el contenido que leyó el agen
 | Orden | Spec | Qué resuelve | Tamaño | Origen |
 |---|---|---|---|---|
 | 6 | **[SPEC-0012 — Agente de referencia con LLM y batería de ataques](0012-agente-referencia/spec.md)** · hecha (PR #29) | Un agente real conectado por MCP que lee la web, crea issues y publica, más inyecciones armadas en páginas, respuestas de APIs y documentos. Demuestra de punta a punta que la sesión se contamina, que la acción pide aprobación y que el secreto nunca llega al modelo. Requiere la SPEC-0007. | Medio | — |
-| 7 | **[SPEC-0013 — LLM como segunda opinión](0013-segunda-opinion/spec.md)** · en curso | Primero en la Tríada: clasificar las herramientas que las reglas no reconocen (solo puede agregar patas). Después en Inyección: marcar contenido que las reglas no vieron (nunca limpia una sesión contaminada). El resumen para quien aprueba quedó para una spec aparte (D-02). | Medio | SPEC-0002 D-02 |
+| 7 | **[SPEC-0013 — LLM como segunda opinión](0013-segunda-opinion/spec.md)** · hecha (PR #32, cierre en #33) | Primero en la Tríada: clasificar las herramientas que las reglas no reconocen (solo puede agregar patas). Después en Inyección: marcar contenido que las reglas no vieron (nunca limpia una sesión contaminada). El resumen para quien aprueba quedó para una spec aparte (D-02). | Medio | SPEC-0002 D-02 |
 
 ## Para más adelante
 
@@ -45,4 +45,5 @@ opcional y explícita, porque envía a un tercero el contenido que leyó el agen
 | AWS o GCP Secret Manager | Otra `FuenteSecretos` con la identidad de la nube en vez de AppRole. | SPEC-0011 (fuera de alcance) |
 | Resumen del modelo para quien aprueba | La opinión del modelo, rotulada como tal, en la solicitud de aprobación. Después de medir la segunda opinión en la corrida real. | SPEC-0013 D-02 |
 | Segunda opinión más rentable | Bajar el costo por consulta: caché por huella del contenido (el mismo documento no se consulta dos veces), un modelo más chico o en GPU, y quizás opinar en segundo plano para lo que no necesite bloquear. Se decide con los tiempos de la corrida real. | SPEC-0013 (Alex, 2026-12-03) |
-| Aprobación verificada por el broker | Que el broker exija el boleto de aprobación por su cuenta, así un proceso principal comprometido tampoco puede *usar* las acciones sin aprobación. | SPEC-0010 (riesgo residual) |
+| **[SPEC-0014 — Aprobación verificada por el broker](0014-aprobacion-broker/spec.md)** · en curso | Que el broker exija por su cuenta la firma (passkey) de quien aprueba las acciones `siempre`, así un proceso principal comprometido tampoco puede *usarlas* sin una persona. | SPEC-0010 (riesgo residual) |
+| Lo que se firma, visto fuera del frontend | Que la persona vea lo que aprueba en algo que no sirve el proceso principal, para cerrar el engaño en vivo que SPEC-0014 deja abierto. | SPEC-0014 (riesgo residual) |
