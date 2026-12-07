@@ -10,6 +10,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.firma import EstadoVerificacion, FirmaAprobacion
+
 PREFIJO = "/interno/v1"
 # B105: es el nombre de la variable de entorno, no un valor.
 VARIABLE_TOKEN = "AGENTGUARD_BROKER_TOKEN"  # nosec B105
@@ -54,6 +56,8 @@ class PedidoAccion(_Estricto):
 
     agente: str = Field(pattern=r"^[a-z0-9][a-z0-9._-]{0,63}$")
     parametros: dict[str, Any] = Field(default_factory=dict, max_length=50)
+    # SPEC-0014: la firma de quien aprobó, para las acciones `siempre` con la verificación activa.
+    aprobacion: FirmaAprobacion | None = None
 
 
 class PedidoContiene(_Estricto):
@@ -101,3 +105,4 @@ class InformeBroker(_Estricto):
     max_por_minuto: int
     error: str | None = None
     fuente: EstadoFuente | None = None  # SPEC-0011: opcional, un broker anterior no lo trae
+    aprobacion: EstadoVerificacion | None = None  # SPEC-0014 E12: ídem

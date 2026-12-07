@@ -276,6 +276,16 @@ def test_spec0010_e3_estado_solo_nombres(broker: TestClient) -> None:
             "no_leidos": [],
             "ignorados": [],
         },
+        # SPEC-0014 E12: la verificación de la aprobación; sin APROBADORES_CONFIG, apagada.
+        "aprobacion": {
+            "verificada": False,
+            "error": None,
+            "rp_id": None,
+            "origenes": [],
+            "aprobadores": 0,
+            "credenciales": [],
+            "acciones_siempre": [],
+        },
     }
     assert SECRETO not in respuesta.text and ECO_KEY not in respuesta.text
 

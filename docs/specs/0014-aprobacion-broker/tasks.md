@@ -29,15 +29,15 @@
   nuevas `broker/aprobacion/identidad/secretos → firma` quedan permitidas (P-01). Depende de T5.
 
 ## El broker exige la firma (H1)
-- [ ] **T8** `secretos/canal.py`: `PedidoAccion.aprobacion: FirmaAprobacion | None` e
+- [x] **T8** `secretos/canal.py`: `PedidoAccion.aprobacion: FirmaAprobacion | None` e
   `InformeBroker.aprobacion: EstadoVerificacion | None` (opcional: un broker anterior no lo trae).
   Depende de T4.
-- [ ] **T9** `broker/servicio.py`: `ConfigBroker.aprobadores_config`, carga al arrancar (sin
+- [x] **T9** `broker/servicio.py`: `ConfigBroker.aprobadores_config`, carga al arrancar (sin
   archivo: aviso en el log y `verificada: false`; inválido: `error` y toda `siempre` niega, E4),
   paso de la firma en el orden de P-08, `403` con `codigo: "aprobacion"` y `motivo`, auditoría con
   el aprobador o el motivo (E13), bloque `aprobacion` en `/estado` (sin claves). Depende de T5 y
   T8.
-- [ ] **T10** `test_spec0014_broker.py`, contra el broker en `ASGITransport`: sin archivo nada
+- [x] **T10** `test_spec0014_broker.py`, contra el broker en `ASGITransport`: sin archivo nada
   cambia; con archivo, `siempre` sin firma, con firma de otra acción, de otros parámetros, de otro
   agente, vencida, usada y de una credencial desconocida → `403`; `si_contaminada` y `nunca` sin
   firma siguen; una `siempre` sin firma no revela si falta su secreto; latencia de la verificación

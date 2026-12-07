@@ -12,6 +12,11 @@ SPEC-0011: los secretos salen del entorno (`SECRETOS_FUENTE=entorno`, por defect
 externo (`vault`: Vault u OpenBao, con `SECRETOS_VAULT_CONFIG`). Hay una sola fuente por broker, y
 con el gestor una configuración inválida deja al broker sin secretos: nunca cae al entorno.
 
+SPEC-0014: con `APROBADORES_CONFIG`, toda acción `aprobacion: siempre` de **su** configuración
+exige la firma WebAuthn de un aprobador que él conoce, sobre la huella que él mismo calcula con los
+valores validados. Así un proceso principal comprometido no la ejecuta sin una persona. Sin el
+archivo, todo sigue como antes y se avisa; con uno inválido, toda `siempre` se niega.
+
 Los errores llevan `codigo`, para que el proceso principal responda lo mismo que en modo integrado
 (E5), y nunca el valor recibido.
 """
@@ -48,6 +53,13 @@ from app.egresos import (
     UrlInvalida,
     crear_salida,
     limpiar,
+)
+from app.firma import (
+    ConfiguracionAprobadoresInvalida,
+    FirmaInvalida,
+    Verificador,
+    cargar,
+    huella,
 )
 from app.secretos import (
     PREFIJO_CANAL,
@@ -98,6 +110,7 @@ class ConfigBroker(BaseSettings):
     secretos_http_local: bool = False
     secretos_fuente: Literal["entorno", "vault"] = "entorno"
     secretos_vault_config: Path | None = None
+    aprobadores_config: Path | None = None  # SPEC-0014
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
 
@@ -148,6 +161,7 @@ def crear_app_broker(
     if error_config is not None:
         logger.error("Broker sin acciones: %s", error_config)
     fuente = _crear_fuente(config, entorno, acciones, transporte_vault)
+    verificador = _crear_verificador(config.aprobadores_config)
     ejecutor = EjecutorLocal(fuente, salida)
     por_minuto = acciones.broker.max_por_minuto if acciones else 1
     limite = Limite(por_minuto)
@@ -176,6 +190,7 @@ def crear_app_broker(
     registrar_manejadores(app)
     app.add_middleware(TopePeticion, maximo=MAX_BYTES_PETICION)
     app.state.fuente_secretos = fuente  # para las pruebas de rotación (SPEC-0011)
+    app.state.verificador = verificador  # para las pruebas de SPEC-0014
 
     async def autorizado(authorization: Annotated[str | None, Header()] = None) -> None:
         if not token_coincide(token, authorization):
@@ -217,6 +232,26 @@ def crear_app_broker(
         except ParametrosInvalidos as error:
             _auditar(pedido.agente, accion.id, "422")
             return _error(422, "parametros", error.errores)
+        # SPEC-0014 P-08: después de validar (la huella lleva los valores) y antes de ejecutar (una
+        # `siempre` sin firma no revela si su secreto está cargado).
+        aprobador: str | None = None
+        if accion.aprobacion == "siempre" and verificador.activo:
+            datos = {"accion": accion.id, "metodo": accion.metodo, "valores": dict(valores)}
+            try:
+                aprobador = verificador.verificar(pedido.aprobacion, huella(datos), pedido.agente)
+            except FirmaInvalida as error:
+                _auditar(
+                    pedido.agente,
+                    accion.id,
+                    f"403-aprobacion-{error.motivo}",
+                    nivel=logging.WARNING,
+                )
+                return _error(
+                    403,
+                    "aprobacion",
+                    "Aprobación no verificada por el broker",
+                    motivo=error.motivo,
+                )
         inicio = time.perf_counter()
         try:
             resultado = await ejecutor.ejecutar(accion, valores, pedido.agente)
@@ -244,6 +279,7 @@ def crear_app_broker(
             str(resultado.estado),
             inicio,
             logging.WARNING if resultado.limpiado else logging.INFO,
+            aprobador=aprobador,
         )
         return JSONResponse(
             RespuestaEjecucion(
@@ -307,6 +343,11 @@ def crear_app_broker(
                 max_por_minuto=limite.por_minuto,
                 error=error_config,
                 fuente=fuente.estado(),
+                aprobacion=verificador.estado(
+                    a.id
+                    for a in (acciones.acciones if acciones else [])
+                    if a.aprobacion == "siempre"
+                ),
             ).model_dump()
         )
 
@@ -348,6 +389,27 @@ def _crear_fuente(
     return fuente
 
 
+def _crear_verificador(ruta: Path | None) -> Verificador:
+    """E4: sin archivo, apagado y con aviso; inválido, niega toda `siempre` (falla cerrado)."""
+    if ruta is None:
+        logger.warning(
+            "Aprobación no verificada por el broker: APROBADORES_CONFIG no está definido. Las "
+            "acciones `siempre` dependen solo de la aprobación del proceso principal."
+        )
+        return Verificador()
+    try:
+        aprobadores = cargar(ruta)
+    except ConfiguracionAprobadoresInvalida as error:
+        logger.error("Las acciones `siempre` se niegan: %s", error)
+        return Verificador(error=str(error))
+    logger.info(
+        "Aprobación verificada por el broker: %d aprobadores, %d credenciales",
+        aprobadores.cantidad,
+        len(aprobadores.credenciales),
+    )
+    return Verificador(aprobadores)
+
+
 class _NoAutorizado(Exception):
     """Sin token de servicio válido (E9): 401, antes de leer el cuerpo."""
 
@@ -358,9 +420,13 @@ def _auditar(
     resultado: str,
     inicio: float | None = None,
     nivel: int = logging.INFO,
+    aprobador: str | None = None,
 ) -> None:
-    """E12: una línea JSON por ejecución. Sin parámetros, cuerpo ni cabeceras."""
+    """E12: una línea JSON por ejecución. Sin parámetros, cuerpo ni cabeceras. SPEC-0014 E13: el
+    usuario que firmó, si hubo firma; nunca la firma."""
     registro: dict[str, Any] = {"agente": agente, "accion": accion, "resultado": resultado}
     if inicio is not None:
         registro["ms"] = round((time.perf_counter() - inicio) * 1000)
+    if aprobador is not None:
+        registro["aprobador"] = aprobador
     auditoria.log(nivel, json.dumps(registro, ensure_ascii=False))
