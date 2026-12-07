@@ -8,6 +8,7 @@ from app.aprobacion.almacen import Almacen, AlmacenPostgres
 from app.aprobacion.modelos import Motivo, Solicitud
 from app.aprobacion.puerta import (
     CABECERA_APROBACION,
+    Claves,
     Pendiente,
     Puerta,
     Rechazada,
@@ -19,6 +20,7 @@ __all__ = [
     "CABECERA_APROBACION",
     "Almacen",
     "AlmacenPostgres",
+    "Claves",
     "Motivo",
     "Pendiente",
     "Puerta",

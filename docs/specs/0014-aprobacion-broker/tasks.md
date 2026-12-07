@@ -44,23 +44,23 @@
   < 5 ms (p50). Depende de T9 y T6.
 
 ## El principal pide y entrega la firma (H2, H3)
-- [ ] **T11** `db/postgres/003_firma_aprobacion.sql`: `requiere_firma` y `firma` en
+- [x] **T11** `db/postgres/003_firma_aprobacion.sql`: `requiere_firma` y `firma` en
   `solicitudes_aprobacion`, tabla `passkeys` con sus `CHECK` y tope por usuario (plan, modelo de
   datos).
-- [ ] **T12** `aprobacion/modelos.py`, `almacen.py` y `puerta.py`: `Solicitud.requiere_firma`;
+- [x] **T12** `aprobacion/modelos.py`, `almacen.py` y `puerta.py`: `Solicitud.requiere_firma`;
   `crear` la guarda; `decidir` recibe la firma (exigida si `requiere_firma` y se aprueba, P-03,
   P-04) y la guarda; `consumir` y `consumir_por_huella` la devuelven y la borran; vencer la borra;
   `exigir` devuelve la firma. `desafio(id, persona)` calcula `vence` y el desafío. El almacén en
   memoria de las pruebas igual que el de Postgres. Depende de T2, T5 y T11.
-- [ ] **T13** `aprobacion/rutas.py`: `POST /solicitudes/{id}/desafio` y `firma` en la decisión,
+- [x] **T13** `aprobacion/rutas.py`: `POST /solicitudes/{id}/desafio` y `firma` en la decisión,
   con los códigos del contrato; `para_aprobador` suma `requiere_firma`. Depende de T12.
-- [ ] **T14** `secretos/ejecutor.py`, `remoto.py` y `broker.py`: el protocolo `Ejecutor` recibe la
+- [x] **T14** `secretos/ejecutor.py`, `remoto.py` y `broker.py`: el protocolo `Ejecutor` recibe la
   firma (el local la ignora, E11); el remoto la manda y traduce `codigo: "aprobacion"` a `403` sin
   motivo para el agente y con motivo en el log; informe del broker cacheado (en `preparar`, en
   `/secretos/estado` y al recibir `aprobacion`), `requiere_firma` según P-05; la firma de la puerta
   llega al ejecutor; bloque `aprobacion` en `/secretos/estado` (E12). REST y MCP (por huella) igual.
   Depende de T8, T12.
-- [ ] **T15** `test_spec0014_flujo.py`, en los dos modos (`modo_broker`): `202` → desafío → firma
+- [x] **T15** `test_spec0014_flujo.py`, en los dos modos (`modo_broker`): `202` → desafío → firma
   del autenticador falso → decisión → reintento REST y MCP → `200` con la firma en el broker;
   principal «comprometido» (solicitud aprobada y boleto válido en la base, sin firma) → `403`;
   firma inválida al decidir → `422` y sigue pendiente; aprobar sin firma → `422`; negar sin firma;

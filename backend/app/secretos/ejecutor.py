@@ -20,6 +20,7 @@ from app.egresos import (
     limpiar_cabeceras,
     variantes,
 )
+from app.firma import EstadoVerificacion, FirmaAprobacion
 from app.secretos.config import Accion
 from app.secretos.fuentes import FuenteRotativa, FuenteSecretos
 from app.secretos.peticion import construir
@@ -39,6 +40,15 @@ class AccionDesconocida(Exception):
 
 class BloqueadoEnBroker(Bloqueado):
     """Lo bloqueó la salida del broker aparte, no la de este proceso: se cuenta aquí también."""
+
+
+class AprobacionNoVerificada(Exception):
+    """SPEC-0014: el broker aparte no verificó la firma de quien aprobó (403). `motivo` va al log,
+    nunca al agente."""
+
+    def __init__(self, motivo: str) -> None:
+        super().__init__("aprobación no verificada")
+        self.motivo = motivo
 
 
 class LimiteBroker(Exception):
@@ -68,9 +78,21 @@ class Ejecutor(Protocol):
 
     async def tiene_secreto(self, nombre: str) -> bool: ...
 
-    async def ejecutar(self, accion: Accion, valores: dict[str, Valor], agente: str) -> Resultado:
+    async def ejecutar(
+        self,
+        accion: Accion,
+        valores: dict[str, Valor],
+        agente: str,
+        firma: FirmaAprobacion | None = None,
+    ) -> Resultado:
         """Lanza `SinSecreto`, `DestinoAlterado`, `Bloqueado`, `ErrorExterno` y, en remoto,
-        `BrokerNoDisponible`, `AccionDesconocida` o `LimiteBroker`."""
+        `BrokerNoDisponible`, `AccionDesconocida`, `LimiteBroker` o `AprobacionNoVerificada`.
+        `firma`: la de quien aprobó; solo la usa el broker aparte (SPEC-0014 E9, E11)."""
+        ...
+
+    async def verificacion(self) -> EstadoVerificacion | None:
+        """SPEC-0014 P-05: si el broker aparte verifica las aprobaciones. `None` en modo
+        integrado o con un broker anterior; en remoto, `BrokerNoDisponible` si no responde."""
         ...
 
     async def estado(self) -> dict[str, Any]:
@@ -122,7 +144,16 @@ class EjecutorLocal:
     async def tiene_secreto(self, nombre: str) -> bool:
         return nombre in self.fuente.nombres()
 
-    async def ejecutar(self, accion: Accion, valores: dict[str, Valor], agente: str) -> Resultado:
+    async def ejecutar(
+        self,
+        accion: Accion,
+        valores: dict[str, Valor],
+        agente: str,
+        firma: FirmaAprobacion | None = None,
+    ) -> Resultado:
+        """E11 de SPEC-0014: en modo integrado no hay otro proceso que verifique; la firma se
+        ignora. En el broker aparte, la verifica `servicio.py` antes de llamar aquí."""
+        del firma
         secreto = None
         if accion.secreto is not None:
             secreto = await self.fuente.obtener(accion.secreto)
@@ -131,6 +162,9 @@ class EjecutorLocal:
         formas = await self.formas()
         respuesta = await self.salida.enviar(construir(accion, valores, secreto), agente)
         return limpiar_respuesta(respuesta, formas)
+
+    async def verificacion(self) -> EstadoVerificacion | None:
+        return None
 
     async def estado(self) -> dict[str, Any]:
         estado_fuente = getattr(self.fuente, "estado", None)

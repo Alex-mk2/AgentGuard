@@ -15,6 +15,7 @@ responde eso. `test_spec0013_regla_de_oro` corre así las pruebas de SPEC-0005 y
 
 import os
 from collections.abc import Mapping, MutableMapping, Sequence
+from pathlib import Path
 from typing import Any, Literal
 
 import httpx
@@ -63,11 +64,13 @@ def app_broker(
     entorno: Mapping[str, str],
     transporte_saliente: Transporte | None = None,
     resolutor: Resolutor | None = None,
+    aprobadores: Path | None = None,
 ) -> FastAPI:
     config = ConfigBroker(
         secretos_config=settings.secretos_config,
         egresos_config=settings.egresos_config,
         secretos_http_local=settings.secretos_http_local,
+        aprobadores_config=aprobadores,  # SPEC-0014: solo lo monta el broker
     )
     return crear_app_broker(config, dict(entorno), transporte_saliente, resolutor)
 
@@ -82,12 +85,14 @@ def crear_app(
 ) -> FastAPI:
     if resto.get("opinion") is None:
         resto["opinion"] = opinion_del_entorno()
+    # SPEC-0014: `APROBADORES_CONFIG` es del broker aparte; en modo integrado no aplica (E11).
+    aprobadores: Path | None = resto.pop("aprobadores", None)
     if MODO == "integrado" or settings is None:
         return crear_app_real(
             settings, dependencias, entorno, transporte_saliente, resolutor, **resto
         )
     principal, del_broker = separar(entorno or {})
-    broker = app_broker(settings, del_broker, transporte_saliente, resolutor)
+    broker = app_broker(settings, del_broker, transporte_saliente, resolutor, aprobadores)
     return crear_app_real(
         settings.model_copy(update={"secretos_broker_url": URL_BROKER}),
         dependencias,

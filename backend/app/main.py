@@ -207,6 +207,8 @@ async def _avisar_sin_cuentas(identidad: Identidad) -> None:
 def _conectar_puerta(puerta: Puerta, broker: SecretBroker) -> None:
     """SPEC-0006 E13, E15: la notificación es una acción del broker, que la puerta no conoce
     (RF-03). Una `notificar` que no sirve invalida la puerta: mejor negar que aprobar a ciegas."""
+    # SPEC-0014 P-05: si el broker aparte verifica las aprobaciones (rp_id, credenciales).
+    puerta.verificacion = broker.verificacion
     if puerta.config.notificar is not None and puerta.error is None:
         problema = broker.problema_notificador(puerta.config.notificar)
         if problema is None:

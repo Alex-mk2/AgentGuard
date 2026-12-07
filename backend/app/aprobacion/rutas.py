@@ -4,9 +4,11 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, Header, Path, Request
 from fastapi.responses import JSONResponse
+from pydantic import ValidationError
 
 from app.agentes import RegistroAgentes, token_bearer
 from app.aprobacion.puerta import REINTENTAR_S, Puerta, Rechazada
+from app.firma import FirmaDecision
 from app.identidad import Persona, aprobador, lector
 
 router = APIRouter(prefix="/aprobacion", tags=["aprobacion"])
@@ -85,20 +87,50 @@ async def decidir(
     rechazo = _no_configurada(request)
     if rechazo is not None:
         return rechazo
-    if not isinstance(cuerpo, dict) or set(cuerpo) - {"decision", "nota"}:
-        return _invalido('Se esperaba {"decision": "aprobar" | "negar", "nota": "..."}.')
+    if not isinstance(cuerpo, dict) or set(cuerpo) - {"decision", "nota", "firma"}:
+        return _invalido(
+            'Se esperaba {"decision": "aprobar" | "negar", "nota": "...", "firma": {...}}.'
+        )
     decision, nota = cuerpo.get("decision"), cuerpo.get("nota")
     if decision not in ("aprobar", "negar"):
         return _invalido("Uno de: aprobar, negar.", "decision")
     if nota is not None and (not isinstance(nota, str) or len(nota) > MAX_NOTA):
         return _invalido(f"Se esperaba un texto de hasta {MAX_NOTA} caracteres.", "nota")
+    firma: FirmaDecision | None = None
+    if cuerpo.get("firma") is not None:
+        try:
+            firma = FirmaDecision.model_validate(cuerpo["firma"])
+        except ValidationError:
+            # Sin el valor recibido (context.md §2): solo que la forma no es la esperada.
+            return _invalido("La firma no tiene la forma esperada.", "firma")
     try:
         solicitud = await _puerta(request).decidir(
-            id_solicitud, decision == "aprobar", nota, persona.usuario
+            id_solicitud, decision == "aprobar", nota, persona.usuario, firma
         )
     except Rechazada as error:
+        if error.codigo == 422 and error.tipo is not None:
+            return _error(
+                422, [{"loc": ["body", "firma"], "msg": error.detalle, "type": error.tipo}]
+            )
         return _error(error.codigo, error.detalle)
     return JSONResponse(content=solicitud.para_aprobador())
+
+
+@router.post("/solicitudes/{id_solicitud}/desafio", responses={401: {}, 404: {}, 409: {}, 503: {}})
+async def desafio(
+    request: Request,
+    id_solicitud: IdSolicitud,
+    persona: Annotated[Persona, Depends(aprobador)],
+) -> JSONResponse:
+    """SPEC-0014 E7: lo que firma la passkey de quien aprueba. POST (con CSRF): fija el
+    vencimiento de la firma."""
+    rechazo = _no_configurada(request)
+    if rechazo is not None:
+        return rechazo
+    try:
+        return JSONResponse(content=await _puerta(request).desafio(id_solicitud, persona.usuario))
+    except Rechazada as error:
+        return _error(error.codigo, error.detalle)
 
 
 @router.get("/estado", responses={401: {}})
