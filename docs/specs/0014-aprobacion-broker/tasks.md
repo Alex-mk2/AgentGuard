@@ -96,7 +96,7 @@
   activarla), hoja de ruta y `PROGRESS.md`. Depende de todo lo anterior.
 
 ## Validación
-- [ ] **T23** Las 5 capas en local: ruff, mypy (`--platform linux`), pip-audit, bandit, pytest
+- [x] **T23** Las 5 capas en local: ruff, mypy (`--platform linux`), pip-audit, bandit, pytest
   completo, integración, `npm test` y build, Trivy de la imagen nueva, `verificar.sh` con y sin
   `aprobadores.yml`, gitleaks en el hook.
 - [ ] **T24** **Con Alex:** guía de validación 5 del plan (Windows Hello en `localhost`,
