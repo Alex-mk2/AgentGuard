@@ -1,6 +1,6 @@
 # SPEC-0015 — Lo que se firma, visto fuera del frontend
 
-> Estado: **borrador** (preguntas abiertas P-1 a P-3) · Autor: Alex · Fecha: 2026-12-07
+> Estado: **aprobada** (Alex, 2026-12-07; P-1 a P-3 con la propuesta) · [Plan](plan.md)
 > [Hoja de ruta](../hoja-de-ruta.md), «Para más adelante». Cierra el riesgo residual que
 > [SPEC-0014](../0014-aprobacion-broker/spec.md) aceptó en «Qué protege y qué no»: el engaño en vivo.
 
@@ -78,8 +78,9 @@ el operador lo haya calculado el broker y no el proceso principal (P-3).
 
 ## Casos borde
 - **El broker se reinicia:** pierde anuncios y firmas. Si la persona abre el enlace, la página
-  dice que el broker no conoce la solicitud, y el proceso principal la vuelve a anunciar al pedir
-  el enlace. Una firma todavía no usada se pierde y hay que volver a firmar.
+  dice que el broker no conoce la solicitud. El proceso principal la vuelve a anunciar cuando el
+  agente reintenta la acción (no guarda los parámetros completos: SPEC-0006 E14). Una firma
+  todavía no usada se pierde y hay que volver a firmar.
 - **El mismo id anunciado dos veces:** con los mismos datos no cambia nada. Con datos distintos se
   rechaza (`409`) y se conserva el primero.
 - **Muchos anuncios** (un principal comprometido inunda el broker): hay un tope global y por
@@ -126,8 +127,10 @@ el operador lo haya calculado el broker y no el proceso principal (P-3).
   aunque la passkey y el desafío sean válidos.
 - En la prueba de engaño en vivo, la página del broker muestra los parámetros de B y la acción solo
   se ejecuta con una firma sobre B hecha en la página del broker.
-- `verificar.sh` comprueba en la red aislada que el agente no alcanza la página de firma, que `app`
-  no alcanza ni resuelve su puerto, y que el canal interno no se publica en el host.
+- `verificar.sh` comprueba en la red aislada que el agente no alcanza la página de firma, que la
+  página se publica solo en `127.0.0.1` con su CSP, que su puerto no sirve el canal interno y que
+  el canal no se publica en el host. Que `app` alcance la página no da nada: no puede producir una
+  firma con su origen (D-01).
 - Flujo manual con Windows Hello en la red aislada: registrar en el broker, copiar el bloque,
   reiniciar, firmar en el broker y aprobar en el dashboard (prueba con Alex).
 - Las 5 capas en verde.
@@ -165,18 +168,12 @@ el operador lo haya calculado el broker y no el proceso principal (P-3).
   que se ejecuta salen de un mismo registro del broker. El proceso principal deja de guardar y
   entregar la firma (`aprobaciones.firma`, `tomar_firma` de SPEC-0014).
 
-## Preguntas abiertas
-- **P-1. ¿La página la sirve el broker o un contenedor aparte?** Propuesta: **el broker, en un
-  puerto propio** (RF-01). Un solo proceso de confianza, y el broker ya recibe entrada hostil.
-  Alternativa: un tercer contenedor `firmador`, sin credenciales, que muestra y releva al broker.
-  Mantiene al broker sin rutas para personas, pero suma un servicio, un token y una red. Si se
-  compromete, puede engañar igual que hoy el dashboard: no gana nada frente a un broker bien
-  acotado.
-- **P-2. ¿La firma en el dashboard de SPEC-0014 se quita o convive?** Propuesta: **se quita**. Con
-  la página activa, el broker rechaza el origen del dashboard (RF-03); dejar los dos modos dejaría
-  abierto el camino que esta spec cierra. Si no hay orígenes de página en `APROBADORES_CONFIG`, la
-  configuración es inválida y el broker niega toda acción `siempre` (falla cerrado).
-- **P-3. ¿El registro de passkeys pasa a la página del broker?** Propuesta: **sí** (H3). Cierra el
-  bloque falso, y el dashboard deja de guardar passkeys (E10): la tabla `passkeys` de SPEC-0014 se
-  retira en una migración nueva. Alternativa: dejar el registro en el dashboard y que el operador
-  verifique el bloque por otro medio. Es más simple, pero deja el hueco.
+## Preguntas resueltas
+- **P-1 → el broker, en un puerto propio** (RF-01). Un solo proceso de confianza, y el broker ya
+  recibe entrada hostil. Se descartó un tercer contenedor `firmador`: suma un servicio, un token y
+  una red, y comprometido engaña igual que hoy el dashboard.
+- **P-2 → la firma en el dashboard se quita.** Con la página activa, el broker rechaza el origen
+  del dashboard (RF-03). Si `APROBADORES_CONFIG` no trae los orígenes de la página, es inválido y
+  el broker niega toda acción `siempre` (falla cerrado).
+- **P-3 → el registro de passkeys pasa a la página del broker** (H3). El dashboard deja de
+  guardarlas (E10) y la tabla `passkeys` de SPEC-0014 se retira en una migración nueva.
