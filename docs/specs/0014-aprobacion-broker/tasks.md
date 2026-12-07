@@ -45,7 +45,7 @@
 
 ## El principal pide y entrega la firma (H2, H3)
 - [x] **T11** `db/postgres/003_firma_aprobacion.sql`: `requiere_firma` y `firma` en
-  `solicitudes_aprobacion`, tabla `passkeys` con sus `CHECK` y tope por usuario (plan, modelo de
+  `aprobaciones`, tabla `passkeys` con sus `CHECK` y tope por usuario (plan, modelo de
   datos).
 - [x] **T12** `aprobacion/modelos.py`, `almacen.py` y `puerta.py`: `Solicitud.requiere_firma`;
   `crear` la guarda; `decidir` recibe la firma (exigida si `requiere_firma` y se aprueba, P-03,

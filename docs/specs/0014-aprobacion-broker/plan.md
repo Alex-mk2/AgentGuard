@@ -121,7 +121,7 @@ despliegue/red-aislada/verificar.sh            # casos de la verificación
 
 ## Modelo de datos
 `003_firma_aprobacion.sql`:
-- `solicitudes_aprobacion`: `requiere_firma boolean NOT NULL DEFAULT false` y `firma jsonb NULL`.
+- `aprobaciones`: `requiere_firma boolean NOT NULL DEFAULT false` y `firma jsonb NULL`.
   La firma se guarda solo al aprobar y se borra (`NULL`) al usar o vencer la solicitud.
 - `passkeys`: `id text PRIMARY KEY` (base64url, ≤ 1366 caracteres), `usuario text REFERENCES
   personas ON DELETE CASCADE`, `nombre text` (1–40), `algoritmo int CHECK (IN (-7, -8, -257))`,
