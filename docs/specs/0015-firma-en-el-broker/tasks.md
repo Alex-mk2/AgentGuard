@@ -1,0 +1,129 @@
+# SPEC-0015 — Tareas
+
+> Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md). Se marcan al terminarlas.
+
+## Anuncios y firmas en memoria del broker (H1, H2; `app/firma` sigue sin dependencias)
+- [ ] **T1** `app/firma/webauthn.py`: `FirmaNoVerifica` distingue `origen` de `firma` (P-04).
+  `test_spec0014_firma.py` ajusta el motivo esperado del caso de origen ajeno (cambio
+  intencional, con comentario).
+- [ ] **T2** `app/firma/aprobadores.py`: `origenes` → `origenes_pagina`; `aprobadores` admite la
+  lista vacía; un archivo con `origenes` da un error que dice qué renombrar (P-08). Pruebas de
+  carga nuevas y las de SPEC-0014 ajustadas. Depende de T1 solo por el archivo de pruebas.
+- [ ] **T3** `app/firma/modelos.py`: `Anuncio` (estado interno), `PedidoFirma` (la aserción sin
+  `vence` ni `solicitud`), `VistaAnuncio` (lo que ve la página) y `EstadoVerificacion` con
+  `pagina`, `usuarios`, `anuncios` y `firmas` (P-13). Fuera `FirmaDecision` y `FirmaAprobacion`
+  (sus usos se van en T7–T13). Depende de T2.
+- [ ] **T4** `app/firma/anuncios.py`: `Anuncios.anunciar` (idempotente con los mismos datos, `409`
+  con otros, topes 500/50, `vence` acotado a 25 h 30 s, purga), `firmar` (desafío del anuncio,
+  `origenes_pagina`, motivos `origen | credencial | firma | desafio | vencida`, `409` si ya está
+  firmado, guarda solo usuario y credencial), `consumir` (motivos `desconocida | sin-firma |
+  desafio | vencida | usada`, síncrono, el usado queda marcado hasta vencer), `firmante(id)` y
+  `vista(id)` (P-03 a P-05). `verificador.py` se reduce a configuración y estado. Depende de T3.
+- [ ] **T5** `app/firma/registro.py`: desafíos de registro en memoria (5 min, tope 100), verificar
+  con `verificar_registro` y `origenes_pagina`, y armar el bloque para `APROBADORES_CONFIG` (P-09).
+  `__init__.py` con lo público. Depende de T3.
+- [ ] **T6** `tests/firma_util.py` gana el origen como parámetro; `test_spec0015_anuncios.py`:
+  cada operación y cada motivo, topes, vencimiento y tolerancia, reuso, firma con el origen del
+  dashboard → `origen`, registro feliz y con cada rechazo, nada de la aserción en el log (RF-06).
+  Depende de T4 y T5.
+
+## El broker: canal y página (H1, H3, H4)
+- [ ] **T7** `secretos/canal.py`: `PedidoAnuncio`, `EstadoAnuncio`, `PedidoAccion.solicitud` en vez
+  de `aprobacion`; `InformeBroker.aprobacion` con el estado nuevo. Depende de T3.
+- [ ] **T8** `broker/servicio.py`: carga de `Anuncios` y `Registro`; `POST/GET
+  /interno/v1/anuncios`; `ejecutar` consume el anuncio en las `siempre` (mismo orden que P-08 de
+  SPEC-0014); `/estado` con los contadores; auditoría de anuncios rechazados (E12). Depende de T4
+  y T7.
+- [ ] **T9** `broker/pagina.py`: la app de la página (API `/pagina/v1`, `GET /firmar`, `/registro`
+  y `/assets/<nombre>` desde `dist-firma`, cabeceras de P-11, `Origin` y `Content-Type` en los POST,
+  límite de 60 por minuto, errores sin el valor, auditoría de firmas y registros), y
+  `broker/despacho.py` (reparte por `scope["server"][1]`, otro puerto `404`, el ciclo de vida va al
+  canal). `crear_app_broker` devuelve el despacho y expone las dos apps para las pruebas
+  (P-01, P-10). Depende de T5 y T8.
+- [ ] **T10** `arranque.py` y `broker/__main__.py`: un segundo socket con `FIRMA_PUERTO` (8002 por
+  defecto), los dos en el mismo `uvicorn.Server`; el principal sigue con uno. Prueba de
+  `puerto`/sockets sin red real. Depende de T9.
+- [ ] **T11** `test_spec0015_broker.py`, contra el broker en `ASGITransport` (canal en `:8001`,
+  página en `:8002`): anuncio feliz, duplicado y cada rechazo; página con un anuncio (texto, sin
+  HTML), CSP y cabeceras, `Origin` ajeno y `Content-Type` → `403`/`415`, estáticos sin rutas
+  (`../`), límite; el canal en el puerto de la página y la página en el del canal → `404`;
+  ejecutar sin firma, con firma de otro agente, con otros parámetros, vencida y reusada. Las de
+  `test_spec0014_broker.py` que mandaban la aserción se reescriben aquí o se retiran con
+  comentario. Depende de T9.
+
+## El proceso principal (H2)
+- [ ] **T12** `secretos/ejecutor.py` y `remoto.py`: `anunciar`, `firmada_por`, `ejecutar(…,
+  solicitud)`; el local no anuncia y responde que no hay firmas; `estado` con el bloque nuevo.
+  Depende de T7.
+- [ ] **T13** `aprobacion/puerta.py`, `almacen.py`, `modelos.py`, `rutas.py`: `exigir` devuelve el
+  id consumido (P-06); `decidir` consulta `Puerta.firmas` (`409 sin_firma`, `409 otro_firmante`,
+  `503`) (P-07); fuera `desafio`, `_revisar_firma`, `claves`, `_firma`, `tomar_firma` y la firma
+  en la decisión (`422` si llega). Depende de T12 (mismo cambio a lo largo del canal).
+- [ ] **T14** `secretos/broker.py`: anuncia al quedar `Pendiente` una solicitud que pide firma,
+  sin cambiar la respuesta al agente si el anuncio falla (P-02); pasa el id al ejecutar. Depende
+  de T12 y T13.
+- [ ] **T15** `identidad/`: fuera `passkeys.py` y sus rutas; `main.py` conecta `Puerta.firmas` y
+  deja de crear `Passkeys`. `test_spec0004_sistema.py`: `identidad → {base, firma}` pasa a
+  `identidad → {base}`. Depende de T13.
+- [ ] **T16** `db/postgres/004_firma_en_el_broker.sql` (P de Modelo de datos) y
+  `test_spec0015_integracion.py`: la migración aplica sobre una base con 003, y el almacén crea,
+  decide y consume sin `firma`. `test_spec0014_integracion.py` y `test_spec0014_passkeys.py`
+  ajustados o retirados con comentario. Depende de T13.
+- [ ] **T17** `test_spec0015_flujo.py`, en los dos modos donde aplique: pendiente → anuncio →
+  firma en la página → aprobar → ejecutar; aprobar sin firma y con otro firmante (`409`); broker
+  caído al aprobar (`503`); broker reiniciado y reintento del agente que vuelve a anunciar; el
+  mismo recorrido por MCP; **engaño en vivo** (RF-07: el principal muestra A y anuncia B, la firma
+  del dashboard se rechaza, solo la de la página sobre B ejecuta B; anunciar B y ejecutar A da
+  `403`). `test_spec0014_flujo.py` se reescribe o retira con comentario. Depende de T11 y T14.
+
+## La página y el dashboard (H1, H3, H4)
+- [ ] **T18** `frontend/src/firma/webauthn.ts` (movido desde `src/`, con sus pruebas) y
+  `src/firma/pagina.ts` (+ `.test.ts`): leer las respuestas de la página, marcar invisibles y
+  cortar a 2000, armar el cuerpo de la firma y del registro, mensajes sin el valor recibido
+  (P-12). Depende de los contratos (T9), no del código.
+- [ ] **T19** `frontend/firma.html`, `src/firma/principal.ts` (DOM con `textContent`, el id del
+  fragmento, firmar y registrar), `vite.firma.config.ts` (`dist-firma`, sin polyfill en línea) y
+  `npm run build` con los dos builds. Depende de T18.
+- [ ] **T20** Dashboard: `aprobacion.ts` (sin firma en la decisión, mensajes de `409`),
+  `Aprobacion.tsx` (enlace «Revisar y firmar en el broker» con `noopener noreferrer`, aprobar sin
+  passkey), `TuPasskey.tsx` (enlace a `<pagina>/registro` y si tu usuario está en el broker),
+  `secretos.ts` y `Secretos.tsx` (página y contadores, E11), con sus pruebas. Depende de T12 (el
+  estado) y T18 (se va `webauthn.ts` de `src/`).
+
+## Despliegue y documentación
+- [ ] **T21** `Dockerfile` (copia `dist-firma`, `EXPOSE 8002`), `docker-compose.yml` y
+  `red-aislada/aprobadores.yml` (publican `127.0.0.1:8002` solo en el broker),
+  `config/aprobadores.ejemplo.json` con `origenes_pagina`, `.env.broker.example`; la prueba
+  `test_spec0014_t21_el_ejemplo_carga` pasa al formato nuevo. Depende de T2 y T19.
+- [ ] **T22** `verificar.sh` sección 12 (guía de validación 4 del plan) y el CI si hace falta.
+  Depende de T21.
+- [ ] **T23** README (aprobación verificada: registrar y firmar en la página, migrar el archivo de
+  SPEC-0014), `context.md` (módulo 5, broker, dependencias), hoja de ruta y `PROGRESS.md`.
+  Depende de T22.
+
+## Validación
+- [ ] **T24** Las 5 capas en local: ruff, mypy (`--platform linux`), pip-audit, bandit, pytest
+  completo, integración, `npm test` y los dos builds, Trivy, `verificar.sh` con y sin
+  `aprobadores.yml`, gitleaks.
+- [ ] **T25** **Con Alex**, junto con la T24 de SPEC-0014: guía de validación 5 del plan.
+
+## Análisis
+- **Ruta crítica:** T1 → T2 → T3 → T4 → T7 → T8 → T9 → T11 → T17 → T21 → T22 → T24 → T25.
+- **En paralelo:** T5 con T4; T12–T13 apenas esté T7; T18–T19 con todo el backend (dependen
+  solo de los contratos del plan); T16 con T14.
+- **Mismo archivo, en secuencia:** `secretos/canal.py` solo T7; `broker/servicio.py` T8 antes de
+  T9; `aprobacion/puerta.py` solo T13; `main.py` solo T15; `tests/firma_util.py` en T6 y luego
+  solo lectura.
+- **El árbol no compila entre T3 y T15:** quitar `FirmaDecision`/`FirmaAprobacion` rompe a
+  `canal`, `remoto`, `puerta`, `rutas` e `identidad` hasta que cada uno se ajusta. Se implementan
+  seguidas y se corre la suite completa al cerrar T15; las pruebas de cada tarea corren por
+  archivo mientras tanto.
+- **Tareas grandes:** T4 (anuncios), T9 (página) y T13 (puerta) son las mayores; cada una es un
+  solo cambio coherente y partirlas dejaría estados a medias sin probar.
+- **Omisiones revisadas:**
+  - `si_contaminada` y `nunca` no cambian (no anuncian ni piden firma);
+  - el egreso web no pasa por el broker;
+  - el aviso por webhook sigue igual: su acción es `nunca`;
+  - el modo integrado no anuncia: no hay otro proceso que muestre la página.
+- **Bloqueo posible:** WebAuthn en la página exige contexto seguro y que su origen calce con el
+  `rp_id`: la validación manual usa `http://localhost:8002`, no `127.0.0.1`.

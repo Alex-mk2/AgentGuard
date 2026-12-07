@@ -1,6 +1,6 @@
 # SPEC-0015 — Plan
 
-> Estado: **borrador** · Spec: [spec.md](spec.md)
+> Estado: **aprobado** (Alex, 2026-12-07) · Spec: [spec.md](spec.md) · Tareas: [tasks.md](tasks.md)
 
 ## Contexto técnico
 - **Hoy la firma viaja por el proceso principal.** Al aprobar, el dashboard pide el desafío
