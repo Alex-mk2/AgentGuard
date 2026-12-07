@@ -2,10 +2,10 @@
 # la imagen instalen exactamente lo mismo.
 
 # API
-fastapi==0.165.0
+fastapi==0.165.1
 uvicorn[standard]==0.55.0
 pydantic==2.14.4
-pydantic-settings==2.16.3      # lee .env (ver .env.example)
+pydantic-settings==2.16.4      # lee .env (ver .env.example)
 
 # Llamadas salientes del Secret Broker: solo lo importa app/secretos/ejecutor.py (SPEC-0003)
 httpx==0.29.0
