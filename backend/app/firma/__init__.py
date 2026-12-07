@@ -27,15 +27,12 @@ from app.firma.modelos import (
     Asercion,
     DesafioRegistro,
     EstadoVerificacion,
-    FirmaAprobacion,
-    FirmaDecision,
     PedidoRegistro,
     PedidoRegistroDesafio,
     VistaAnuncio,
 )
 from app.firma.registro import MotivoRegistro, Registro, RegistroRechazado
 from app.firma.verificador import (
-    MAX_ADELANTO,
     TOLERANCIA,
     FirmaInvalida,
     MotivoRechazo,
@@ -57,7 +54,6 @@ from app.firma.webauthn import (
 
 __all__ = [
     "ALGORITMOS",
-    "MAX_ADELANTO",
     "MAX_AUTENTICADOR",
     "MAX_CLIENTE",
     "MAX_POR_AGENTE",
@@ -77,8 +73,6 @@ __all__ = [
     "Credencial",
     "DesafioRegistro",
     "EstadoVerificacion",
-    "FirmaAprobacion",
-    "FirmaDecision",
     "FirmaInvalida",
     "FirmaNoVerifica",
     "MotivoAnuncio",

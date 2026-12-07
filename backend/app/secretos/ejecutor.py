@@ -9,6 +9,7 @@ respuesta. Hay dos:
 """
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Protocol
 
 from app.egresos import (
@@ -20,7 +21,7 @@ from app.egresos import (
     limpiar_cabeceras,
     variantes,
 )
-from app.firma import EstadoVerificacion, FirmaAprobacion
+from app.firma import EstadoVerificacion
 from app.secretos.config import Accion
 from app.secretos.fuentes import FuenteRotativa, FuenteSecretos
 from app.secretos.peticion import construir
@@ -43,11 +44,20 @@ class BloqueadoEnBroker(Bloqueado):
 
 
 class AprobacionNoVerificada(Exception):
-    """SPEC-0014: el broker aparte no verificó la firma de quien aprobó (403). `motivo` va al log,
-    nunca al agente."""
+    """SPEC-0014, SPEC-0015 E8: el broker aparte no encontró la firma de quien aprobó (403).
+    `motivo` va al log, nunca al agente."""
 
     def __init__(self, motivo: str) -> None:
         super().__init__("aprobación no verificada")
+        self.motivo = motivo
+
+
+class AnuncioNoAceptado(Exception):
+    """SPEC-0015 E1: el broker no guardó el anuncio. `motivo` (su código) va al log; la solicitud
+    queda sin poder firmarse y el agente no se entera (P-02)."""
+
+    def __init__(self, motivo: str) -> None:
+        super().__init__("anuncio no aceptado")
         self.motivo = motivo
 
 
@@ -83,11 +93,30 @@ class Ejecutor(Protocol):
         accion: Accion,
         valores: dict[str, Valor],
         agente: str,
-        firma: FirmaAprobacion | None = None,
+        solicitud: str | None = None,
     ) -> Resultado:
         """Lanza `SinSecreto`, `DestinoAlterado`, `Bloqueado`, `ErrorExterno` y, en remoto,
         `BrokerNoDisponible`, `AccionDesconocida`, `LimiteBroker` o `AprobacionNoVerificada`.
-        `firma`: la de quien aprobó; solo la usa el broker aparte (SPEC-0014 E9, E11)."""
+        `solicitud`: el id de la aprobación consumida; el broker aparte busca con él la firma
+        hecha en su página (SPEC-0015 E8, P-06)."""
+        ...
+
+    async def anunciar(
+        self,
+        solicitud: str,
+        accion: Accion,
+        valores: dict[str, Valor],
+        agente: str,
+        vence: datetime,
+    ) -> None:
+        """SPEC-0015 E1, P-02: le cuenta al broker aparte qué se va a firmar. `vence`: el último
+        momento en que la acción puede ejecutarse. En remoto lanza `BrokerNoDisponible` o
+        `AnuncioNoAceptado`; el local no anuncia (no hay otro proceso que muestre la página)."""
+        ...
+
+    async def firmada_por(self, solicitud: str) -> tuple[bool, str | None]:
+        """SPEC-0015 E6: (¿el broker conoce la solicitud?, quién la firmó). En remoto,
+        `BrokerNoDisponible` si no responde; el local no tiene firmas."""
         ...
 
     async def verificacion(self) -> EstadoVerificacion | None:
@@ -149,11 +178,11 @@ class EjecutorLocal:
         accion: Accion,
         valores: dict[str, Valor],
         agente: str,
-        firma: FirmaAprobacion | None = None,
+        solicitud: str | None = None,
     ) -> Resultado:
-        """E11 de SPEC-0014: en modo integrado no hay otro proceso que verifique; la firma se
-        ignora. En el broker aparte, la verifica `servicio.py` antes de llamar aquí."""
-        del firma
+        """E11 de SPEC-0014: en modo integrado no hay otro proceso que verifique; el id se
+        ignora. En el broker aparte, `servicio.py` consume el anuncio antes de llamar aquí."""
+        del solicitud
         secreto = None
         if accion.secreto is not None:
             secreto = await self.fuente.obtener(accion.secreto)
@@ -162,6 +191,19 @@ class EjecutorLocal:
         formas = await self.formas()
         respuesta = await self.salida.enviar(construir(accion, valores, secreto), agente)
         return limpiar_respuesta(respuesta, formas)
+
+    async def anunciar(
+        self,
+        solicitud: str,
+        accion: Accion,
+        valores: dict[str, Valor],
+        agente: str,
+        vence: datetime,
+    ) -> None:
+        return None
+
+    async def firmada_por(self, solicitud: str) -> tuple[bool, str | None]:
+        return (False, None)
 
     async def verificacion(self) -> EstadoVerificacion | None:
         return None

@@ -8,14 +8,13 @@ import base64
 import hashlib
 import json
 import os
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519, padding, rsa
 
-from app.firma import Asercion, DesafioRegistro, FirmaAprobacion, b64url, de_b64url, desafio
+from app.firma import Asercion, DesafioRegistro, b64url, de_b64url
 
 RP_ID = "localhost"
 ORIGEN = "http://localhost:8000"  # el del dashboard: SPEC-0014
@@ -85,17 +84,6 @@ class Autenticador:
             "cliente": b64url(cliente),
             "firma": b64url(firma),
         }
-
-    def firmar_aprobacion(
-        self,
-        huella_accion: bytes,
-        agente: str,
-        solicitud: str,
-        vence: datetime,
-        **alterar: Any,
-    ) -> FirmaAprobacion:
-        reto = desafio(huella_accion, agente, solicitud, vence)
-        return FirmaAprobacion(solicitud=solicitud, vence=vence, **self.asercion(reto, **alterar))
 
     def registro(
         self, reto: bytes, *, origen: str = ORIGEN, tipo: str = "webauthn.create"

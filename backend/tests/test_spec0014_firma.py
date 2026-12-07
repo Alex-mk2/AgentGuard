@@ -9,15 +9,11 @@ from typing import Any
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from pydantic import ValidationError
 
 from app.firma import (
-    MAX_ADELANTO,
     Asercion,
     ClaveInvalida,
     ConfiguracionAprobadoresInvalida,
-    FirmaAprobacion,
-    FirmaInvalida,
     FirmaNoVerifica,
     Verificador,
     b64url,
@@ -29,8 +25,6 @@ from app.firma import (
 )
 from tests.firma_util import (
     ORIGEN,
-    UP,
-    UV,
     Autenticador,
     configuracion,
     escribir_configuracion,
@@ -96,164 +90,14 @@ def test_spec0014_desafio_al_segundo_y_en_utc() -> None:
         desafio(HUELLA, "demo", SOLICITUD, VENCE.replace(tzinfo=None))
 
 
-# --- verificador: lo que pasa (E2)
-
-
-@pytest.mark.parametrize("algoritmo", [-7, -8, -257])
-def test_spec0014_cada_algoritmo_verifica(tmp_path: Path, algoritmo: int) -> None:
-    autenticador = Autenticador(algoritmo, usuario="ana")
-    verificador = _verificador(tmp_path, autenticador)
-    firma = autenticador.firmar_aprobacion(HUELLA, "demo", SOLICITUD, VENCE)
-    assert verificador.verificar(firma, HUELLA, "demo") == "ana"
-
-
-def test_spec0014_tolerancia_de_30_s(tmp_path: Path, es256: Autenticador) -> None:
-    verificador = _verificador(tmp_path, es256)
-    vence = AHORA - timedelta(seconds=20)
-    firma = es256.firmar_aprobacion(HUELLA, "demo", SOLICITUD, vence)
-    assert verificador.verificar(firma, HUELLA, "demo") == "alex"
-
-
-# --- verificador: cada motivo de rechazo (E13)
-
-
-def _rechazo(verificador: Verificador, firma: FirmaAprobacion | None, **otros: Any) -> str:
-    with pytest.raises(FirmaInvalida) as error:
-        verificador.verificar(firma, otros.get("huella", HUELLA), otros.get("agente", "demo"))
-    return error.value.motivo
-
-
-def test_spec0014_config_invalida_niega(es256: Autenticador) -> None:
-    firma = es256.firmar_aprobacion(HUELLA, "demo", SOLICITUD, VENCE)
-    assert _rechazo(Verificador(error="roto"), firma) == "config"
-    assert _rechazo(Verificador(), firma) == "config"
-
-
-def test_spec0014_sin_firma(tmp_path: Path, es256: Autenticador) -> None:
-    assert _rechazo(_verificador(tmp_path, es256), None) == "sin-firma"
-
-
-def test_spec0014_credencial_desconocida(tmp_path: Path, es256: Autenticador) -> None:
-    ajena = Autenticador(-7)
-    firma = ajena.firmar_aprobacion(HUELLA, "demo", SOLICITUD, VENCE)
-    assert _rechazo(_verificador(tmp_path, es256), firma) == "credencial"
-
-
-@pytest.mark.parametrize(
-    "alterar",
-    [
-        {"romper_firma": True},
-        {"rp_id": "atacante.example"},
-        {"banderas": UP},
-        {"banderas": UV},
-        {"tipo": "webauthn.create"},
-        {"cross": True},
-    ],
-)
-def test_spec0014_firma_que_no_vale(
-    tmp_path: Path, es256: Autenticador, alterar: dict[str, Any]
-) -> None:
-    firma = es256.firmar_aprobacion(HUELLA, "demo", SOLICITUD, VENCE, **alterar)
-    assert _rechazo(_verificador(tmp_path, es256), firma) == "firma"
-
-
-@pytest.mark.parametrize("origen", ["http://localhost:9999", "https://atacante.example"])
-def test_spec0014_firma_de_otro_origen(tmp_path: Path, es256: Autenticador, origen: str) -> None:
-    """SPEC-0015 P-04 (cambio intencional): el origen ajeno tiene motivo propio, `origen`; antes
-    caía en `firma`."""
-    firma = es256.firmar_aprobacion(HUELLA, "demo", SOLICITUD, VENCE, origen=origen)
-    assert _rechazo(_verificador(tmp_path, es256), firma) == "origen"
-
-
-def test_spec0014_cross_origin_falso_pasa(tmp_path: Path, es256: Autenticador) -> None:
-    firma = es256.firmar_aprobacion(HUELLA, "demo", SOLICITUD, VENCE, cross=False)
-    assert _verificador(tmp_path, es256).verificar(firma, HUELLA, "demo") == "alex"
-
-
-@pytest.mark.parametrize(
-    "huella_ejecutada, agente",
-    [
-        (
-            huella({"accion": "github.borrar_repo", "metodo": "DELETE", "valores": {"repo": "y"}}),
-            "demo",
-        ),
-        (
-            huella({"accion": "github.crear_issue", "metodo": "POST", "valores": {"repo": "x"}}),
-            "demo",
-        ),
-        (HUELLA, "otro-agente"),
-    ],
-)
-def test_spec0014_firma_de_otra_cosa(
-    tmp_path: Path, es256: Autenticador, huella_ejecutada: bytes, agente: str
-) -> None:
-    """Otros parámetros, otra acción u otro agente: el desafío no calza."""
-    firma = es256.firmar_aprobacion(HUELLA, "demo", SOLICITUD, VENCE)
-    motivo = _rechazo(_verificador(tmp_path, es256), firma, huella=huella_ejecutada, agente=agente)
-    assert motivo == "desafio"
-
-
-def test_spec0014_firma_con_otro_vencimiento(tmp_path: Path, es256: Autenticador) -> None:
-    """El principal no puede alargar el vencimiento de una firma: está dentro del desafío."""
-    firma = es256.firmar_aprobacion(HUELLA, "demo", SOLICITUD, VENCE)
-    alargada = firma.model_copy(update={"vence": VENCE + timedelta(minutes=30)})
-    assert _rechazo(_verificador(tmp_path, es256), alargada) == "desafio"
-
-
-@pytest.mark.parametrize(
-    "vence",
-    [AHORA - timedelta(seconds=31), AHORA + MAX_ADELANTO + timedelta(seconds=1)],
-)
-def test_spec0014_vencida_o_demasiado_adelante(
-    tmp_path: Path, es256: Autenticador, vence: datetime
-) -> None:
-    firma = es256.firmar_aprobacion(HUELLA, "demo", SOLICITUD, vence)
-    assert _rechazo(_verificador(tmp_path, es256), firma) == "vencida"
-
-
-def test_spec0014_usada_una_vez(tmp_path: Path, es256: Autenticador) -> None:
-    verificador = _verificador(tmp_path, es256)
-    firma = es256.firmar_aprobacion(HUELLA, "demo", SOLICITUD, VENCE)
-    verificador.verificar(firma, HUELLA, "demo")
-    assert _rechazo(verificador, firma) == "usada"
-
-
-def test_spec0014_un_rechazo_no_gasta_la_solicitud(tmp_path: Path, es256: Autenticador) -> None:
-    """Se marca usada solo si verifica completa: un intento roto no bloquea el bueno."""
-    verificador = _verificador(tmp_path, es256)
-    rota = es256.firmar_aprobacion(HUELLA, "demo", SOLICITUD, VENCE, romper_firma=True)
-    assert _rechazo(verificador, rota) == "firma"
-    buena = es256.firmar_aprobacion(HUELLA, "demo", SOLICITUD, VENCE)
-    assert verificador.verificar(buena, HUELLA, "demo") == "alex"
-
-
-def test_spec0014_usadas_se_purgan(tmp_path: Path, es256: Autenticador) -> None:
-    reloj = [AHORA]
-    verificador = Verificador(
-        cargar(escribir_configuracion(tmp_path, es256)), reloj=lambda: reloj[0]
-    )
-    verificador.verificar(es256.firmar_aprobacion(HUELLA, "demo", SOLICITUD, VENCE), HUELLA, "demo")
-    reloj[0] = VENCE + timedelta(minutes=1)
-    otra = es256.firmar_aprobacion(HUELLA, "demo", "t" * 32, reloj[0] + timedelta(minutes=5))
-    verificador.verificar(otra, HUELLA, "demo")
-    assert SOLICITUD not in verificador._usadas
+# SPEC-0015 (cambio intencional): `Verificador.verificar` y `FirmaAprobacion` se retiraron. La
+# firma ya no viaja con la acción: la verifica `Anuncios.firmar` en la página del broker y el
+# consumo al ejecutar es `Anuncios.consumir`. Cada caso de aquí (algoritmos, tolerancia, cada
+# motivo, otro origen, otra cosa firmada, usada una vez, un rechazo que no gasta) está en
+# `test_spec0015_anuncios.py`.
 
 
 # --- formas y topes
-
-
-def test_spec0014_forma_de_la_firma(es256: Autenticador) -> None:
-    buena = es256.firmar_aprobacion(HUELLA, "demo", SOLICITUD, VENCE).model_dump()
-    for campo, valor in [
-        ("firma", "A" * 5000),
-        ("cliente", "no es base64url!"),
-        ("solicitud", "corta"),
-        ("vence", "2026-12-07T15:00:00"),  # sin zona horaria
-    ]:
-        with pytest.raises(ValidationError):
-            FirmaAprobacion.model_validate({**buena, campo: valor})
-    with pytest.raises(ValidationError):
-        FirmaAprobacion.model_validate({**buena, "extra": 1})
 
 
 def test_spec0014_base64url_con_tope() -> None:

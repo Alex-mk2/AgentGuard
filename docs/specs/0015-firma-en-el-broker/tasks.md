@@ -52,24 +52,24 @@
   comentario. Depende de T9.
 
 ## El proceso principal (H2)
-- [ ] **T12** `secretos/ejecutor.py` y `remoto.py`: `anunciar`, `firmada_por`, `ejecutar(…,
+- [x] **T12** `secretos/ejecutor.py` y `remoto.py`: `anunciar`, `firmada_por`, `ejecutar(…,
   solicitud)`; el local no anuncia y responde que no hay firmas; `estado` con el bloque nuevo.
   Depende de T7.
-- [ ] **T13** `aprobacion/puerta.py`, `almacen.py`, `modelos.py`, `rutas.py`: `exigir` devuelve el
+- [x] **T13** `aprobacion/puerta.py`, `almacen.py`, `modelos.py`, `rutas.py`: `exigir` devuelve el
   id consumido (P-06); `decidir` consulta `Puerta.firmas` (`409 sin_firma`, `409 otro_firmante`,
   `503`) (P-07); fuera `desafio`, `_revisar_firma`, `claves`, `_firma`, `tomar_firma` y la firma
   en la decisión (`422` si llega). Depende de T12 (mismo cambio a lo largo del canal).
-- [ ] **T14** `secretos/broker.py`: anuncia al quedar `Pendiente` una solicitud que pide firma,
+- [x] **T14** `secretos/broker.py`: anuncia al quedar `Pendiente` una solicitud que pide firma,
   sin cambiar la respuesta al agente si el anuncio falla (P-02); pasa el id al ejecutar. Depende
   de T12 y T13.
-- [ ] **T15** `identidad/`: fuera `passkeys.py` y sus rutas; `main.py` conecta `Puerta.firmas` y
+- [x] **T15** `identidad/`: fuera `passkeys.py` y sus rutas; `main.py` conecta `Puerta.firmas` y
   deja de crear `Passkeys`. `test_spec0004_sistema.py`: `identidad → {base, firma}` pasa a
   `identidad → {base}`. Depende de T13.
-- [ ] **T16** `db/postgres/004_firma_en_el_broker.sql` (P de Modelo de datos) y
+- [x] **T16** `db/postgres/004_firma_en_el_broker.sql` (P de Modelo de datos) y
   `test_spec0015_integracion.py`: la migración aplica sobre una base con 003, y el almacén crea,
   decide y consume sin `firma`. `test_spec0014_integracion.py` y `test_spec0014_passkeys.py`
   ajustados o retirados con comentario. Depende de T13.
-- [ ] **T17** `test_spec0015_flujo.py`, en los dos modos donde aplique: pendiente → anuncio →
+- [x] **T17** `test_spec0015_flujo.py`, en los dos modos donde aplique: pendiente → anuncio →
   firma en la página → aprobar → ejecutar; aprobar sin firma y con otro firmante (`409`); broker
   caído al aprobar (`503`); broker reiniciado y reintento del agente que vuelve a anunciar; el
   mismo recorrido por MCP; **engaño en vivo** (RF-07: el principal muestra A y anuncia B, la firma
@@ -128,6 +128,21 @@
   - Los tres recorridos de punta a punta de SPEC-0014 que firman en el dashboard quedan como
     `xfail` estricto en modo aparte: los reescribe T17 y el de passkeys se retira en T16.
   - La prueba de latencia pasa a `test_spec0015_broker.py` (firmar y consumir).
+- **Ajuste al implementar (T12–T17):**
+  - `Puerta.firmas` devuelve `(conocida, firmante)`: el `409 sin_firma` dice si falta la firma o si
+    el broker no conoce la solicitud (se reinició: el reintento del agente la vuelve a anunciar).
+    Aprobar revisa primero que la solicitud siga pendiente, así una ya decidida no consulta al
+    broker.
+  - `GET /secretos/estado` pide el informe del broker sin caché: los contadores de E11 cambian a
+    cada rato. La caché de 30 s sigue para lo que se consulta en cada acción.
+  - `tests/broker_util` deja el broker aparte en `app.state.broker_aparte`: las pruebas firman en
+    su página como lo haría la persona.
+  - Retirados con comentario: `test_spec0014_passkeys.py` y su doble, las pruebas de
+    `Verificador.verificar` (sus casos están en `test_spec0015_anuncios.py`, que suma los tres
+    algoritmos, la bandera UV sola y `crossOrigin: false`) y, de `test_spec0014_flujo.py`, el
+    desafío y la firma en el dashboard (los recorridos pasan a `test_spec0015_flujo.py`).
+  - Hasta T20 el dashboard sigue llamando a `/desafio` y a `/identidad/passkeys`, que ya no
+    existen: en modo aparte no puede aprobar una `siempre` entre este cambio y T20.
 - **(Plan original) El árbol no compila entre T3 y T15:** quitar `FirmaDecision`/`FirmaAprobacion` rompe a
   `canal`, `remoto`, `puerta`, `rutas` e `identidad` hasta que cada uno se ajusta. Se implementan
   seguidas y se corre la suite completa al cerrar T15; las pruebas de cada tarea corren por

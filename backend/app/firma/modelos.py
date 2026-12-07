@@ -28,18 +28,6 @@ class Asercion(_Cerrado):
     firma: str = Field(pattern=B64URL, min_length=16, max_length=1366)
 
 
-class FirmaDecision(Asercion):
-    """Lo que manda el dashboard al aprobar: la aserción y el vencimiento que se firmó."""
-
-    vence: AwareDatetime
-
-
-class FirmaAprobacion(FirmaDecision):
-    """Lo que el proceso principal le manda al broker junto con la acción (P-02, contrato)."""
-
-    solicitud: str = Field(pattern=PATRON_SOLICITUD)
-
-
 class EstadoVerificacion(_Cerrado):
     """El bloque `aprobacion` del `/estado` del broker (E12, P-05). Ids de credenciales sí (no son
     secretos y la app los usa para ofrecer la passkey correcta); claves públicas, nunca.
@@ -50,7 +38,6 @@ class EstadoVerificacion(_Cerrado):
     verificada: bool
     error: str | None = None
     rp_id: str | None = None
-    origenes: list[str] = Field(default_factory=list, max_length=10)  # se retira en SPEC-0015 T13
     pagina: str | None = None
     usuarios: list[str] = Field(default_factory=list, max_length=50)
     aprobadores: int = 0

@@ -96,7 +96,7 @@ def crear_app(
         )
     principal, del_broker = separar(entorno or {})
     broker = app_broker(settings, del_broker, transporte_saliente, resolutor, aprobadores)
-    return crear_app_real(
+    app = crear_app_real(
         settings.model_copy(update={"secretos_broker_url": URL_BROKER}),
         dependencias,
         principal,
@@ -106,3 +106,6 @@ def crear_app(
         transporte_interno=httpx.ASGITransport(app=broker),
         **resto,
     )
+    # SPEC-0015: las pruebas firman en la página del broker (`URL_PAGINA`) como lo haría la persona.
+    app.state.broker_aparte = broker
+    return app

@@ -14,8 +14,9 @@ solo `base` y `core` (RF-04).
 
 SPEC-0013 suma `opinion`: la usan `triada` e `inyeccion`, y ella no importa ningún módulo (P-01).
 
-SPEC-0014 suma `firma`: la usan `aprobacion`, `identidad`, `secretos` y el broker, y ella no
-importa ningún módulo (P-01)."""
+SPEC-0014 suma `firma`: la usan `aprobacion`, `secretos` y el broker, y ella no importa ningún
+módulo (P-01). SPEC-0015 saca las passkeys del dashboard: `identidad → {base, firma}` pasa a
+`identidad → {base}`."""
 
 import ast
 from pathlib import Path
@@ -57,7 +58,16 @@ def test_spec0004_dependencias_en_un_sentido() -> None:
             "secretos",
             "triada",
         },
-        "identidad": {"agentes", "aprobacion", "egresos", "inyeccion", "mcp", "secretos", "triada"},
+        "identidad": {
+            "agentes",
+            "aprobacion",
+            "egresos",
+            "firma",
+            "inyeccion",
+            "mcp",
+            "secretos",
+            "triada",
+        },
         "aprobacion": {"egresos", "mcp", "secretos", "triada"},
         "egresos": {"mcp", "secretos", "triada"},
         "inyeccion": {"aprobacion", "egresos", "mcp", "secretos", "triada"},

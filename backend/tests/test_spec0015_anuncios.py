@@ -29,6 +29,8 @@ from app.firma.anuncios import RETENCION
 from tests.firma_util import (
     ORIGEN,
     ORIGEN_PAGINA,
+    UP,
+    UV,
     Autenticador,
     configuracion,
     escribir_configuracion,
@@ -178,6 +180,21 @@ def test_spec0015_firmar_en_la_pagina(anuncios: Anuncios, alex: Autenticador) ->
     assert anuncios.vista(SOLICITUD).firmante == "alex"
 
 
+@pytest.mark.parametrize("algoritmo", [-7, -8, -257])
+def test_spec0015_cada_algoritmo_firma(tmp_path: Path, reloj: Reloj, algoritmo: int) -> None:
+    """Movida de SPEC-0014 (`Verificador.verificar`, retirado): ES256, Ed25519 y RS256."""
+    autenticador = Autenticador(algoritmo, usuario="bea")
+    ruta = escribir_configuracion(tmp_path, autenticador, origenes=(ORIGEN_PAGINA,))
+    anuncios = Anuncios(Verificador(cargar(ruta), reloj=reloj), reloj=reloj)
+    _anunciar(anuncios)
+    assert _firmar(anuncios, autenticador) == "bea"
+
+
+def test_spec0015_cross_origin_falso_vale(anuncios: Anuncios, alex: Autenticador) -> None:
+    _anunciar(anuncios)
+    assert _firmar(anuncios, alex, cross=False) == "alex"
+
+
 @pytest.mark.parametrize("origen", [ORIGEN, "https://atacante.example", "http://localhost:9999"])
 def test_spec0015_firma_de_otro_origen(anuncios: Anuncios, alex: Autenticador, origen: str) -> None:
     """E5: el dashboard incluido. Passkey y desafío correctos no alcanzan."""
@@ -193,7 +210,8 @@ def test_spec0015_firma_de_otro_origen(anuncios: Anuncios, alex: Autenticador, o
     [
         ({"romper_firma": True}, "firma"),
         ({"rp_id": "atacante.example"}, "firma"),
-        ({"banderas": 0x01}, "firma"),
+        ({"banderas": UP}, "firma"),
+        ({"banderas": UV}, "firma"),
         ({"tipo": "webauthn.create"}, "firma"),
         ({"cross": True}, "firma"),
     ],

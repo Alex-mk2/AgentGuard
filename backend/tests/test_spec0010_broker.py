@@ -277,11 +277,11 @@ def test_spec0010_e3_estado_solo_nombres(broker: TestClient) -> None:
             "ignorados": [],
         },
         # SPEC-0014 E12: la verificación de la aprobación; sin APROBADORES_CONFIG, apagada.
+        # SPEC-0015 P-13 (cambio intencional): `origenes` se fue; la página va en `pagina`.
         "aprobacion": {
             "verificada": False,
             "error": None,
             "rp_id": None,
-            "origenes": [],
             "pagina": None,
             "usuarios": [],
             "aprobadores": 0,

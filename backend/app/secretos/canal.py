@@ -10,7 +10,7 @@ from typing import Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-from app.firma import PATRON_SOLICITUD, EstadoVerificacion, FirmaAprobacion
+from app.firma import PATRON_SOLICITUD, EstadoVerificacion
 
 PREFIJO = "/interno/v1"
 # B105: es el nombre de la variable de entorno, no un valor.
@@ -62,9 +62,6 @@ class PedidoAccion(_Estricto):
     # SPEC-0015 E8: el id de la solicitud aprobada. En las `siempre` con la verificación activa, el
     # broker consume el anuncio firmado en su página; en el resto lo ignora.
     solicitud: str | None = Field(default=None, pattern=PATRON_SOLICITUD)
-    # SPEC-0014: la firma hecha en el dashboard. El broker ya no la usa (SPEC-0015 RF-03); se va
-    # con su último emisor (T12).
-    aprobacion: FirmaAprobacion | None = None
 
 
 class PedidoAnuncio(_Estricto):

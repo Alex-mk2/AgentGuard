@@ -211,14 +211,15 @@ def test_spec0014_p08_parametros_invalidos_antes(broker: TestClient) -> None:
 
 
 def test_spec0014_forma_de_la_firma_sin_reflejar(broker: TestClient, alex: Autenticador) -> None:
-    firma = json.loads(
-        alex.firmar_aprobacion(HUELLA, "soporte", SOLICITUD, _vence()).model_dump_json()
-    )
+    """SPEC-0015 (cambio intencional): el canal ya no acepta la firma (`aprobacion`); un pedido
+    que la trae, o un id de solicitud con otra forma, da `422` sin reflejar el valor."""
     marca = "Z" * 6000
-    cuerpo = {"agente": "soporte", "parametros": VALORES, "aprobacion": {**firma, "firma": marca}}
-    respuesta = broker.post(BORRAR, json=cuerpo, headers=CON_TOKEN)
-    assert respuesta.status_code == 422
-    assert marca not in respuesta.text
+    firma = {**alex.asercion(b"r" * 32), "firma": marca}
+    for extra in ({"aprobacion": firma}, {"solicitud": marca}):
+        cuerpo = {"agente": "soporte", "parametros": VALORES, **extra}
+        respuesta = broker.post(BORRAR, json=cuerpo, headers=CON_TOKEN)
+        assert respuesta.status_code == 422
+        assert marca not in respuesta.text
 
 
 # --- E12, E13, RF-05: estado y log
