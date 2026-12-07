@@ -3,29 +3,29 @@
 > Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md). Se marcan al terminarlas.
 
 ## La verificación, aislada (H1; `app/firma` no depende de ningún módulo)
-- [ ] **T1** `requirements.txt`: `cryptography` fijada a la última versión (P-09); `pip-audit` y
+- [x] **T1** `requirements.txt`: `cryptography` fijada a la última versión (P-09); `pip-audit` y
   `bandit` limpios.
-- [ ] **T2** `app/firma/canonico.py`: `huella()` movida sin cambios desde `aprobacion/huella.py`
+- [x] **T2** `app/firma/canonico.py`: `huella()` movida sin cambios desde `aprobacion/huella.py`
   (que pasa a usarla) y `desafio(huella, agente, solicitud, vence)` (P-02). Vector fijo en una
   prueba: la huella de SPEC-0006 no cambia. Depende de T1 solo por el paquete.
-- [ ] **T3** `app/firma/webauthn.py`: decodificar base64url con topes; verificar una aserción
+- [x] **T3** `app/firma/webauthn.py`: decodificar base64url con topes; verificar una aserción
   (`clientDataJSON` tipo `webauthn.get`, desafío, origen, `crossOrigin`; `authenticatorData`
   rpIdHash, UP y UV; firma sobre `authData ‖ SHA-256(clientData)`) con ES256, EdDSA y RS256, y un
   registro (`webauthn.create`, desafío, origen, SPKI legible y algoritmo que calza) (RF-04, P-06).
   Depende de T1.
-- [ ] **T4** `app/firma/modelos.py` (`FirmaAprobacion` con topes, `EstadoVerificacion`) y
+- [x] **T4** `app/firma/modelos.py` (`FirmaAprobacion` con topes, `EstadoVerificacion`) y
   `app/firma/aprobadores.py` (`ConfiguracionAprobadores`, `cargar`, validación completa, P-07).
   Depende de T3.
-- [ ] **T5** `app/firma/verificador.py`: `Verificador.verificar(firma, huella, agente, ahora) →
+- [x] **T5** `app/firma/verificador.py`: `Verificador.verificar(firma, huella, agente, ahora) →
   usuario` o `FirmaInvalida(motivo)` con los motivos de E13; usadas en memoria con purga, tope de
   61 minutos y 30 s de tolerancia (P-03, D-03); se marca usada solo si verifica completa.
   `__init__.py` con lo público. Depende de T2 y T4.
-- [ ] **T6** `tests/firma_util.py` (autenticador falso: claves generadas, arma `authenticatorData`,
+- [x] **T6** `tests/firma_util.py` (autenticador falso: claves generadas, arma `authenticatorData`,
   `clientDataJSON` y firma, con banderas y campos alterables) y `test_spec0014_firma.py`: los tres
   algoritmos, cada motivo de rechazo, configuración inválida (cada forma), reuso, vencimiento y
   tolerancia, tope de tamaño, `422` sin reflejar el valor, que nada de la firma va al log (RF-05).
   Depende de T5.
-- [ ] **T7** `test_spec0004_sistema.py`: `firma` no importa ningún módulo, y las dependencias
+- [x] **T7** `test_spec0004_sistema.py`: `firma` no importa ningún módulo, y las dependencias
   nuevas `broker/aprobacion/identidad/secretos → firma` quedan permitidas (P-01). Depende de T5.
 
 ## El broker exige la firma (H1)

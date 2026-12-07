@@ -12,7 +12,10 @@ SPEC-0007 suma `mcp`: usa los módulos por su parte pública y ninguno lo import
 SPEC-0009 suma `identidad`: la usan las rutas de los módulos y ella no importa ninguno de dominio,
 solo `base` y `core` (RF-04).
 
-SPEC-0013 suma `opinion`: la usan `triada` e `inyeccion`, y ella no importa ningún módulo (P-01)."""
+SPEC-0013 suma `opinion`: la usan `triada` e `inyeccion`, y ella no importa ningún módulo (P-01).
+
+SPEC-0014 suma `firma`: la usan `aprobacion`, `identidad`, `secretos` y el broker, y ella no
+importa ningún módulo (P-01)."""
 
 import ast
 from pathlib import Path
@@ -22,6 +25,7 @@ MODULOS = (
     "agentes",
     "aprobacion",
     "egresos",
+    "firma",
     "identidad",
     "inyeccion",
     "mcp",
@@ -43,7 +47,16 @@ def _importados(archivo: Path) -> set[str]:
 
 def test_spec0004_dependencias_en_un_sentido() -> None:
     prohibido = {
-        "agentes": {"aprobacion", "egresos", "identidad", "inyeccion", "mcp", "secretos", "triada"},
+        "agentes": {
+            "aprobacion",
+            "egresos",
+            "firma",
+            "identidad",
+            "inyeccion",
+            "mcp",
+            "secretos",
+            "triada",
+        },
         "identidad": {"agentes", "aprobacion", "egresos", "inyeccion", "mcp", "secretos", "triada"},
         "aprobacion": {"egresos", "mcp", "secretos", "triada"},
         "egresos": {"mcp", "secretos", "triada"},
@@ -52,6 +65,7 @@ def test_spec0004_dependencias_en_un_sentido() -> None:
         "secretos": {"mcp", "triada"},
         "triada": {"agentes", "aprobacion", "egresos", "identidad", "inyeccion", "mcp", "secretos"},
         "opinion": set(MODULOS) - {"opinion"},
+        "firma": set(MODULOS) - {"firma"},
     }
     infractores = []
     for modulo, vetados in prohibido.items():

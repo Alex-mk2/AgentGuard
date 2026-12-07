@@ -12,3 +12,7 @@ httpx==0.29.0
 
 # PostgreSQL: solo lo importa app/base (context.md §2)
 asyncpg==0.32.0
+
+# Verificar firmas WebAuthn de los aprobadores (ES256, EdDSA, RS256): solo lo importa app/firma
+# (SPEC-0014 P-09). Solo verifica: nunca firma ni guarda claves privadas.
+cryptography==51.0.1
