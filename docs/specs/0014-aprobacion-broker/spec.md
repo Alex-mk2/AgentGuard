@@ -1,7 +1,7 @@
 # SPEC-0014 — Aprobación verificada por el broker
 
-> Estado: **borrador** (decisiones D-01 a D-03 propuestas, 2 preguntas abiertas) · Autor: Alex ·
-> Fecha: 2026-12-07
+> Estado: **aprobada** (decisiones D-01 a D-03; P-1 y P-2 resueltas con la propuesta) · Autor:
+> Alex · Fecha: 2026-12-07
 > [Hoja de ruta](../hoja-de-ruta.md), «Para más adelante». Cierra el riesgo residual que
 > [SPEC-0010](../0010-broker-aparte/spec.md) aceptó en «Qué protege y qué no»: un proceso principal
 > comprometido puede *usar* las acciones sin aprobación.
@@ -152,7 +152,7 @@ sigan igual.
 - Recargar `APROBADORES_CONFIG` sin reiniciar el broker.
 - Reemplazar la clave del login por passkeys (SPEC-0009 sigue igual).
 
-## Decisiones (propuestas)
+## Decisiones
 - **D-01 — La aprobación se prueba con una firma WebAuthn, verificada por el broker.** El proceso
   principal no tiene la clave privada (vive en el autenticador) ni puede agregar claves públicas
   (viven en un archivo del broker). Se descartaron:
@@ -171,12 +171,14 @@ sigan igual.
   Persistir las usadas exigiría un volumen con escritura en un contenedor de solo lectura. El
   vencimiento corto acota el reuso tras un reinicio.
 
-## Preguntas abiertas
-- **P-1. ¿La verificación es opcional u obligatoria?** Propuesta: **opcional**, activa con
+## Preguntas resueltas (Alex, 2026-12-07: «acepto recomendaciones»)
+- **P-1. ¿La verificación es opcional u obligatoria?** **Opcional**, activa con
   `APROBADORES_CONFIG`, con aviso en `/estado` y en el log cuando falta. Así no rompe los
   despliegues actuales ni `verificar.sh`. La alternativa, obligatoria en modo broker aparte, sigue
   la regla de fallar cerrado, pero obliga a registrar una passkey antes de usar cualquier acción
   `siempre`.
-- **P-2. ¿El compose de la red aislada la trae activa?** Propuesta: **no** por defecto, y un
+- **P-2. ¿El compose de la red aislada la trae activa?** **No** por defecto, y un
   `aprobadores.yml` de ejemplo más un caso en `verificar.sh` que, con el archivo montado, compruebe
   que un pedido directo al broker sin firma da `403`.
+- **El engaño en vivo** queda para después, en la hoja de ruta («Lo que se firma, visto fuera del
+  frontend»).
