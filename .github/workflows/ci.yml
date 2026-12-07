@@ -355,8 +355,10 @@ jobs:
         run: |
           cp config/acciones.ejemplo.json config/acciones.json
           cp config/egresos.ejemplo.json config/egresos.json
+          # SPEC-0014 P-10: con la aprobación verificada por el broker (aprobadores.yml).
+          cp config/aprobadores.ejemplo.json config/aprobadores.json
           despliegue/red-aislada/preparar.sh
-          docker compose -f despliegue/red-aislada/compose.yml up -d --wait --no-build
+          docker compose -f despliegue/red-aislada/compose.yml -f despliegue/red-aislada/aprobadores.yml             up -d --wait --no-build
 
       - name: Verificar el aislamiento
         if: steps.check.outputs.exists == 'true'
@@ -364,7 +366,7 @@ jobs:
           APP_PUERTO: "8001"
         run: |
           if ! despliegue/red-aislada/verificar.sh; then
-            docker compose -f despliegue/red-aislada/compose.yml logs
+            docker compose -f despliegue/red-aislada/compose.yml -f despliegue/red-aislada/aprobadores.yml logs
             exit 1
           fi
 
@@ -372,4 +374,6 @@ jobs:
         if: always() && steps.check.outputs.exists == 'true'
         env:
           APP_PUERTO: "8001"
-        run: docker compose -f despliegue/red-aislada/compose.yml down -v
+        run: >-
+          docker compose -f despliegue/red-aislada/compose.yml -f despliegue/red-aislada/aprobadores.yml
+          down -v

@@ -87,12 +87,12 @@
   Depende de T19, T13, T14 y T16.
 
 ## Despliegue y documentos
-- [ ] **T21** `config/aprobadores.ejemplo.json`, `despliegue/red-aislada/aprobadores.yml` (monta
+- [x] **T21** `config/aprobadores.ejemplo.json`, `despliegue/red-aislada/aprobadores.yml` (monta
   el archivo y `APROBADORES_CONFIG` solo en el broker), `verificar.sh` (lo detecta: `app` sin el
   archivo; el principal comprometido pide `github.borrar_repo` directo al broker sin firma → `403`
   `aprobacion`; `/estado` del broker con `verificada`), `ci.yml` suma `-f aprobadores.yml` (P-10),
   `.env.example`. Depende de T9.
-- [ ] **T22** `context.md` (módulo `firma`, dependencias, aprobación verificada), README (cómo
+- [x] **T22** `context.md` (módulo `firma`, dependencias, aprobación verificada), README (cómo
   activarla), hoja de ruta y `PROGRESS.md`. Depende de todo lo anterior.
 
 ## Validación

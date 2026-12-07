@@ -1,0 +1,20 @@
+# SPEC-0014: el broker exige la firma (passkey) de quien aprueba las acciones `siempre`. Se suma al
+# compose principal:
+#
+#   cp config/aprobadores.ejemplo.json config/aprobadores.json   # y se pegan los bloques reales
+#   docker compose -f despliegue/red-aislada/compose.yml -f despliegue/red-aislada/aprobadores.yml up --build --wait
+#   despliegue/red-aislada/verificar.sh                          # detecta la verificación y suma sus chequeos
+#
+# El archivo lo monta SOLO el broker: es la raíz de la confianza, y `app` no lo puede leer ni
+# cambiar. La credencial del ejemplo no la tiene nadie: con ella ninguna acción `siempre` se aprueba.
+# Cada aprobador registra su passkey en el dashboard (Aprobación → «Tu passkey de aprobación») y
+# su bloque se pega en `aprobadores`. Un cambio vale al reiniciar el broker:
+#   docker compose -f … restart broker
+# `origenes` lleva la dirección exacta con que se abre el dashboard (http://localhost:<APP_PUERTO>;
+# WebAuthn no acepta una IP como 127.0.0.1).
+services:
+  broker:
+    environment:
+      APROBADORES_CONFIG: /srv/config/aprobadores.json
+    volumes:
+      - "../../config/aprobadores.json:/srv/config/aprobadores.json:ro"

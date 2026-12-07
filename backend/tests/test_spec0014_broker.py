@@ -331,3 +331,15 @@ def test_spec0014_latencia_de_la_verificacion(tmp_path: Path, algoritmo: int) ->
         verificador.verificar(firma, HUELLA, "soporte")
         tiempos.append(time.perf_counter() - inicio)
     assert statistics.median(tiempos) < 0.005
+
+
+def test_spec0014_t21_el_ejemplo_carga() -> None:
+    """`config/aprobadores.ejemplo.json` (el del CI, P-10) es válido: con él, el broker informa la
+    verificación activa. Su credencial no la tiene nadie (la clave privada se descartó)."""
+    ejemplo = Path(__file__).resolve().parents[2] / "config" / "aprobadores.ejemplo.json"
+    aprobadores = cargar(ejemplo)
+    assert aprobadores.rp_id == "localhost"
+    assert len(aprobadores.credenciales) == 1
+    assert {c.usuario for c in aprobadores.credenciales.values()} == {"aprobador"}
+    verificador = Verificador(aprobadores)
+    assert verificador.estado(["github.borrar_repo"]).verificada

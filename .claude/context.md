@@ -25,7 +25,7 @@ proyecto separado; no se mezclan.
 | 2 | Secret Broker ✅ | `app/secretos` | El LLM pide ejecutar una acción y el intermediario inyecta la API key o el token desde un vault en memoria al ejecutarla. **El secreto nunca entra en la ventana de contexto del modelo.** `POST /api/v1/secretos/acciones/{accion}`, `GET /api/v1/secretos/estado`, pantalla `/modulos/secretos` (SPEC-0003). Desde SPEC-0010 las credenciales viven en su propio contenedor (`app/broker`). |
 | 3 | Sealed Tools y control de egresos (DLP) ✅ | `app/egresos` | Única salida de red: allowlist global, DLP determinista y solo IP públicas (conexión a la IP verificada). Herramientas selladas sin credencial y catálogo MCP del agente (`GET /api/v1/secretos/herramientas`); egreso web `POST /api/v1/egresos/peticion`; `GET /api/v1/egresos/estado`, pantalla `/modulos/egresos` (SPEC-0004). |
 | 4 | Contención de prompt injection y rogue actions ✅ | `app/inyeccion` | Una sesión que ingirió contenido no confiable (web, respuesta de una acción, memoria, otro agente) queda contaminada y pierde las acciones con efecto, se detecte o no la inyección. Inspección determinista (invisibles, frases, rol, herramienta, HTML oculto) y envoltorio. Sesiones por `X-AgentGuard-Sesion`; `POST /api/v1/inyeccion/sesiones`, `/inspeccion`, `GET /estado`, pantalla `/modulos/inyeccion` (SPEC-0005). El sandbox de ejecución de código va en una spec propia (D-03). |
-| 5 | Human-in-the-Loop Gate ✅ | `app/aprobacion` | Pausa toda acción `aprobacion: siempre` (irreversible o del plano de control del destino) y toda acción con efecto de una sesión contaminada (`si_contaminada`, por defecto): `202` con una solicitud, decisión en el dashboard y reintento con `X-AgentGuard-Aprobacion`. El boleto vale una vez y solo para esa huella; si nadie decide, vence y se niega. Aviso opcional por webhook (una acción del broker, sin parámetros). `GET/POST /api/v1/aprobacion/solicitudes…`, `GET /estado`, pantalla `/modulos/aprobacion` (SPEC-0006). |
+| 5 | Human-in-the-Loop Gate ✅ | `app/aprobacion` (+ `app/firma`, SPEC-0014) | Pausa toda acción `aprobacion: siempre` (irreversible o del plano de control del destino) y toda acción con efecto de una sesión contaminada (`si_contaminada`, por defecto): `202` con una solicitud, decisión en el dashboard y reintento con `X-AgentGuard-Aprobacion`. El boleto vale una vez y solo para esa huella; si nadie decide, vence y se niega. Aviso opcional por webhook (una acción del broker, sin parámetros). `GET/POST /api/v1/aprobacion/solicitudes…`, `GET /estado`, pantalla `/modulos/aprobacion` (SPEC-0006). |
 
 **Identidad de las personas** (`app/identidad`, SPEC-0009): cada persona entra al dashboard con
 su cuenta (`lector` o `aprobador`), sesión por cookie `__Host-agentguard` y su usuario en cada
@@ -102,9 +102,9 @@ usar los productos de Google Cloud.
   `egresos → {inyeccion, aprobacion}`, `aprobacion → {agentes, base, inyeccion}`,
   `inyeccion → agentes`, `mcp → {secretos, egresos, inyeccion, aprobacion, agentes}` (nadie importa
   `mcp`); `broker → {secretos, egresos}` (nadie importa `app.broker`; `test_spec0010_principal`);
-  `identidad → {base}` y la usan las rutas de los módulos; `{triada, inyeccion} → opinion`;
-  `app/agentes` (identidad, tokens, límite por minuto) y `app/opinion` no importan ningún
-  módulo. `inyeccion` avisa a `aprobacion` por un callback (`Contencion.al_cerrar`). Desde otro módulo se importa solo `app.<modulo>`, nunca su interior
+  `identidad → {base, firma}` y la usan las rutas de los módulos; `{triada, inyeccion} → opinion`;
+  `{broker, secretos, aprobacion, identidad} → firma`; `app/agentes` (identidad, tokens, límite
+  por minuto), `app/opinion` y `app/firma` no importan ningún módulo. `inyeccion` avisa a `aprobacion` por un callback (`Contencion.al_cerrar`). Desde otro módulo se importa solo `app.<modulo>`, nunca su interior
   (`test_spec0004_sistema.py`).
 - **Contención (SPEC-0005):** el broker y el egreso web llaman a `Contencion` en orden fijo:
   sesión (`409` si es desconocida, falla cerrado) → autorizar (antes del límite y del envío) →
@@ -113,6 +113,17 @@ usar los productos de Google Cloud.
   DLP sin enviar) → `Puerta.exigir` (sin boleto `202`, boleto válido sigue, si no `403`) → enviar.
   Sin almacén, con base caída o `APROBACION_CONFIG` inválido, nunca se ejecuta (`403`/`503`). Sin `INYECCION_CONFIG`
   valen los valores por defecto: la contención no depende de que alguien la active.
+- **Aprobación verificada por el broker (SPEC-0014):** con `APROBADORES_CONFIG` (montado solo en
+  el broker), toda acción `siempre` exige además la firma WebAuthn (passkey) de un aprobador del
+  archivo sobre `desafio = SHA-256({huella, agente, solicitud, vence})`; sin ella, `403` con
+  `codigo: "aprobacion"` aunque el boleto sea válido. Orden en el broker: parámetros → firma →
+  ejecutar. Las firmas usadas viven en memoria (D-03); un archivo inválido niega toda `siempre`.
+  `app/firma` verifica (único que importa `cryptography`) y no importa módulos. El principal pide
+  la firma (`requiere_firma`, P-05), la adelanta al decidir (P-04, no es el control), la guarda
+  con la solicitud y la entrega una vez (`tomar_firma`). Las passkeys se registran en
+  `app/identidad` contra el `Origin` del propio dashboard (P-06); la copia en la base no aprueba.
+  En modo integrado no aplica. El frontend: `webauthn.ts` (lógica pura) y `paginas/TuPasskey.tsx`
+  (lo único que llama a `navigator.credentials`).
 - **Secretos de terceros** (SPEC-0003): por variables de entorno o `<VARIABLE>_FILE`, se retiran de
   `os.environ` al leerlos y nunca aparecen en logs, errores, `repr` ni respuestas. `app.arranque`
   se vuelve a ejecutar sin lo sensible (secretos, tokens, `DATABASE_URL`), pasándolo por un `memfd`:
