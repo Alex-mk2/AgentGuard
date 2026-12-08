@@ -6,7 +6,7 @@ Las pruebas de integración verifican el mismo contrato contra Postgres
 
 from dataclasses import replace
 from datetime import datetime
-from typing import Any, Literal
+from typing import Literal
 
 from app.aprobacion.almacen import DECIDIDAS_A_MOSTRAR, Saturada
 from app.aprobacion.modelos import Solicitud
@@ -64,7 +64,6 @@ class AlmacenMemoria:
         por: str,
         ahora: datetime,
         vence_boleto: datetime,
-        firma: dict[str, Any] | None = None,
     ) -> Solicitud | None:
         self._base()
         fila = self.filas.get(id_solicitud)
@@ -78,7 +77,6 @@ class AlmacenMemoria:
             decidida=ahora,
             vence=vence_boleto if estado == "aprobada" else fila.vence,
             parametros=None,
-            firma=firma if estado == "aprobada" else None,
         )
         self.filas[id_solicitud] = nueva
         return nueva
@@ -119,14 +117,6 @@ class AlmacenMemoria:
         self.filas[fila.id] = replace(fila, estado="usada", usada=ahora)
         return fila.id
 
-    async def tomar_firma(self, id_solicitud: str) -> dict[str, Any] | None:
-        self._base()
-        fila = self.filas.get(id_solicitud)
-        if fila is None or fila.estado != "usada" or fila.firma is None:
-            return None
-        self.filas[id_solicitud] = replace(fila, firma=None)
-        return fila.firma
-
     async def vencer(self, ahora: datetime) -> int:
         self._base()
         vencidas = [
@@ -135,7 +125,7 @@ class AlmacenMemoria:
             if f.estado in ("pendiente", "aprobada") and f.vence <= ahora
         ]
         for fila in vencidas:
-            self.filas[fila.id] = replace(fila, estado="vencida", parametros=None, firma=None)
+            self.filas[fila.id] = replace(fila, estado="vencida", parametros=None)
         return len(vencidas)
 
     async def cancelar_sesion(self, sesion: bytes) -> int:
@@ -146,7 +136,7 @@ class AlmacenMemoria:
             if f.sesion == sesion and f.estado in ("pendiente", "aprobada")
         ]
         for fila in canceladas:
-            self.filas[fila.id] = replace(fila, estado="cancelada", parametros=None, firma=None)
+            self.filas[fila.id] = replace(fila, estado="cancelada", parametros=None)
         return len(canceladas)
 
     async def contar(self) -> dict[str, int]:

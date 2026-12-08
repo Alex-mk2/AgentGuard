@@ -29,14 +29,7 @@ from app.egresos import (
     crear_salida,
 )
 from app.egresos import router as router_egresos
-from app.identidad import (
-    AlmacenPasskeysPostgres,
-    AlmacenPersonasPostgres,
-    Identidad,
-    Passkeys,
-    SinCache,
-    registrar,
-)
+from app.identidad import AlmacenPersonasPostgres, Identidad, SinCache, registrar
 from app.identidad import router as router_identidad
 from app.inyeccion import crear_contencion
 from app.inyeccion import router as router_inyeccion
@@ -64,7 +57,6 @@ def crear_app(
     resolutor: Resolutor | None = None,
     aprobaciones: Almacen | None = None,
     identidad: Identidad | None = None,
-    passkeys: Passkeys | None = None,
     transporte_interno: TransporteInterno | None = None,
     opinion: SegundaOpinion | None = None,
 ) -> FastAPI:
@@ -74,7 +66,6 @@ def crear_app(
     los retira al leerlos); `transporte_saliente` y `resolutor` permiten simular las APIs externas y
     el DNS en las pruebas; `aprobaciones`, el almacén de solicitudes (por defecto, Postgres);
     `identidad`, las cuentas de personas (por defecto, en Postgres; SPEC-0009);
-    `passkeys`, las passkeys de los aprobadores (por defecto, en Postgres; SPEC-0014);
     `transporte_interno`, el canal al broker aparte en las pruebas (SPEC-0010); `opinion`, la
     segunda opinión con un modelo falso (SPEC-0013).
 
@@ -90,9 +81,6 @@ def crear_app(
     # responde 503, que es lo que pasaría con la base caída.
     puerta = crear_puerta(settings.aprobacion_config, aprobaciones or AlmacenPostgres(conexion))
     identidad = identidad or Identidad(AlmacenPersonasPostgres(conexion))
-    # SPEC-0014 E5: passkeys de los aprobadores; la puerta las consulta al decidir (P-04).
-    passkeys = passkeys or Passkeys(AlmacenPasskeysPostgres(conexion))
-    puerta.claves = passkeys
     # Toda salida de red pasa por aquí (SPEC-0004 RF-02); el broker y el egreso web la comparten.
     salida = crear_salida(
         settings.egresos_config,
@@ -168,7 +156,6 @@ def crear_app(
     app.state.agentes = broker.agentes
     app.state.servidor_mcp = servidor_mcp
     app.state.identidad = identidad
-    app.state.passkeys = passkeys
     app.state.opinion = opinion
     registrar_manejadores(app)
     registrar(app)  # 401 y 403 de las personas (SPEC-0009)
@@ -220,8 +207,8 @@ async def _avisar_sin_cuentas(identidad: Identidad) -> None:
 def _conectar_puerta(puerta: Puerta, broker: SecretBroker) -> None:
     """SPEC-0006 E13, E15: la notificación es una acción del broker, que la puerta no conoce
     (RF-03). Una `notificar` que no sirve invalida la puerta: mejor negar que aprobar a ciegas."""
-    # SPEC-0014 P-05: si el broker aparte verifica las aprobaciones (rp_id, credenciales).
-    puerta.verificacion = broker.verificacion
+    # SPEC-0015 P-07: al aprobar, la puerta le pregunta al broker aparte quién firmó en su página.
+    puerta.firmas = broker.firmada_por
     if puerta.config.notificar is not None and puerta.error is None:
         problema = broker.problema_notificador(puerta.config.notificar)
         if problema is None:

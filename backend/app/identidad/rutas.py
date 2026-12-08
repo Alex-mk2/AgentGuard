@@ -1,24 +1,18 @@
 """Rutas de la sesión de las personas (SPEC-0009 E1, E4, E17)."""
 
-from typing import Annotated, Any, Literal
-from urllib.parse import urlsplit
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, Request, Response
-from fastapi import Path as Ruta
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.firma import ALGORITMOS
 from app.identidad import claves
 from app.identidad.almacen import Persona
 from app.identidad.dependencias import (
     COOKIE,
-    aprobador,
     exigir_csrf,
     exigir_mismo_origen,
     lector,
 )
-from app.identidad.passkeys import Passkeys, RegistroInvalido
 from app.identidad.servicio import Bloqueado, CredencialesInvalidas, Identidad
 
 router = APIRouter(prefix="/identidad", tags=["identidad"])
@@ -92,106 +86,3 @@ async def yo(persona: Annotated[Persona, Depends(lector)]) -> JSONResponse:
     return JSONResponse(
         content={"usuario": persona.usuario, "nombre": persona.nombre, "rol": persona.rol}
     )
-
-
-# --- SPEC-0014 E5: passkeys de los aprobadores
-
-
-class _RegistroPasskey(BaseModel):
-    """Lo que manda el dashboard tras `navigator.credentials.create` (P-06)."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    id: str = Field(pattern=r"^[A-Za-z0-9_-]+$", min_length=16, max_length=1366)
-    cliente: str = Field(pattern=r"^[A-Za-z0-9_-]+$", min_length=20, max_length=5462)
-    clave_publica: str = Field(min_length=40, max_length=1400)
-    algoritmo: Literal[-7, -8, -257]
-    nombre: str = Field(min_length=1, max_length=40, pattern=r"^[^\x00-\x1f\x7f]+$")
-
-
-def _passkeys(request: Request) -> Passkeys:
-    passkeys: Passkeys = request.app.state.passkeys
-    return passkeys
-
-
-def _origen(request: Request) -> str | None:
-    """El origen del dashboard tal como lo ve el navegador: la cabecera `Origin`, si es este
-    mismo host. El `clientDataJSON` del registro tiene que traer exactamente ese."""
-    origen = request.headers.get("origin")
-    if origen is None:
-        return None
-    partes = urlsplit(origen)
-    if partes.netloc != request.url.netloc or partes.scheme not in ("http", "https"):
-        return None
-    return f"{partes.scheme}://{partes.netloc}"
-
-
-@router.post("/passkeys/desafio", responses={401: {}, 403: {}, 429: {}})
-async def desafio_passkey(
-    request: Request, persona: Annotated[Persona, Depends(aprobador)]
-) -> JSONResponse:
-    try:
-        datos = _passkeys(request).desafio(persona.usuario, persona.nombre)
-    except RegistroInvalido as error:
-        return JSONResponse(status_code=error.codigo, content={"detail": error.detalle})
-    propias = await _passkeys(request).listar(persona.usuario)
-    return JSONResponse(
-        content={
-            **datos,
-            "rp_id": request.url.hostname,
-            "algoritmos": sorted(ALGORITMOS),
-            "excluir": [p.id for p in propias],
-        }
-    )
-
-
-@router.get("/passkeys", responses={401: {}, 403: {}, 503: {}})
-async def listar_passkeys(
-    request: Request, persona: Annotated[Persona, Depends(aprobador)]
-) -> JSONResponse:
-    passkeys = await _passkeys(request).listar(persona.usuario)
-    return JSONResponse(content={"passkeys": [p.para_persona() for p in passkeys]})
-
-
-@router.post("/passkeys", status_code=201, responses={401: {}, 403: {}, 409: {}, 422: {}})
-async def registrar_passkey(
-    request: Request,
-    persona: Annotated[Persona, Depends(aprobador)],
-    cuerpo: Annotated[Any, Body()] = None,
-) -> JSONResponse:
-    try:
-        registro = _RegistroPasskey.model_validate(cuerpo)
-    except ValidationError:
-        return _invalido("Se esperaba el registro de una passkey.")
-    origen = _origen(request)
-    if origen is None:
-        return _invalido("Falta el origen del dashboard.", "origen")
-    try:
-        passkey = await _passkeys(request).registrar(
-            persona.usuario,
-            origen,
-            registro.id,
-            registro.cliente,
-            registro.clave_publica,
-            registro.algoritmo,
-            registro.nombre.strip() or "passkey",
-        )
-    except RegistroInvalido as error:
-        if error.codigo == 422:
-            return JSONResponse(
-                status_code=422,
-                content={"detail": [{"loc": ["body"], "msg": error.detalle, "type": error.tipo}]},
-            )
-        return JSONResponse(status_code=error.codigo, content={"detail": error.detalle})
-    return JSONResponse(status_code=201, content=passkey.para_persona())
-
-
-@router.delete("/passkeys/{id_passkey}", status_code=204, responses={401: {}, 403: {}, 404: {}})
-async def borrar_passkey(
-    request: Request,
-    persona: Annotated[Persona, Depends(aprobador)],
-    id_passkey: Annotated[str, Ruta(max_length=1366)],
-) -> Response:
-    if not await _passkeys(request).borrar(persona.usuario, id_passkey):
-        return JSONResponse(status_code=404, content={"detail": "Passkey desconocida"})
-    return Response(status_code=204)

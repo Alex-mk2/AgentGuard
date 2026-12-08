@@ -8,17 +8,17 @@ import base64
 import hashlib
 import json
 import os
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519, padding, rsa
 
-from app.firma import FirmaAprobacion, b64url, desafio
+from app.firma import Asercion, DesafioRegistro, b64url, de_b64url
 
 RP_ID = "localhost"
-ORIGEN = "http://localhost:8000"
+ORIGEN = "http://localhost:8000"  # el del dashboard: SPEC-0014
+ORIGEN_PAGINA = "http://localhost:8002"  # el de la página de firma del broker: SPEC-0015
 UP, UV = 0x01, 0x04
 
 ClavePrivada = ec.EllipticCurvePrivateKey | ed25519.Ed25519PrivateKey | rsa.RSAPrivateKey
@@ -85,17 +85,6 @@ class Autenticador:
             "firma": b64url(firma),
         }
 
-    def firmar_aprobacion(
-        self,
-        huella_accion: bytes,
-        agente: str,
-        solicitud: str,
-        vence: datetime,
-        **alterar: Any,
-    ) -> FirmaAprobacion:
-        reto = desafio(huella_accion, agente, solicitud, vence)
-        return FirmaAprobacion(solicitud=solicitud, vence=vence, **self.asercion(reto, **alterar))
-
     def registro(
         self, reto: bytes, *, origen: str = ORIGEN, tipo: str = "webauthn.create"
     ) -> dict[str, Any]:
@@ -108,6 +97,25 @@ class Autenticador:
             "algoritmo": self.algoritmo,
         }
 
+    # --- SPEC-0015: la página de firma del broker
+
+    def firmar_en(self, desafio_b64: str, origen: str = ORIGEN_PAGINA, **alterar: Any) -> Asercion:
+        """Lo que manda la página (o un dashboard que la imita) con el desafío de un anuncio."""
+        return Asercion(**self.asercion(de_b64url(desafio_b64, 64), origen=origen, **alterar))
+
+    def registro_en(
+        self, reto: DesafioRegistro, origen: str = ORIGEN_PAGINA, tipo: str = "webauthn.create"
+    ) -> dict[str, Any]:
+        """Lo que manda la página al registrar: `PedidoRegistro`."""
+        cliente = json.dumps({"type": tipo, "challenge": reto.desafio, "origin": origen})
+        return {
+            "id": reto.id,
+            "credencial": self.id,
+            "cliente": b64url(cliente.encode("utf-8")),
+            "clave_publica": b64url(self.spki),
+            "algoritmo": self.algoritmo,
+        }
+
 
 def configuracion(
     *autenticadores: Autenticador, rp_id: str = RP_ID, origenes: tuple[str, ...] = (ORIGEN,)
@@ -117,7 +125,7 @@ def configuracion(
         por_usuario.setdefault(autenticador.usuario, []).append(autenticador.credencial())
     return {
         "rp_id": rp_id,
-        "origenes": list(origenes),
+        "origenes_pagina": list(origenes),
         "aprobadores": [
             {"usuario": usuario, "credenciales": credenciales}
             for usuario, credenciales in por_usuario.items()
@@ -125,7 +133,9 @@ def configuracion(
     }
 
 
-def escribir_configuracion(directorio: Path, *autenticadores: Autenticador) -> Path:
+def escribir_configuracion(
+    directorio: Path, *autenticadores: Autenticador, origenes: tuple[str, ...] = (ORIGEN,)
+) -> Path:
     ruta = directorio / "aprobadores.json"
-    ruta.write_text(json.dumps(configuracion(*autenticadores)), encoding="utf-8")
+    ruta.write_text(json.dumps(configuracion(*autenticadores, origenes=origenes)), encoding="utf-8")
     return ruta

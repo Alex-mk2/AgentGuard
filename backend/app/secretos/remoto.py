@@ -14,6 +14,7 @@ import binascii
 import logging
 import time
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from typing import Any
 
 from pydantic import ValidationError
@@ -29,9 +30,10 @@ from app.egresos import (
     UrlInvalida,
     Valor,
 )
-from app.firma import EstadoVerificacion, FirmaAprobacion
+from app.firma import EstadoVerificacion, instante
 from app.secretos.canal import (
     PREFIJO,
+    EstadoAnuncio,
     InformeBroker,
     RespuestaEjecucion,
     RespuestaLimpieza,
@@ -41,6 +43,7 @@ from app.secretos.canal import (
 from app.secretos.config import Accion
 from app.secretos.ejecutor import (
     AccionDesconocida,
+    AnuncioNoAceptado,
     AprobacionNoVerificada,
     BloqueadoEnBroker,
     BrokerNoDisponible,
@@ -87,8 +90,10 @@ class EjecutorRemoto:
             logger.warning("El broker aparte no respondió")
             raise BrokerNoDisponible() from None
 
-    async def informe(self) -> InformeBroker:
-        if self._informe is not None and time.monotonic() < self._vence:
+    async def informe(self, fresco: bool = False) -> InformeBroker:
+        """`fresco`: sin la caché (la pantalla del Secret Broker, SPEC-0015 E11: los contadores de
+        anuncios y firmas cambian a cada rato)."""
+        if not fresco and self._informe is not None and time.monotonic() < self._vence:
             return self._informe
         respuesta = await self.pedir("GET", f"{PREFIJO}/estado")
         if respuesta.estado != 200:
@@ -114,11 +119,11 @@ class EjecutorRemoto:
         accion: Accion,
         valores: dict[str, Valor],
         agente: str,
-        firma: FirmaAprobacion | None = None,
+        solicitud: str | None = None,
     ) -> Resultado:
         pedido: dict[str, Any] = {"agente": agente, "parametros": valores}
-        if firma is not None:
-            pedido["aprobacion"] = firma.model_dump(mode="json")
+        if solicitud is not None:
+            pedido["solicitud"] = solicitud
         respuesta = await self.pedir(
             "POST", f"{PREFIJO}/acciones/{accion.id}", pedido, accion.timeout_s + MARGEN_S
         )
@@ -135,6 +140,43 @@ class EjecutorRemoto:
             self._informe = None
         raise error
 
+    async def anunciar(
+        self,
+        solicitud: str,
+        accion: Accion,
+        valores: dict[str, Valor],
+        agente: str,
+        vence: datetime,
+    ) -> None:
+        """SPEC-0015 E1: `201` (nuevo) o `200` (el mismo de antes). Otro código, al log."""
+        pedido = {
+            "solicitud": solicitud,
+            "agente": agente,
+            "parametros": valores,
+            "vence": instante(vence),
+        }
+        respuesta = await self.pedir("POST", f"{PREFIJO}/anuncios/{accion.id}", pedido)
+        if respuesta.estado in (200, 201):
+            return
+        datos = respuesta.datos if isinstance(respuesta.datos, dict) else {}
+        codigo = datos.get("codigo")
+        if respuesta.estado == 401 or not isinstance(codigo, str):
+            raise BrokerNoDisponible()
+        if codigo == "aprobacion":
+            self._informe = None  # pudo cambiar APROBADORES_CONFIG: se vuelve a leer
+        raise AnuncioNoAceptado(codigo[:32])
+
+    async def firmada_por(self, solicitud: str) -> tuple[bool, str | None]:
+        """SPEC-0015 E6. Lo que no sea la respuesta esperada es un broker no disponible."""
+        respuesta = await self.pedir("GET", f"{PREFIJO}/anuncios/{solicitud}")
+        if respuesta.estado != 200:
+            raise BrokerNoDisponible()
+        try:
+            estado = EstadoAnuncio.model_validate(respuesta.datos)
+        except ValidationError:
+            raise BrokerNoDisponible() from None
+        return (estado.conocida, estado.firmante)
+
     async def estado(self) -> dict[str, Any]:
         if self.cliente is None:
             return {
@@ -145,7 +187,7 @@ class EjecutorRemoto:
                 "aprobacion": None,
             }
         try:
-            informe = await self.informe()
+            informe = await self.informe(fresco=True)
         except BrokerNoDisponible:
             return {
                 "secretos": [],

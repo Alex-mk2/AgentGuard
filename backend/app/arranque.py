@@ -45,11 +45,27 @@ VARIABLE_FD = "AGENTGUARD_FD_ENTORNO"  # solo entre las dos ejecuciones del arra
 MAX_ARCHIVO = 64 * 1024
 
 
-def puerto(entorno: dict[str, str] | None = None, por_defecto: int = 8000) -> int:
-    valor = (entorno if entorno is not None else dict(os.environ)).get("PORT", str(por_defecto))
+def puerto(
+    entorno: dict[str, str] | None = None, por_defecto: int = 8000, variable: str = "PORT"
+) -> int:
+    valor = (entorno if entorno is not None else dict(os.environ)).get(variable, str(por_defecto))
     if not valor.isdigit() or not 1 <= int(valor) <= 65535:
-        raise SystemExit("PORT debe ser un número entre 1 y 65535")
+        raise SystemExit(f"{variable} debe ser un número entre 1 y 65535")
     return int(valor)
+
+
+def puertos(
+    por_defecto: int,
+    extra: Sequence[tuple[str, int]] = (),
+    entorno: dict[str, str] | None = None,
+) -> list[int]:
+    """`PORT` y los adicionales (SPEC-0015 P-01: `FIRMA_PUERTO` en el broker), todos distintos."""
+    lista = [puerto(entorno, por_defecto)]
+    lista += [puerto(entorno, defecto, variable) for variable, defecto in extra]
+    if len(set(lista)) != len(lista):
+        nombres = ", ".join(["PORT", *(variable for variable, _ in extra)])
+        raise SystemExit(f"{nombres} deben ser distintos")
+    return lista
 
 
 def es_sensible(nombre: str) -> bool:
@@ -156,25 +172,44 @@ def preparar_entorno(entorno: MutableMapping[str, str], argv: Sequence[str]) -> 
     return "sin /proc: solo se leyeron los _FILE"
 
 
-def principal(modulo: str, fabrica: str, puerto_por_defecto: int) -> None:
+def principal(
+    modulo: str,
+    fabrica: str,
+    puerto_por_defecto: int,
+    puertos_extra: Sequence[tuple[str, int]] = (),
+) -> None:
     """Lo comparten el proceso principal y el broker aparte (SPEC-0010 E1): mismo endurecimiento,
     mismo entorno limpio. `modulo` es el que se vuelve a ejecutar tras pasar lo sensible al
-    `memfd`; `fabrica`, la app que sirve uvicorn."""
+    `memfd`; `fabrica`, la app que sirve uvicorn. `puertos_extra`: `(variable, por defecto)` de
+    otros sockets del mismo servidor (SPEC-0015 P-01, la página de firma del broker)."""
     aplicado = endurecer_proceso()
     configurar_logging()
     entorno = preparar_entorno(os.environ, [sys.executable, "-m", modulo])
     logger.info("Proceso endurecido: %s", ", ".join(aplicado) or "nada (no es Linux)")
     logger.info("Entorno: %s", entorno)
-    uvicorn.run(
-        fabrica,
-        factory=True,
-        # Dentro del contenedor debe escuchar en todas las interfaces; afuera, compose solo
-        # publica el puerto en 127.0.0.1.
-        host="0.0.0.0",  # nosec B104
-        port=puerto(por_defecto=puerto_por_defecto),
-        workers=1,
-        access_log=False,
-    )
+    servir(fabrica, puertos(puerto_por_defecto, puertos_extra))
+
+
+def servir(fabrica: str, lista: Sequence[int]) -> None:
+    """Un solo `uvicorn.Server` (un worker, un ciclo de vida) con un socket por puerto."""
+    configuraciones = [
+        uvicorn.Config(
+            fabrica,
+            factory=True,
+            # Dentro del contenedor debe escuchar en todas las interfaces; afuera, compose solo
+            # publica los puertos en 127.0.0.1.
+            host="0.0.0.0",  # nosec B104
+            port=numero,
+            workers=1,
+            access_log=False,
+        )
+        for numero in lista
+    ]
+    if len(configuraciones) == 1:
+        uvicorn.Server(configuraciones[0]).run()
+        return
+    sockets = [configuracion.bind_socket() for configuracion in configuraciones]
+    uvicorn.Server(configuraciones[0]).run(sockets=sockets)
 
 
 def main() -> None:

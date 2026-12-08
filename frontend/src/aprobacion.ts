@@ -4,8 +4,6 @@ import type { Respuesta } from "./api/cliente.ts";
 import type { Cifra, Tono } from "./diseno.ts";
 import { nombreOrigen } from "./inyeccion.ts";
 import { mensajeAcceso } from "./identidad.ts";
-import { detalleTexto, mensajeFirma, tipoError } from "./webauthn.ts";
-import type { FirmaDecision } from "./webauthn.ts";
 
 export type { Cifra, Tono };
 
@@ -28,7 +26,7 @@ export interface Solicitud {
   vence: string;
   decidida: string | null;
   usada: string | null;
-  requiere_firma?: boolean; // SPEC-0014: aprobarla pide la passkey; ausente en una API anterior
+  requiere_firma?: boolean; // SPEC-0014: se firma en la página del broker; ausente en una API anterior
 }
 
 export interface EstadoAprobacion {
@@ -102,20 +100,31 @@ export function resumenBandeja(solicitudes: readonly Solicitud[]): string {
 }
 
 /** El cuerpo de E6. La nota es opcional y se recorta: el backend rechaza más de 500 caracteres.
- * SPEC-0014 E7: al aprobar una que pide firma, va la firma de la passkey. */
-export function cuerpoDecision(decision: Decision, nota: string, firma?: FirmaDecision): string {
+ * SPEC-0015: nunca lleva firma; la firma vive en el broker. */
+export function cuerpoDecision(decision: Decision, nota: string): string {
   const limpia = nota.trim().slice(0, MAX_NOTA);
-  return JSON.stringify({
-    decision,
-    ...(limpia ? { nota: limpia } : {}),
-    ...(firma && decision === "aprobar" ? { firma } : {}),
-  });
+  return JSON.stringify({ decision, ...(limpia ? { nota: limpia } : {}) });
 }
 
-/** SPEC-0014 E7: aprobar esta solicitud pide la passkey (negar, nunca). */
+/** SPEC-0015 E2: aprobar esta solicitud pide firmarla antes en la página del broker (negar, nunca). */
 export function pideFirma(solicitud: Pick<Solicitud, "requiere_firma">): boolean {
   return solicitud.requiere_firma === true;
 }
+
+/** SPEC-0015 E2: «Revisar y firmar en el broker». El id va en el fragmento (P-10): no llega a ningún
+ * log ni a un `Referer`. `null` si el broker no informa su página. */
+export function enlaceFirma(pagina: string | null, id: string): string | null {
+  return pagina ? `${pagina}/firmar#${encodeURIComponent(id)}` : null;
+}
+
+const SIN_ANUNCIO =
+  "El broker no conoce esta solicitud (¿se reinició?). Se le vuelve a anunciar cuando el agente reintenta la " +
+  "acción; después, fírmala en el broker y vuelve a aprobar.";
+
+const MENSAJES_409: Readonly<Record<string, string>> = {
+  sin_firma: "Todavía no la firmaste en el broker: usa «Revisar y firmar en el broker» y vuelve a aprobar.",
+  otro_firmante: "La firmó otra persona en el broker: solo puede aprobarla quien la firmó.",
+};
 
 function sinRespuesta<T>(respuesta: Respuesta): Resultado<T> | null {
   if (respuesta.tipo === "sin_respuesta") {
@@ -151,18 +160,22 @@ export function interpretarEstado(respuesta: Respuesta): Resultado<EstadoAprobac
 }
 
 export function interpretarDecision(respuesta: Respuesta): Resultado<Solicitud> {
-  if (respuesta.tipo === "ok" && respuesta.status === 503) {
-    // SPEC-0014: sin informe del broker no se puede firmar; lo dice el backend.
-    const detalle = detalleTexto(respuesta.cuerpo);
-    if (detalle?.includes("broker")) return { ok: false, error: `${detalle}. La solicitud sigue pendiente.` };
-  }
-  if (respuesta.tipo === "ok" && respuesta.status === 422) {
-    // SPEC-0014 E8: la firma no pasó; la solicitud sigue pendiente. Nunca detalles de la firma.
-    return { ok: false, error: mensajeFirma(tipoError(respuesta.cuerpo)) };
+  if (respuesta.tipo === "ok" && respuesta.status === 503 && textoDe(respuesta.cuerpo, "detail")?.includes("broker")) {
+    // SPEC-0015 E6: el principal no pudo preguntarle al broker si está firmada.
+    return {
+      ok: false,
+      error: "El broker no responde: no se puede comprobar la firma. La solicitud sigue pendiente.",
+    };
   }
   const fallo = sinRespuesta<Solicitud>(respuesta);
   if (fallo) return fallo;
   if (respuesta.tipo === "ok" && respuesta.status === 409) {
+    // SPEC-0015 E6: el `tipo` dice por qué; la solicitud sigue pendiente.
+    const tipo = textoDe(respuesta.cuerpo, "tipo");
+    if (tipo === "sin_firma" && textoDe(respuesta.cuerpo, "detail")?.includes("no conoce")) {
+      return { ok: false, error: SIN_ANUNCIO };
+    }
+    if (tipo !== null && Object.hasOwn(MENSAJES_409, tipo)) return { ok: false, error: MENSAJES_409[tipo] ?? "" };
     return { ok: false, error: "La solicitud ya no está pendiente: venció o ya se decidió." };
   }
   if (respuesta.tipo === "ok" && respuesta.status === 404) {
@@ -180,6 +193,10 @@ function inesperada(respuesta: Respuesta): string {
 
 function esObjeto(valor: unknown): valor is Record<string, unknown> {
   return typeof valor === "object" && valor !== null && !Array.isArray(valor);
+}
+
+function textoDe(cuerpo: unknown, clave: string): string | null {
+  return esObjeto(cuerpo) && typeof cuerpo[clave] === "string" ? cuerpo[clave] : null;
 }
 
 function esSolicitud(valor: unknown): valor is Solicitud {

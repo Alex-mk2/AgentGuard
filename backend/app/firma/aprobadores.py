@@ -2,6 +2,11 @@
 
 El archivo lo monta solo el broker. Es la raíz de la confianza: una clave que no está aquí no
 aprueba nada, aunque el proceso principal la tenga en su base.
+
+SPEC-0015 P-08: `origenes_pagina` son los orígenes de la página de firma del broker, los únicos
+donde una firma vale. El `origenes` de SPEC-0014 (el del dashboard) ya no se acepta: un archivo
+viejo niega toda `siempre` con un mensaje que dice qué renombrar. `aprobadores` puede ir vacío
+para arrancar la primera vez y registrar la primera passkey; así nadie puede firmar.
 """
 
 import base64
@@ -14,11 +19,11 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from app.firma.modelos import MAX_NOMBRE, PATRON_USUARIO
 from app.firma.webauthn import B64URL, ClaveInvalida, ClavePublica, cargar_clave
 
 MAX_BYTES = 262_144
 MAX_SPKI = 1024
-PATRON_USUARIO = r"^[a-z][a-z0-9._-]{2,31}$"
 # https con cualquier host, o http solo para localhost (WebAuthn exige contexto seguro).
 PATRON_ORIGEN = (
     r"^(https://[a-z0-9.-]{1,253}(:[0-9]{1,5})?"
@@ -39,6 +44,8 @@ class CredencialConfig(_Cerrado):
     id: str = Field(pattern=B64URL, min_length=16, max_length=1366)
     algoritmo: Literal[-7, -8, -257]
     clave_publica: str = Field(min_length=40, max_length=1400)  # SPKI DER en base64
+    # SPEC-0015: el nombre que la persona le dio al registrarla; solo para reconocerla.
+    nombre: str | None = Field(default=None, min_length=1, max_length=MAX_NOMBRE)
 
 
 class AprobadorConfig(_Cerrado):
@@ -48,12 +55,12 @@ class AprobadorConfig(_Cerrado):
 
 class ConfiguracionAprobadores(_Cerrado):
     rp_id: str = Field(pattern=PATRON_RP_ID, max_length=253)
-    origenes: list[str] = Field(min_length=1, max_length=10)
-    aprobadores: list[AprobadorConfig] = Field(min_length=1, max_length=50)
+    origenes_pagina: list[str] = Field(min_length=1, max_length=10)
+    aprobadores: list[AprobadorConfig] = Field(default_factory=list, max_length=50)
 
     @model_validator(mode="after")
     def _coherente(self) -> "ConfiguracionAprobadores":
-        if any(re.fullmatch(PATRON_ORIGEN, origen) is None for origen in self.origenes):
+        if any(re.fullmatch(PATRON_ORIGEN, origen) is None for origen in self.origenes_pagina):
             raise ValueError("un origen no es https ni http://localhost")
         usuarios = [a.usuario for a in self.aprobadores]
         if len(set(usuarios)) != len(usuarios):
@@ -76,12 +83,20 @@ class Aprobadores:
     """La configuración ya cargada: cada credencial con su clave lista para verificar."""
 
     rp_id: str
-    origenes: frozenset[str]
+    origenes_pagina: tuple[str, ...]  # en el orden del archivo: el primero es el del enlace
     credenciales: dict[str, Credencial]
 
     @property
+    def origenes(self) -> frozenset[str]:
+        return frozenset(self.origenes_pagina)
+
+    @property
+    def usuarios(self) -> list[str]:
+        return sorted({c.usuario for c in self.credenciales.values()})
+
+    @property
     def cantidad(self) -> int:
-        return len({c.usuario for c in self.credenciales.values()})
+        return len(self.usuarios)
 
 
 def desde_config(config: ConfiguracionAprobadores) -> Aprobadores:
@@ -100,7 +115,7 @@ def desde_config(config: ConfiguracionAprobadores) -> Aprobadores:
             except ClaveInvalida as error:
                 raise ConfiguracionAprobadoresInvalida(f"{lugar}: {error}") from None
             credenciales[credencial.id] = Credencial(aprobador.usuario, credencial.algoritmo, clave)
-    return Aprobadores(config.rp_id, frozenset(config.origenes), credenciales)
+    return Aprobadores(config.rp_id, tuple(config.origenes_pagina), credenciales)
 
 
 def cargar(ruta: Path) -> Aprobadores:
@@ -113,6 +128,11 @@ def cargar(ruta: Path) -> Aprobadores:
         raise ConfiguracionAprobadoresInvalida("APROBADORES_CONFIG no se puede leer") from None
     except (UnicodeDecodeError, json.JSONDecodeError):
         raise ConfiguracionAprobadoresInvalida("APROBADORES_CONFIG no es JSON válido") from None
+    if isinstance(datos, dict) and "origenes" in datos and "origenes_pagina" not in datos:
+        raise ConfiguracionAprobadoresInvalida(
+            "APROBADORES_CONFIG es de SPEC-0014: renombra `origenes` a `origenes_pagina` con el "
+            "origen de la página de firma del broker (no el del dashboard)"
+        )
     try:
         config = ConfiguracionAprobadores.model_validate(datos)
     except ValidationError as error:

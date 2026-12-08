@@ -428,21 +428,43 @@ boletos a sí mismo y pedirle al broker las acciones `siempre`. Con `APROBADORES
 passkey** (WebAuthn) de una persona que él conoce, sobre esa acción exacta: sin ella responde `403`
 aunque el boleto sea válido.
 
-1. Cada aprobador entra al dashboard por `https://` o `http://localhost:<puerto>` (WebAuthn no
-   acepta una IP) y registra su passkey en **Aprobación → Tu passkey de aprobación**.
-2. Quien opera el broker copia el bloque que muestra esa pantalla en la lista `aprobadores` de
-   `config/aprobadores.json` (plantilla: [`aprobadores.ejemplo.json`](config/aprobadores.ejemplo.json);
-   `rp_id` y `origenes` son el host y la dirección exacta del dashboard) y reinicia el broker.
-3. Desde entonces, aprobar una acción `siempre` pide la passkey en el navegador. Negar no la pide.
+La persona firma en una **página que sirve el propio broker**
+([SPEC-0015](docs/specs/0015-firma-en-el-broker/spec.md)), en su propio origen
+(`http://localhost:8002`), no en el dashboard: ahí ve la acción tal como el broker la va a ejecutar
+(agente, acción, método, host y cada parámetro como texto, con los caracteres invisibles marcados
+como `⟨U+200B⟩`). El navegador escribe el origen en cada firma WebAuthn y el broker solo acepta las
+hechas en su página, así un proceso principal comprometido no puede mostrar una acción y hacer
+firmar otra.
+
+1. Quien opera el broker copia [`aprobadores.ejemplo.json`](config/aprobadores.ejemplo.json) a
+   `config/aprobadores.json` (`rp_id` es el host de la página y `origenes_pagina` su dirección
+   exacta; WebAuthn no acepta una IP) y arranca el broker. Con `"aprobadores": []` arranca igual,
+   pero nadie puede firmar todavía.
+2. Cada aprobador abre **Aprobación → Tu passkey de aprobación** en el dashboard, que lleva a
+   `http://localhost:8002/registro`, escribe su usuario del dashboard y registra su passkey. La
+   página muestra el bloque que calcula el broker (no guarda nada).
+3. Quien opera el broker copia ese bloque en la lista `aprobadores` y reinicia el broker.
+4. Desde entonces, en una solicitud `siempre` el dashboard muestra **Revisar y firmar en el
+   broker**: se firma en la página y después se aprueba en el dashboard con la misma cuenta. El
+   dashboard le pregunta al broker si la firmaste tú (`409` si falta la firma o es de otro
+   usuario). Negar no pide firma.
 
 El archivo se monta **solo en el broker** (`despliegue/red-aislada/aprobadores.yml`, o las líneas
-comentadas del servicio `broker` en `docker-compose.yml`): la copia de las passkeys en la base del
-proceso principal sirve para ofrecerlas al firmar, no para aprobar. Un archivo inválido niega toda
-acción `siempre`. La pantalla del Secret Broker muestra si la verificación está activa, cuántos
-aprobadores conoce y qué acciones cubre; el log del broker registra quién firmó cada una o por qué
-se rechazó. Para el agente nada cambia, y en modo integrado no aplica (no hay un proceso aparte).
-Lo que no cubre: un frontend comprometido podría mostrarle a la persona otros parámetros que los
-que firma (está en la hoja de ruta).
+comentadas del servicio `broker` en `docker-compose.yml`), que publica solo la página (8002) y
+solo en `127.0.0.1`; el canal con `app` (8001) no se publica. La página no deja correr nada en
+línea (CSP), no se puede enmarcar y sus `POST` exigen un `Origin` de `origenes_pagina`. Un archivo
+inválido niega toda acción `siempre`. La pantalla del Secret Broker muestra si la verificación está
+activa, la página, cuántos aprobadores conoce, qué acciones cubre y cuántas solicitudes esperan
+firma; el log del broker registra quién firmó cada una o por qué se rechazó. Para el agente nada
+cambia, y en modo integrado no aplica (no hay un proceso aparte).
+
+**Si venías de SPEC-0014:** `origenes` pasa a llamarse `origenes_pagina` y lleva la dirección de
+la página del broker, no la del dashboard. Un archivo con `origenes` es inválido y niega toda
+acción `siempre` hasta renombrarlo. Las passkeys registradas en el dashboard siguen valiendo si su
+`rp_id` es el mismo (`localhost`); la tabla `passkeys` de la base se borra (migración 004).
+
+Lo que no cubre: una persona que firma sin leer, ni un broker comprometido (ya tiene las
+credenciales).
 
 ## Conectar un agente por MCP
 
@@ -659,6 +681,9 @@ Compose no logra construir. Los guiones sí corren en Git Bash.
   `APROBADORES_CONFIG` ni el archivo, que el broker informe la verificación activa, y que un
   proceso principal comprometido (con el token de servicio de `app`) que pide `github.borrar_repo`
   directo al broker sin firma reciba `403` y quede en el log del broker.
+  Con SPEC-0015, además: que anunciar y ejecutar sin firmar dé `403`, que la página se publique
+  solo en `127.0.0.1` con su CSP, que el canal (8001) no se publique ni responda en el puerto de la
+  página, y que el agente no alcance la página.
 - **Qué no cubre.** Es Docker en un solo host: en Kubernetes, el equivalente es una
   `NetworkPolicy` de egreso; en la nube, los grupos de seguridad. Tampoco aísla lo que el agente
   ejecute dentro de su contenedor (sandbox, SPEC-0005 D-03) ni limita la salida del propio
@@ -700,10 +725,12 @@ backend/
     inyeccion/       módulo 4: sesiones · contaminación · reglas de inspección · envoltorio
     aprobacion/      módulo 5: solicitudes · huella · boleto de un solo uso · aviso por webhook
     mcp/             servidor MCP: JSON-RPC · transporte · traducción al broker y al egreso web
-    firma/           firma de quien aprueba (SPEC-0014): WebAuthn · huella y desafío · aprobadores
+    firma/           firma de quien aprueba (SPEC-0014/0015): WebAuthn · huella y desafío ·
+                     aprobadores · anuncios y firmas en memoria del broker
   db/postgres/       migraciones NNN_nombre.sql; la app las aplica al arrancar
   tests/             unitarias con dobles; integración marcada `integracion`
 frontend/src/        React + TypeScript: página de estado y pantallas de los módulos
+                     firma/: la página de firma del broker (SPEC-0015), sin React, otro build
 config/              ejemplos de acciones del broker, allowlist de egresos, contención y aprobación
 agente/             agente de referencia (cliente MCP, aparte de backend/) y batería de ataques
                      (SPEC-0012): agente_referencia/ · bateria/casos · bateria/contenido · config/
@@ -713,6 +740,7 @@ docker-compose.yml   app + broker + PostgreSQL local
 despliegue/           red-aislada/: agente encerrado + AgentGuard + broker + Postgres, y su verificación
                      red-aislada/referencia.yml: el agente de referencia con un modelo local (SPEC-0012)
                      red-aislada/opinion.yml: la segunda opinión con ese modelo (SPEC-0013)
-                     red-aislada/aprobadores.yml: el broker exige la passkey de quien aprueba (SPEC-0014)
+                     red-aislada/aprobadores.yml: el broker exige la passkey de quien aprueba, firmada
+                     en su página (SPEC-0014, SPEC-0015)
                      openbao/: preparación del gestor de secretos de desarrollo (SPEC-0011)
 ```

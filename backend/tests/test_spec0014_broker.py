@@ -4,8 +4,6 @@ comprometido: lo que diga la base no cuenta, solo la firma."""
 
 import json
 import logging
-import statistics
-import time
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -16,7 +14,7 @@ from fastapi.testclient import TestClient
 
 from app.broker import ConfigBroker, crear_app_broker
 from app.firma import Verificador, cargar, huella
-from tests.broker_util import TOKEN_SERVICIO
+from tests.broker_util import TOKEN_SERVICIO, URL_CANAL
 from tests.egresos_util import ResolutorFalso, escribir_egresos
 from tests.firma_util import Autenticador, escribir_configuracion
 from tests.secretos_util import ECO_KEY, SECRETO, ApiFalsa, config, escribir
@@ -98,7 +96,7 @@ def armar(tmp_path: Path, api: ApiFalsa, aprobadores: Path | None) -> TestClient
         "AGENTGUARD_SECRETO_ECO_KEY": ECO_KEY,
     }
     app = crear_app_broker(ajustes, entorno, api.transporte, ResolutorFalso())
-    return TestClient(app, raise_server_exceptions=False)
+    return TestClient(app, raise_server_exceptions=False, base_url=URL_CANAL)
 
 
 @pytest.fixture
@@ -172,73 +170,10 @@ def test_spec0014_e1_principal_comprometido_sin_firma(broker: TestClient, api: A
     assert api.recibidas == []
 
 
-def test_spec0014_e2_firma_valida_ejecuta_una_vez(
-    broker: TestClient, api: ApiFalsa, alex: Autenticador, caplog: pytest.LogCaptureFixture
-) -> None:
-    firma = alex.firmar_aprobacion(HUELLA, "soporte", SOLICITUD, _vence())
-    respuesta = _pedir(broker, firma)
-    assert respuesta.status_code == 200
-    assert len(api.recibidas) == 1 and api.recibidas[0].method == "DELETE"
-    # E13: el log del broker registra al aprobador.
-    registro = next(
-        json.loads(r.getMessage())
-        for r in caplog.records
-        if r.name == "agentguard.broker.auditoria" and '"aprobador"' in r.getMessage()
-    )
-    assert registro["aprobador"] == "alex" and registro["accion"] == "github.borrar_repo"
-    # D-03: la misma firma no sirve dos veces.
-    assert _rechazo(_pedir(broker, firma)) == "usada"
-    assert len(api.recibidas) == 1
-
-
-@pytest.mark.parametrize(
-    "parametros", [{"owner": "acme", "repo": "otro"}, {"owner": "otra", "repo": "web"}]
-)
-def test_spec0014_e2_firma_de_otros_parametros(
-    broker: TestClient, api: ApiFalsa, alex: Autenticador, parametros: dict[str, str]
-) -> None:
-    """El principal cambia un parámetro después de la aprobación: el desafío no calza."""
-    firma = alex.firmar_aprobacion(HUELLA, "soporte", SOLICITUD, _vence())
-    assert _rechazo(_pedir(broker, firma, parametros=parametros)) == "desafio"
-    assert api.recibidas == []
-
-
-def test_spec0014_e2_firma_para_otro_agente(
-    broker: TestClient, api: ApiFalsa, alex: Autenticador
-) -> None:
-    firma = alex.firmar_aprobacion(HUELLA, "investigador", SOLICITUD, _vence())
-    assert _rechazo(_pedir(broker, firma)) == "desafio"
-    assert api.recibidas == []
-
-
-def test_spec0014_e2_firma_de_otra_accion(
-    broker: TestClient, api: ApiFalsa, alex: Autenticador
-) -> None:
-    """Firmada para `github.borrar_sin_secreto`, usada en `github.borrar_repo`."""
-    otra = huella({"accion": "github.borrar_sin_secreto", "metodo": "DELETE", "valores": VALORES})
-    firma = alex.firmar_aprobacion(otra, "soporte", SOLICITUD, _vence())
-    assert _rechazo(_pedir(broker, firma)) == "desafio"
-    assert api.recibidas == []
-
-
-def test_spec0014_e2_credencial_desconocida(broker: TestClient, api: ApiFalsa) -> None:
-    """Una passkey que el principal tiene en su base pero el operador no puso en el broker."""
-    ajena = Autenticador(-7)
-    firma = ajena.firmar_aprobacion(HUELLA, "soporte", SOLICITUD, _vence())
-    assert _rechazo(_pedir(broker, firma)) == "credencial"
-    assert api.recibidas == []
-
-
-def test_spec0014_e2_vencida(broker: TestClient, api: ApiFalsa, alex: Autenticador) -> None:
-    firma = alex.firmar_aprobacion(HUELLA, "soporte", SOLICITUD, _vence(-2))
-    assert _rechazo(_pedir(broker, firma)) == "vencida"
-    assert api.recibidas == []
-
-
-def test_spec0014_e2_firma_alterada(broker: TestClient, api: ApiFalsa, alex: Autenticador) -> None:
-    firma = alex.firmar_aprobacion(HUELLA, "soporte", SOLICITUD, _vence(), romper_firma=True)
-    assert _rechazo(_pedir(broker, firma)) == "firma"
-    assert api.recibidas == []
+# SPEC-0015 (cambio intencional): el broker ya no acepta la firma que manda el principal (RF-03).
+# Las pruebas de E2 (firma válida una vez, otros parámetros, otro agente, otra acción, credencial
+# desconocida, vencida, alterada) se reescribieron con la firma hecha en la página del broker en
+# `test_spec0015_broker.py`.
 
 
 # --- E3: las demás acciones no piden firma
@@ -276,14 +211,15 @@ def test_spec0014_p08_parametros_invalidos_antes(broker: TestClient) -> None:
 
 
 def test_spec0014_forma_de_la_firma_sin_reflejar(broker: TestClient, alex: Autenticador) -> None:
-    firma = json.loads(
-        alex.firmar_aprobacion(HUELLA, "soporte", SOLICITUD, _vence()).model_dump_json()
-    )
+    """SPEC-0015 (cambio intencional): el canal ya no acepta la firma (`aprobacion`); un pedido
+    que la trae, o un id de solicitud con otra forma, da `422` sin reflejar el valor."""
     marca = "Z" * 6000
-    cuerpo = {"agente": "soporte", "parametros": VALORES, "aprobacion": {**firma, "firma": marca}}
-    respuesta = broker.post(BORRAR, json=cuerpo, headers=CON_TOKEN)
-    assert respuesta.status_code == 422
-    assert marca not in respuesta.text
+    firma = {**alex.asercion(b"r" * 32), "firma": marca}
+    for extra in ({"aprobacion": firma}, {"solicitud": marca}):
+        cuerpo = {"agente": "soporte", "parametros": VALORES, **extra}
+        respuesta = broker.post(BORRAR, json=cuerpo, headers=CON_TOKEN)
+        assert respuesta.status_code == 422
+        assert marca not in respuesta.text
 
 
 # --- E12, E13, RF-05: estado y log
@@ -293,52 +229,24 @@ def test_spec0014_e12_estado_sin_claves(broker: TestClient, alex: Autenticador) 
     estado = broker.get("/interno/v1/estado", headers=CON_TOKEN).json()["aprobacion"]
     assert estado["verificada"] is True and estado["aprobadores"] == 1
     assert estado["credenciales"] == [alex.id]
-    assert estado["rp_id"] == "localhost" and estado["origenes"] == ["http://localhost:8000"]
+    assert estado["rp_id"] == "localhost" and estado["pagina"] == "http://localhost:8000"
     assert estado["acciones_siempre"] == ["github.borrar_repo", "github.borrar_sin_secreto"]
     assert alex.credencial()["clave_publica"] not in json.dumps(estado)
 
 
-def test_spec0014_rf05_la_firma_no_va_al_log(
-    broker: TestClient, alex: Autenticador, caplog: pytest.LogCaptureFixture
-) -> None:
-    buena = alex.firmar_aprobacion(HUELLA, "soporte", SOLICITUD, _vence())
-    rota = alex.firmar_aprobacion(
-        HUELLA, "soporte", "otra-" + SOLICITUD, _vence(), romper_firma=True
-    )
-    _pedir(broker, buena)
-    _pedir(broker, rota)
-    for firma in (buena, rota):
-        for valor in (firma.firma, firma.cliente, firma.autenticador, firma.solicitud):
-            assert valor not in caplog.text
-
-
-# --- criterio de éxito: latencia
-
-
-@pytest.mark.parametrize("algoritmo", [-7, -257])
-def test_spec0014_latencia_de_la_verificacion(tmp_path: Path, algoritmo: int) -> None:
-    """Menos de 5 ms (p50) por acción `siempre`. RS256 es el de Windows Hello."""
-    autenticador = Autenticador(algoritmo)
-    verificador = Verificador(cargar(escribir_configuracion(tmp_path, autenticador)))
-    vence = _vence()
-    firmas = [
-        autenticador.firmar_aprobacion(HUELLA, "soporte", f"solicitud-{i:024d}", vence)
-        for i in range(30)
-    ]
-    tiempos = []
-    for firma in firmas:
-        inicio = time.perf_counter()
-        verificador.verificar(firma, HUELLA, "soporte")
-        tiempos.append(time.perf_counter() - inicio)
-    assert statistics.median(tiempos) < 0.005
+# SPEC-0015 (cambio intencional): RF-05 y la latencia de la verificación se prueban con la firma
+# en la página (`test_spec0015_broker.py`); por el canal ya no llega ninguna aserción.
 
 
 def test_spec0014_t21_el_ejemplo_carga() -> None:
     """`config/aprobadores.ejemplo.json` (el del CI, P-10) es válido: con él, el broker informa la
-    verificación activa. Su credencial no la tiene nadie (la clave privada se descartó)."""
+    verificación activa. Su credencial no la tiene nadie (la clave privada se descartó).
+    SPEC-0015 P-08 (cambio intencional): `origenes` pasó a `origenes_pagina`, la página del
+    broker."""
     ejemplo = Path(__file__).resolve().parents[2] / "config" / "aprobadores.ejemplo.json"
     aprobadores = cargar(ejemplo)
     assert aprobadores.rp_id == "localhost"
+    assert aprobadores.origenes_pagina == ("http://localhost:8002",)
     assert len(aprobadores.credenciales) == 1
     assert {c.usuario for c in aprobadores.credenciales.values()} == {"aprobador"}
     verificador = Verificador(aprobadores)
