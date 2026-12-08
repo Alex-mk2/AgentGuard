@@ -460,6 +460,7 @@ def test_spec0015_p10_sirve_la_pagina_y_sus_assets(broker: TestClient) -> None:
         respuesta = broker.get(f"{PAGINA}{ruta}")
         assert respuesta.status_code == 200 and respuesta.text == HTML
         assert respuesta.headers["content-type"] == "text/html; charset=utf-8"
+        assert respuesta.headers["cache-control"] == "no-cache"  # nunca un HTML viejo
     script = broker.get(f"{PAGINA}/assets/app-1a2b.js")
     assert script.status_code == 200 and script.headers["content-type"].startswith(
         "text/javascript"

@@ -4,8 +4,6 @@ import type { Respuesta } from "./api/cliente.ts";
 import type { Cifra, Tono } from "./diseno.ts";
 import { plural } from "./diseno.ts";
 import { mensajeAcceso } from "./identidad.ts";
-import { leerVerificacion } from "./webauthn.ts";
-import type { EstadoVerificacion } from "./webauthn.ts";
 
 export interface AccionEstado {
   id: string;
@@ -29,6 +27,21 @@ export interface SecretoEstado {
   cargado: boolean;
   compartido: boolean;
   acciones: string[];
+}
+
+/** SPEC-0014 E12, SPEC-0015 P-13: el bloque `aprobacion` del informe del broker. Nunca claves,
+ * firmas ni parámetros. */
+export interface EstadoVerificacion {
+  verificada: boolean;
+  error: string | null;
+  rp_id: string | null;
+  pagina: string | null; // el origen de la página de firma del broker
+  usuarios: string[]; // los aprobadores de APROBADORES_CONFIG
+  aprobadores: number;
+  credenciales: string[];
+  acciones_siempre: string[];
+  anuncios: number; // vigentes (E11)
+  firmas: number;
 }
 
 /** SPEC-0010 E17: dónde viven los secretos. `broker` es `null` en modo integrado. */
@@ -55,7 +68,7 @@ export interface EstadoBroker {
   modo?: Modo; // ausente en una API anterior a SPEC-0010
   broker?: CanalBroker | null;
   fuente?: EstadoFuente | null; // ausente en una API anterior a SPEC-0011
-  aprobacion?: unknown; // SPEC-0014 E12; se lee con `leerVerificacion`
+  aprobacion?: unknown; // SPEC-0014 E12, SPEC-0015 P-13; se lee con `leerVerificacion`
   acciones: AccionEstado[];
   agentes: AgenteEstado[];
   secretos: SecretoEstado[];
@@ -173,8 +186,9 @@ export function lecturaSecreto(estado: EstadoBroker, nombre: string): string | n
   return `leído ${iso.slice(11, 19)} UTC`;
 }
 
-/** SPEC-0014 E12: si el broker aparte exige la firma de quien aprueba. `null` en modo integrado
- * (no hay un proceso aparte que verifique, E11) o si el broker no responde. */
+/** SPEC-0014 E12, SPEC-0015 E11: si el broker aparte exige la firma de quien aprueba, dónde se
+ * firma y cuántos anuncios y firmas tiene. `null` en modo integrado (no hay un proceso aparte que
+ * verifique, SPEC-0014 E11) o si el broker no responde. */
 export function fichaAprobacion(estado: EstadoBroker): FichaModo | null {
   if (estado.modo !== "aparte" || !estado.broker?.alcanzable) return null;
   const verificacion = leerVerificacion(estado.aprobacion);
@@ -192,7 +206,10 @@ export function fichaAprobacion(estado: EstadoBroker): FichaModo | null {
       tono: "permitir",
       detalle:
         `${plural(verificacion.aprobadores, "aprobador", "aprobadores")} con passkey · ` +
-        (cubre.length ? `exige su firma en ${cubre.join(", ")}` : "ninguna acción siempre pide aprobación"),
+        (cubre.length ? `exige su firma en ${cubre.join(", ")}` : "ninguna acción siempre pide aprobación") +
+        ` · se firma en ${paginaDeFirma(verificacion) ?? "una página que el broker no informa"}` +
+        ` · ${plural(verificacion.anuncios, "solicitud anunciada", "solicitudes anunciadas")}, ` +
+        `${plural(verificacion.firmas, "firmada", "firmadas")}`,
     };
   }
   return {
@@ -203,13 +220,65 @@ export function fichaAprobacion(estado: EstadoBroker): FichaModo | null {
   };
 }
 
+/** SPEC-0015 P-13: el origen de la página de firma, solo si es https o `http://localhost` (el
+ * patrón de `origenes_pagina` en el broker). */
+const ORIGEN_PAGINA = /^(https:\/\/[a-z0-9.-]{1,253}(:[0-9]{1,5})?|http:\/\/([a-z0-9-]{1,63}\.)*localhost(:[0-9]{1,5})?)$/;
+
+export function paginaDeFirma(verificacion: EstadoVerificacion | null): string | null {
+  const pagina = verificacion?.verificada ? verificacion.pagina : null;
+  return pagina && ORIGEN_PAGINA.test(pagina) ? pagina : null;
+}
+
+/** SPEC-0015 E10: si tu usuario está en APROBADORES_CONFIG. `null` si el broker no lo informa. */
+export function usuarioEnBroker(usuario: string, verificacion: EstadoVerificacion | null): boolean | null {
+  if (verificacion === null || !verificacion.verificada) return null;
+  return verificacion.usuarios.includes(usuario);
+}
+
+/** El bloque `aprobacion` de `/secretos/estado`, o `null` si no viene o no tiene la forma (un broker
+ * anterior a SPEC-0015 no informa la página). */
+export function leerVerificacion(valor: unknown): EstadoVerificacion | null {
+  if (
+    typeof valor === "object" &&
+    valor !== null &&
+    !Array.isArray(valor) &&
+    "verificada" in valor &&
+    typeof valor.verificada === "boolean" &&
+    "error" in valor &&
+    (valor.error === null || typeof valor.error === "string") &&
+    "rp_id" in valor &&
+    (valor.rp_id === null || typeof valor.rp_id === "string") &&
+    "pagina" in valor &&
+    (valor.pagina === null || typeof valor.pagina === "string") &&
+    "usuarios" in valor &&
+    esListaDeTextos(valor.usuarios) &&
+    "aprobadores" in valor &&
+    typeof valor.aprobadores === "number" &&
+    "credenciales" in valor &&
+    esListaDeTextos(valor.credenciales) &&
+    "acciones_siempre" in valor &&
+    esListaDeTextos(valor.acciones_siempre) &&
+    "anuncios" in valor &&
+    typeof valor.anuncios === "number" &&
+    "firmas" in valor &&
+    typeof valor.firmas === "number"
+  ) {
+    return valor as EstadoVerificacion;
+  }
+  return null;
+}
+
+function esListaDeTextos(valor: unknown): valor is string[] {
+  return Array.isArray(valor) && valor.every((item) => typeof item === "string");
+}
+
 /** SPEC-0014: esta acción pide la passkey de quien aprueba. */
 export function pideFirma(estado: EstadoBroker, accion: Pick<AccionEstado, "id">): boolean {
   const verificacion = leerVerificacion(estado.aprobacion);
   return verificacion?.verificada === true && verificacion.acciones_siempre.includes(accion.id);
 }
 
-/** Lo que la pantalla de aprobación usa para avisar si una passkey no está en el broker. */
+/** Lo que la pantalla de aprobación usa para el enlace a la página de firma y tu estado en el broker. */
 export function verificacionDe(estado: EstadoBroker | null): EstadoVerificacion | null {
   return estado ? leerVerificacion(estado.aprobacion) : null;
 }

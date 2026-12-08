@@ -6,6 +6,7 @@ import {
   cifras,
   cuerpoDecision,
   decididas,
+  enlaceFirma,
   esRiesgosa,
   estadoPuerta,
   horaDe,
@@ -26,13 +27,15 @@ import type { Decision, EstadoAprobacion, Solicitud } from "../aprobacion.ts";
 import { puedeDecidir } from "../identidad.ts";
 import type { Persona } from "../identidad.ts";
 import { nombreRegla } from "../inyeccion.ts";
-import type { FirmaDecision } from "../webauthn.ts";
-import { firmarSolicitud, TuPasskey } from "./TuPasskey.tsx";
+import { interpretarEstado as interpretarBroker, paginaDeFirma, verificacionDe } from "../secretos.ts";
+import type { EstadoVerificacion } from "../secretos.ts";
+import { TuPasskey } from "./TuPasskey.tsx";
 
 /** Bandeja de aprobación humana (SPEC-0006 E5–E7, E15). Carga con la sesión de la persona (SPEC-0009). */
 export function Aprobacion({ persona }: { persona: Persona }) {
   const [solicitudes, setSolicitudes] = useState<Solicitud[] | null>(null);
   const [estado, setEstado] = useState<EstadoAprobacion | null>(null);
+  const [verificacion, setVerificacion] = useState<EstadoVerificacion | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [consultando, setConsultando] = useState(true);
 
@@ -42,24 +45,25 @@ export function Aprobacion({ persona }: { persona: Persona }) {
 
   async function cargar(): Promise<void> {
     setConsultando(true);
-    const [bandeja, resumen] = await Promise.all([
+    // SPEC-0015 P-13: la dirección de la página de firma la informa el broker en `/secretos/estado`.
+    const [bandeja, resumen, broker] = await Promise.all([
       obtener("/aprobacion/solicitudes"),
       obtener("/aprobacion/estado"),
+      obtener("/secretos/estado"),
     ]);
     setConsultando(false);
     const lista = interpretarSolicitudes(bandeja);
     const datos = interpretarEstado(resumen);
+    const informe = interpretarBroker(broker);
     setSolicitudes(lista.ok ? lista.valor : null);
     setEstado(datos.ok ? datos.valor : null);
+    setVerificacion(verificacionDe(informe.ok ? informe.estado : null));
     setError(lista.ok ? null : lista.error);
   }
 
-  async function decidir(id: string, decision: Decision, nota: string, firma?: FirmaDecision): Promise<string | null> {
+  async function decidir(id: string, decision: Decision, nota: string): Promise<string | null> {
     const resultado = interpretarDecision(
-      await enviar(
-        `/aprobacion/solicitudes/${encodeURIComponent(id)}/decision`,
-        cuerpoDecision(decision, nota, firma),
-      ),
+      await enviar(`/aprobacion/solicitudes/${encodeURIComponent(id)}/decision`, cuerpoDecision(decision, nota)),
     );
     await cargar();
     return resultado.ok ? null : resultado.error;
@@ -99,7 +103,13 @@ export function Aprobacion({ persona }: { persona: Persona }) {
       )}
 
       {solicitudes ? (
-        <Bandeja solicitudes={solicitudes} estado={estado} decidir={decidir} decide={puedeDecidir(persona)} />
+        <Bandeja
+          solicitudes={solicitudes}
+          estado={estado}
+          pagina={paginaDeFirma(verificacion)}
+          decidir={decidir}
+          decide={puedeDecidir(persona)}
+        />
       ) : consultando ? (
         <Esqueleto filas={4} />
       ) : (
@@ -110,7 +120,7 @@ export function Aprobacion({ persona }: { persona: Persona }) {
         )
       )}
 
-      {puedeDecidir(persona) && <TuPasskey />}
+      {puedeDecidir(persona) && <TuPasskey usuario={persona.usuario} verificacion={verificacion} />}
     </>
   );
 }
@@ -118,11 +128,12 @@ export function Aprobacion({ persona }: { persona: Persona }) {
 interface PropsBandeja {
   solicitudes: Solicitud[];
   estado: EstadoAprobacion | null;
-  decidir: (id: string, decision: Decision, nota: string, firma?: FirmaDecision) => Promise<string | null>;
+  pagina: string | null; // SPEC-0015: el origen de la página de firma del broker
+  decidir: (id: string, decision: Decision, nota: string) => Promise<string | null>;
   decide: boolean;
 }
 
-function Bandeja({ solicitudes, estado, decidir, decide }: PropsBandeja) {
+function Bandeja({ solicitudes, estado, pagina, decidir, decide }: PropsBandeja) {
   const abiertas = pendientes(solicitudes);
   const cerradas = decididas(solicitudes);
   return (
@@ -153,7 +164,9 @@ function Bandeja({ solicitudes, estado, decidir, decide }: PropsBandeja) {
       </div>
 
       {abiertas.length > 0 ? (
-        abiertas.map((solicitud) => <TarjetaPendiente key={solicitud.id} solicitud={solicitud} decidir={decidir} decide={decide} />)
+        abiertas.map((solicitud) => (
+          <TarjetaPendiente key={solicitud.id} solicitud={solicitud} pagina={pagina} decidir={decidir} decide={decide} />
+        ))
       ) : (
         <Vacio icono="escudo" titulo="Nada espera tu decisión">
           Cuando un agente intente una acción que necesita aprobación, aparecerá aquí.
@@ -203,10 +216,12 @@ function Bandeja({ solicitudes, estado, decidir, decide }: PropsBandeja) {
 
 function TarjetaPendiente({
   solicitud,
+  pagina,
   decidir,
   decide,
 }: {
   solicitud: Solicitud;
+  pagina: string | null;
   decidir: PropsBandeja["decidir"];
   decide: boolean;
 }) {
@@ -218,22 +233,14 @@ function TarjetaPendiente({
   const idNota = `nota-${solicitud.id}`;
 
   const conFirma = pideFirma(solicitud);
+  const enlace = conFirma ? enlaceFirma(pagina, solicitud.id) : null;
 
   async function responder(decision: Decision) {
+    // SPEC-0015 E6: al aprobar, el principal le pregunta al broker si la firmaste tú; si no, `409`
+    // y la solicitud sigue pendiente. Negar no pide firma (E7).
     setEnviando(true);
     setError(null);
-    let firma: FirmaDecision | undefined;
-    if (decision === "aprobar" && conFirma) {
-      // SPEC-0014 E7, E8: sin la firma la solicitud sigue pendiente y se dice por qué.
-      const firmada = await firmarSolicitud(solicitud.id);
-      if (!firmada.ok) {
-        setError(firmada.error);
-        setEnviando(false);
-        return;
-      }
-      firma = firmada.valor;
-    }
-    setError(await decidir(solicitud.id, decision, nota, firma));
+    setError(await decidir(solicitud.id, decision, nota));
     setEnviando(false);
   }
 
@@ -253,7 +260,7 @@ function TarjetaPendiente({
         <Ficha tono="neutro">
           sesión <span className="mono">{solicitud.sesion}</span>
         </Ficha>
-        {conFirma && <Ficha tono="marca">el broker exige tu passkey</Ficha>}
+        {conFirma && <Ficha tono="marca">se firma en el broker</Ficha>}
       </p>
 
       {esRiesgosa(solicitud) && (
@@ -285,6 +292,27 @@ function TarjetaPendiente({
         <p className="suave">Sin parámetros.</p>
       )}
 
+      {decide && conFirma && (
+        <div className="firma-broker">
+          {enlace ? (
+            <>
+              <p className="ayuda">
+                Antes de aprobar, revisa y firma con tu passkey en la página del broker: muestra la acción tal como el
+                broker la va a ejecutar. Si no coincide con lo que ves aquí, niégala. Verás la dirección{" "}
+                <span className="mono">{pagina}</span>.
+              </p>
+              <a className="boton" href={enlace} target="_blank" rel="noopener noreferrer">
+                Revisar y firmar en el broker
+              </a>
+            </>
+          ) : (
+            <p className="aviso">
+              El broker no informa su página de firma: no se puede firmar ahora. Puedes negar la solicitud.
+            </p>
+          )}
+        </div>
+      )}
+
       {decide ? (
       <div className="decision">
         <label htmlFor={idNota} className="oculto">
@@ -299,7 +327,7 @@ function TarjetaPendiente({
           onChange={(evento) => setNota(evento.target.value)}
         />
         <button type="button" className="aprobar" disabled={enviando} onClick={() => void responder("aprobar")}>
-          {conFirma ? "Aprobar con passkey" : "Aprobar una vez"}
+          {conFirma ? "Aprobar (ya la firmé)" : "Aprobar una vez"}
         </button>
         <button type="button" className="negar" disabled={enviando} onClick={() => void responder("negar")}>
           Negar

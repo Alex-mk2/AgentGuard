@@ -77,14 +77,14 @@
   `403`). `test_spec0014_flujo.py` se reescribe o retira con comentario. Depende de T11 y T14.
 
 ## La página y el dashboard (H1, H3, H4)
-- [ ] **T18** `frontend/src/firma/webauthn.ts` (movido desde `src/`, con sus pruebas) y
+- [x] **T18** `frontend/src/firma/webauthn.ts` (movido desde `src/`, con sus pruebas) y
   `src/firma/pagina.ts` (+ `.test.ts`): leer las respuestas de la página, marcar invisibles y
   cortar a 2000, armar el cuerpo de la firma y del registro, mensajes sin el valor recibido
   (P-12). Depende de los contratos (T9), no del código.
-- [ ] **T19** `frontend/firma.html`, `src/firma/principal.ts` (DOM con `textContent`, el id del
+- [x] **T19** `frontend/firma.html`, `src/firma/principal.ts` (DOM con `textContent`, el id del
   fragmento, firmar y registrar), `vite.firma.config.ts` (`dist-firma`, sin polyfill en línea) y
   `npm run build` con los dos builds. Depende de T18.
-- [ ] **T20** Dashboard: `aprobacion.ts` (sin firma en la decisión, mensajes de `409`),
+- [x] **T20** Dashboard: `aprobacion.ts` (sin firma en la decisión, mensajes de `409`),
   `Aprobacion.tsx` (enlace «Revisar y firmar en el broker» con `noopener noreferrer`, aprobar sin
   passkey), `TuPasskey.tsx` (enlace a `<pagina>/registro` y si tu usuario está en el broker),
   `secretos.ts` y `Secretos.tsx` (página y contadores, E11), con sus pruebas. Depende de T12 (el
@@ -143,6 +143,21 @@
     desafío y la firma en el dashboard (los recorridos pasan a `test_spec0015_flujo.py`).
   - Hasta T20 el dashboard sigue llamando a `/desafio` y a `/identidad/passkeys`, que ya no
     existen: en modo aparte no puede aprobar una `siempre` entre este cambio y T20.
+- **Ajuste al implementar (T18–T20):**
+  - `webauthn.ts` se movió a `src/firma/` y quedó solo con lo que usa la página: el registro
+    manda la clave en base64url (contrato de `PedidoRegistro`) y la firma ya no lleva `vence`.
+    Sus pruebas del dashboard (desafío, `firma` en la decisión, lista y baja de passkeys) se
+    retiraron con esas rutas.
+  - El bloque `aprobacion` del informe (`EstadoVerificacion`, `leerVerificacion`) pasó a
+    `secretos.ts`: es parte del estado del broker. El enlace a la página solo se arma si el origen
+    informado es https o `http://localhost` (el mismo patrón de `origenes_pagina`).
+  - La página marca también los espacios que no son el común (`U+00A0`, `U+3000`) y las
+    etiquetas Unicode; el salto de línea y el tabulador se muestran tal cual.
+  - El HTML de la página sale con `Cache-Control: no-cache`: al probarla en Chrome, un
+    `firma.html` viejo en caché pedía un JS que ya no existía y la página quedaba en blanco tras
+    reconstruir. Los assets llevan hash y pueden quedar en caché.
+  - Revisada en Chrome con un anuncio de prueba (sin firmar): texto plano, `⟨U+200B⟩`, corte a
+    2000 con aviso, solicitud desconocida, registro con usuario inválido y sin avisos de la CSP.
 - **(Plan original) El árbol no compila entre T3 y T15:** quitar `FirmaDecision`/`FirmaAprobacion` rompe a
   `canal`, `remoto`, `puerta`, `rutas` e `identidad` hasta que cada uno se ajusta. Se implementan
   seguidas y se corre la suite completa al cerrar T15; las pruebas de cada tarea corren por

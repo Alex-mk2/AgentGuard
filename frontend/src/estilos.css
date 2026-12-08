@@ -859,6 +859,17 @@ button.principal:hover:not(:disabled) {
   overflow-wrap: anywhere;
 }
 
+/* SPEC-0015 E2: el enlace a la página de firma del broker, antes de decidir. */
+.firma-broker {
+  margin-top: 1rem;
+}
+
+.firma-broker .boton {
+  display: inline-block;
+  border-color: var(--marca);
+  color: var(--marca);
+}
+
 .decision {
   display: flex;
   flex-wrap: wrap;

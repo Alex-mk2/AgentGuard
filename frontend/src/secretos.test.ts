@@ -7,9 +7,12 @@ import {
   fichaFuente,
   fichaModo,
   interpretarEstado,
+  leerVerificacion,
   lecturaSecreto,
+  paginaDeFirma,
   pideFirma,
   resumen,
+  usuarioEnBroker,
   verificacionDe,
 } from "./secretos.ts";
 import type { EstadoBroker, EstadoFuente } from "./secretos.ts";
@@ -144,14 +147,19 @@ test("spec0011_e11_ultima_lectura_por_secreto", () => {
   assert.equal(lecturaSecreto({ ...estado, fuente: { ...GESTOR, lecturas: { github_token: "<b>x</b>" } } }, "github_token"), null);
 });
 
+// SPEC-0015 P-13 (cambio intencional): `origenes` pasó a `pagina`, y se suman `usuarios`,
+// `anuncios` y `firmas`.
 const VERIFICADA = {
   verificada: true,
   error: null,
   rp_id: "localhost",
-  origenes: ["http://localhost:8000"],
+  pagina: "http://localhost:8002",
+  usuarios: ["ana", "beto"],
   aprobadores: 2,
   credenciales: ["c".repeat(22)],
   acciones_siempre: ["github.borrar_repo"],
+  anuncios: 3,
+  firmas: 1,
 };
 const APARTE: EstadoBroker = { ...ESTADO, modo: "aparte", broker: { alcanzable: true, error: null } };
 
@@ -181,4 +189,46 @@ test("spec0014_e11_sin_ficha_en_modo_integrado_o_sin_broker", () => {
   assert.equal(fichaAprobacion({ ...ESTADO, modo: "integrado", aprobacion: VERIFICADA }), null);
   assert.equal(fichaAprobacion({ ...APARTE, broker: { alcanzable: false, error: "x" }, aprobacion: null }), null);
   assert.equal(verificacionDe(null), null);
+});
+
+test("spec0015_e11_la_ficha_dice_donde_se_firma_y_cuantos_anuncios_hay", () => {
+  const ficha = fichaAprobacion({ ...APARTE, aprobacion: VERIFICADA });
+  assert.ok(ficha?.detalle.includes("se firma en http://localhost:8002"));
+  assert.ok(ficha?.detalle.includes("3 solicitudes anunciadas, 1 firmada"));
+  const sinPagina = fichaAprobacion({ ...APARTE, aprobacion: { ...VERIFICADA, pagina: null } });
+  assert.ok(sinPagina?.detalle.includes("no informa"));
+});
+
+test("spec0015_p13_lee_la_verificacion_nueva", () => {
+  assert.deepEqual(leerVerificacion(VERIFICADA), VERIFICADA);
+  assert.equal(leerVerificacion(null), null);
+  assert.equal(leerVerificacion({ ...VERIFICADA, usuarios: [1] }), null);
+  assert.equal(leerVerificacion({ ...VERIFICADA, anuncios: "3" }), null);
+  // Un broker de SPEC-0014 (con `origenes` y sin `pagina`) no se lee: no hay dónde firmar.
+  const { pagina: _pagina, usuarios: _usuarios, anuncios: _anuncios, firmas: _firmas, ...anterior } = VERIFICADA;
+  assert.equal(leerVerificacion({ ...anterior, origenes: ["http://localhost:8000"] }), null);
+});
+
+test("spec0015_p13_la_pagina_solo_si_es_https_o_localhost", () => {
+  assert.equal(paginaDeFirma(VERIFICADA), "http://localhost:8002");
+  assert.equal(paginaDeFirma({ ...VERIFICADA, pagina: "https://firma.ejemplo.cl" }), "https://firma.ejemplo.cl");
+  for (const pagina of [
+    "http://firma.ejemplo.cl",
+    "javascript:alert(1)",
+    "https://firma.ejemplo.cl/x",
+    "http://localhost:8002/",
+    "https://a.cl\"><script>",
+    null,
+  ]) {
+    assert.equal(paginaDeFirma({ ...VERIFICADA, pagina }), null, String(pagina));
+  }
+  assert.equal(paginaDeFirma({ ...VERIFICADA, verificada: false }), null);
+  assert.equal(paginaDeFirma(null), null);
+});
+
+test("spec0015_e10_si_tu_usuario_esta_en_el_broker", () => {
+  assert.equal(usuarioEnBroker("ana", VERIFICADA), true);
+  assert.equal(usuarioEnBroker("carla", VERIFICADA), false);
+  assert.equal(usuarioEnBroker("ana", { ...VERIFICADA, verificada: false }), null);
+  assert.equal(usuarioEnBroker("ana", null), null);
 });

@@ -231,7 +231,11 @@ def crear_app_pagina(anuncios: Anuncios, registro: Registro, dist: Path) -> Fast
         archivo = dist / HTML
         if not archivo.is_file():
             return _error(503, "sin_pagina", "La página de firma no está construida")
-        return FileResponse(archivo, media_type="text/html; charset=utf-8")
+        # `no-cache`: tras actualizar el broker, un HTML viejo en caché pediría assets que ya no
+        # están. Los assets llevan un hash en el nombre y pueden quedar en caché.
+        return FileResponse(
+            archivo, media_type="text/html; charset=utf-8", headers={"cache-control": "no-cache"}
+        )
 
     @app.get("/assets/{nombre}")
     async def asset(nombre: Annotated[str, Ruta(max_length=128)]) -> Response:
