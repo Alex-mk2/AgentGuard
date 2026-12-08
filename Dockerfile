@@ -4,7 +4,7 @@
 # distroless sirve la API y ese build. La imagen final no lleva shell, gestor de paquetes, Node,
 # node_modules, pruebas ni .env (lista de permitidos en .dockerignore).
 
-FROM node:24.22.3-slim AS frontend
+FROM node:24.23.0-slim AS frontend
 WORKDIR /srv/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-fund --no-audit
