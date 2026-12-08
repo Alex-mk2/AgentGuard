@@ -56,17 +56,20 @@ services:
       db:
         condition: service_healthy
 
-  # SPEC-0010: el broker aparte. Misma imagen, otro comando. Sin `ports`: solo `app` lo alcanza, por
-  # la red de compose. Sin base. Sin AGENTGUARD_BROKER_TOKEN válido no arranca (falla cerrado).
+  # SPEC-0010: el broker aparte. Misma imagen, otro comando. El canal (8001) no se publica: solo `app`
+  # lo alcanza, por la red de compose. Sin base. Sin AGENTGUARD_BROKER_TOKEN válido no arranca
+  # (falla cerrado). SPEC-0015: la página de firma (8002) sí se publica, solo en 127.0.0.1.
   broker:
     build: .
     command: ["python", "-m", "app.broker"]
     environment:
       PORT: "8001"  # también lo usa el healthcheck de la imagen
+      # SPEC-0015: la página de firma va en su propio socket (FIRMA_PUERTO, 8002 por defecto).
       # Los mismos archivos que `app` (el override de ejemplo los monta en los dos):
       # SECRETOS_CONFIG: /srv/config/acciones.json
       # EGRESOS_CONFIG: /srv/config/egresos.json
-      # SPEC-0014: la lista de aprobadores con sus passkeys, SOLO aquí (nunca en `app`):
+      # SPEC-0014/0015: la lista de aprobadores con sus passkeys, SOLO aquí (nunca en `app`). Sus
+      # `origenes_pagina` llevan la dirección de la página: http://localhost:<FIRMA_PUERTO_HOST>.
       # APROBADORES_CONFIG: /srv/config/aprobadores.json
     env_file:
       - path: .env.broker  # AGENTGUARD_BROKER_TOKEN y AGENTGUARD_SECRETO_<NOMBRE>
@@ -75,6 +78,9 @@ services:
     #   - "./config/acciones.json:/srv/config/acciones.json:ro"
     #   - "./config/egresos.json:/srv/config/egresos.json:ro"
     #   - "./config/aprobadores.json:/srv/config/aprobadores.json:ro"
+    # SPEC-0015 RF-01: solo la página de firma, nunca el canal. FIRMA_PUERTO_HOST si el 8002 está
+    # ocupado (y entonces cambia también `origenes_pagina`).
+    ports: ["127.0.0.1:${FIRMA_PUERTO_HOST:-8002}:8002"]
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]

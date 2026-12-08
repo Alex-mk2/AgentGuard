@@ -7,11 +7,14 @@
 !backend/requirements.txt
 !frontend/src
 !frontend/index.html
+!frontend/firma.html
 !frontend/package.json
 !frontend/package-lock.json
 !frontend/tsconfig.json
 !frontend/vite.config.ts
+!frontend/vite.firma.config.ts
 **/__pycache__
 **/*.pyc
 **/node_modules
 **/dist
+**/dist-firma

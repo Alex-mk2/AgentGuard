@@ -42,11 +42,16 @@ COPY backend/app ./app
 # Migraciones NNN_nombre.sql: la app las aplica al arrancar o antes de la primera consulta (SPEC-0006).
 COPY backend/db ./db
 COPY --from=frontend /srv/frontend/dist /srv/frontend/dist
+# SPEC-0015 P-10: la página de firma. La sirve solo el broker (`python -m app.broker`, en
+# FIRMA_PUERTO); el proceso principal sigue sirviendo solo `dist`.
+COPY --from=frontend /srv/frontend/dist-firma /srv/frontend/dist-firma
 
 # Usuario nonroot de distroless (65532), sin shell de login.
 USER 65532
 
-EXPOSE 8000
+# 8000: el proceso principal. 8002: la página de firma del broker (SPEC-0015 RF-01). El canal del
+# broker (8001) no se expone: solo lo alcanza `app` por la red interna.
+EXPOSE 8000 8002
 
 # /health no consulta la base: una base caída no debe reiniciar el contenedor (SPEC-0001 D-01).
 # Forma exec, sin shell (SPEC-0003 E17): Python lee PORT por su cuenta.

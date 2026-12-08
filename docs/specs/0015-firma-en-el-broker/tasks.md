@@ -91,13 +91,13 @@
   estado) y T18 (se va `webauthn.ts` de `src/`).
 
 ## Despliegue y documentación
-- [ ] **T21** `Dockerfile` (copia `dist-firma`, `EXPOSE 8002`), `docker-compose.yml` y
+- [x] **T21** `Dockerfile` (copia `dist-firma`, `EXPOSE 8002`), `docker-compose.yml` y
   `red-aislada/aprobadores.yml` (publican `127.0.0.1:8002` solo en el broker),
   `config/aprobadores.ejemplo.json` con `origenes_pagina`, `.env.broker.example`; la prueba
   `test_spec0014_t21_el_ejemplo_carga` pasa al formato nuevo. Depende de T2 y T19.
-- [ ] **T22** `verificar.sh` sección 12 (guía de validación 4 del plan) y el CI si hace falta.
+- [x] **T22** `verificar.sh` sección 12 (guía de validación 4 del plan) y el CI si hace falta.
   Depende de T21.
-- [ ] **T23** README (aprobación verificada: registrar y firmar en la página, migrar el archivo de
+- [x] **T23** README (aprobación verificada: registrar y firmar en la página, migrar el archivo de
   SPEC-0014), `context.md` (módulo 5, broker, dependencias), hoja de ruta y `PROGRESS.md`.
   Depende de T22.
 
@@ -171,3 +171,14 @@
   - el modo integrado no anuncia: no hay otro proceso que muestre la página.
 - **Bloqueo posible:** WebAuthn en la página exige contexto seguro y que su origen calce con el
   `rp_id`: la validación manual usa `http://localhost:8002`, no `127.0.0.1`.
+- **Ajuste al implementar (T21–T23):**
+  - `.dockerignore` es una lista de permitidos: sin `!frontend/firma.html` y
+    `!frontend/vite.firma.config.ts` la imagen no construía la página. `dist-firma` local se ignora
+    como `dist`.
+  - La capa `imagen` del CI comprueba además que la imagen traiga `srv/frontend/dist-firma/firma.html`.
+  - `verificar.sh` 12e–12h: anunciar y ejecutar sin firmar da `403` (`sin-firma`); la página se
+    publica solo en `127.0.0.1`, con `frame-ancestors 'none'` y `X-Frame-Options: DENY`; el canal
+    no responde en el puerto de la página (`404`) ni se publica; el agente no alcanza
+    `broker:8002`. Corrido en local con `aprobadores.yml`: todo en verde.
+  - README: el registro y la firma en la página, y cómo pasar un archivo de SPEC-0014
+    (`origenes` → `origenes_pagina`).

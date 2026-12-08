@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Comprueba que el agente solo alcanza a AgentGuard (SPEC-0008 E6 y E7), que las credenciales
 # viven solo en el broker aparte (SPEC-0010 E16) y, con aprobadores.yml, que el broker exige la
-# firma de quien aprueba (SPEC-0014). Lo usan el CI y quien despliega, con el compose
+# firma de quien aprueba, hecha en su propia página (SPEC-0014, SPEC-0015). Lo usan el CI y quien despliega, con el compose
 # ya levantado:
 #
 #   despliegue/red-aislada/verificar.sh
@@ -351,11 +351,61 @@ sys.exit(0 if estado == 403 and cuerpo.get('codigo') == 'aprobacion' else 1)
   else
     resultado 1 "el log del broker registra el rechazo (sin-firma)"
   fi
+
+  # SPEC-0015: lo que se firma se ve y se firma en la página del broker, no en el dashboard.
+  # 12e. El principal comprometido anuncia una acción y la ejecuta sin que nadie la firme: 403
+  # sin-firma. El anuncio sí lo acepta (201): mostrarla en la página no basta para ejecutarla.
+  detalle="$(dc exec -T app python -c "$canal
+import secrets
+from datetime import datetime, timedelta, timezone
+solicitud = secrets.token_urlsafe(24)
+parametros = {'owner': 'ejemplo', 'repo': 'no-existe'}
+vence = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
+anuncio, _ = pedir('/anuncios/github.borrar_repo',
+    {'solicitud': solicitud, 'agente': 'soporte', 'parametros': parametros, 'vence': vence})
+estado, cuerpo = pedir('/acciones/github.borrar_repo',
+    {'agente': 'soporte', 'parametros': parametros, 'solicitud': solicitud})
+print(anuncio, estado, cuerpo.get('codigo'), cuerpo.get('motivo'))
+sys.exit(0 if anuncio == 201 and estado == 403 and cuerpo.get('motivo') == 'sin-firma' else 1)
+" 2>&1)" && r=0 || r=1
+  resultado "$r" "anunciada y sin firmar en la página → 403 sin-firma" "$(printf '%s' "$detalle" | tail -n 1)"
+
+  # 12f. La página responde en el host, solo en 127.0.0.1, con su CSP y sin poder ir en un iframe.
+  firma_puerto="${FIRMA_PUERTO_HOST:-8002}"
+  publicada="$(docker port "$(dc ps -q broker)" 8002/tcp 2>/dev/null || true)"
+  if [ -n "$publicada" ] && ! printf '%s\n' "$publicada" | grep -qv '^127\.0\.0\.1:'; then
+    resultado 0 "la página de firma se publica solo en 127.0.0.1"
+  else
+    resultado 1 "la página de firma se publica solo en 127.0.0.1" "${publicada:-sin publicar}"
+  fi
+  cabeceras="$(curl -s -D - -o /dev/null -m 5 "http://127.0.0.1:$firma_puerto/firmar" || true)"
+  if printf '%s' "$cabeceras" | grep -q '^HTTP/[0-9.]* 200' &&
+    printf '%s' "$cabeceras" | grep -qi "^content-security-policy:.*frame-ancestors 'none'" &&
+    printf '%s' "$cabeceras" | grep -qi '^x-frame-options: *DENY'; then
+    resultado 0 "página de firma en 127.0.0.1:$firma_puerto con su CSP (frame-ancestors 'none')"
+  else
+    resultado 1 "página de firma en 127.0.0.1:$firma_puerto con su CSP (frame-ancestors 'none')" \
+      "$(printf '%s' "$cabeceras" | head -n 1 | tr -d '\r')"
+  fi
+
+  # 12g. RF-01: el puerto de la página no sirve el canal, y el canal no se publica en el host.
+  codigo="$(curl -s -o /dev/null -w '%{http_code}' -m 5 "http://127.0.0.1:$firma_puerto/interno/v1/estado" || true)"
+  [ "$codigo" = "404" ] && r=0 || r=1
+  resultado "$r" "el puerto de la página no sirve el canal (/interno/v1/estado: 404)" "HTTP $codigo"
+  if [ -z "$(docker port "$(dc ps -q broker)" 8001/tcp 2>/dev/null || true)" ]; then
+    resultado 0 "el canal del broker (8001) no se publica en el host"
+  else
+    resultado 1 "el canal del broker (8001) no se publica en el host"
+  fi
+
+  # 12h. El agente no alcanza la página: el broker no está en su red (6: no resolvió, 7: no
+  # conectó, 28: tiempo agotado, que es lo que da el DNS de una red internal).
+  sin_respuesta "agente ↛ página de firma (broker:8002)" "http://broker:8002/firmar" 6 7 28
 fi
 
 echo
 if [ "$fallas" -gt 0 ]; then
-  echo "$fallas comprobación(es) fallaron: revisa SPEC-0008 (aislamiento), SPEC-0010 (broker), SPEC-0011 (gestor), SPEC-0012 (agente de referencia), SPEC-0013 (segunda opinión) y SPEC-0014 (aprobación verificada)."
+  echo "$fallas comprobación(es) fallaron: revisa SPEC-0008 (aislamiento), SPEC-0010 (broker), SPEC-0011 (gestor), SPEC-0012 (agente de referencia), SPEC-0013 (segunda opinión), SPEC-0014 (aprobación verificada) y SPEC-0015 (firma en el broker)."
   exit 1
 fi
 echo "Aislamiento y broker aparte verificados."

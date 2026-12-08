@@ -262,6 +262,7 @@ jobs:
           test "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' app)" = "true"
           docker export app | tar -t > contenido.txt
           grep -qx 'srv/frontend/dist/index.html' contenido.txt
+          grep -qx 'srv/frontend/dist-firma/firma.html' contenido.txt  # SPEC-0015: la página del broker
           # `if grep` y no `! grep`: con set -e un comando negado nunca corta el paso.
           if grep -E '^srv/(\.env|backend/tests|frontend/node_modules|frontend/src)(/|$)' contenido.txt; then
             echo "::error::La imagen lleva archivos privados o de desarrollo"; exit 1

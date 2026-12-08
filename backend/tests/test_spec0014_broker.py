@@ -240,10 +240,13 @@ def test_spec0014_e12_estado_sin_claves(broker: TestClient, alex: Autenticador) 
 
 def test_spec0014_t21_el_ejemplo_carga() -> None:
     """`config/aprobadores.ejemplo.json` (el del CI, P-10) es válido: con él, el broker informa la
-    verificación activa. Su credencial no la tiene nadie (la clave privada se descartó)."""
+    verificación activa. Su credencial no la tiene nadie (la clave privada se descartó).
+    SPEC-0015 P-08 (cambio intencional): `origenes` pasó a `origenes_pagina`, la página del
+    broker."""
     ejemplo = Path(__file__).resolve().parents[2] / "config" / "aprobadores.ejemplo.json"
     aprobadores = cargar(ejemplo)
     assert aprobadores.rp_id == "localhost"
+    assert aprobadores.origenes_pagina == ("http://localhost:8002",)
     assert len(aprobadores.credenciales) == 1
     assert {c.usuario for c in aprobadores.credenciales.values()} == {"aprobador"}
     verificador = Verificador(aprobadores)
