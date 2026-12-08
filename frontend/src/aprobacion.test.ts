@@ -5,6 +5,7 @@ import {
   cifras,
   cuerpoDecision,
   decididas,
+  enlaceFirma,
   esRiesgosa,
   estadoPuerta,
   horaDe,
@@ -162,29 +163,46 @@ test("diseno_hora_de_la_decision_o_del_vencimiento", () => {
   assert.equal(horaDe({ decidida: null, vence: "no-es-fecha" }), "—");
 });
 
-const FIRMA = { credencial: "c", autenticador: "a", cliente: "j", firma: "f", vence: "2026-12-07T15:05:00Z" };
+// SPEC-0015 (cambio intencional): la decisión ya no lleva la firma de la passkey ni hay `422` por
+// firma (`falta_firma`, `firma_*`). Se firma en la página del broker y aprobar pregunta al broker.
 
-test("spec0014_e7_la_firma_va_solo_al_aprobar", () => {
-  assert.deepEqual(JSON.parse(cuerpoDecision("aprobar", " ok ", FIRMA)), { decision: "aprobar", nota: "ok", firma: FIRMA });
-  assert.deepEqual(JSON.parse(cuerpoDecision("negar", "", FIRMA)), { decision: "negar" });
+test("spec0015_la_decision_nunca_lleva_firma", () => {
+  assert.deepEqual(JSON.parse(cuerpoDecision("aprobar", " ok ")), { decision: "aprobar", nota: "ok" });
+  assert.deepEqual(JSON.parse(cuerpoDecision("negar", "")), { decision: "negar" });
   assert.equal(pideFirma({ requiere_firma: true }), true);
   assert.equal(pideFirma({ requiere_firma: false }), false);
   assert.equal(pideFirma({}), false); // una API anterior a SPEC-0014
 });
 
-test("spec0014_e8_una_firma_rechazada_dice_por_que", () => {
-  const vencida = interpretarDecision({
-    tipo: "ok",
-    status: 422,
-    cuerpo: { detail: [{ loc: ["body", "firma"], msg: "x", type: "firma_vencida" }] },
-  });
-  assert.ok(!vencida.ok && vencida.error.includes("venció"));
-  const sinInforme = interpretarDecision({
+test("spec0015_e2_enlace_a_la_pagina_del_broker", () => {
+  const id = "AbC_-".repeat(6) + "xy";
+  // El id va en el fragmento: no llega a ningún log ni a un Referer (P-10).
+  assert.equal(enlaceFirma("http://localhost:8002", id), `http://localhost:8002/firmar#${id}`);
+  assert.equal(enlaceFirma("https://firma.ejemplo.cl", "a/b?c"), "https://firma.ejemplo.cl/firmar#a%2Fb%3Fc");
+  assert.equal(enlaceFirma(null, id), null);
+});
+
+test("spec0015_e6_aprobar_sin_firma_dice_por_que", () => {
+  const casos: [unknown, RegExp][] = [
+    [{ detail: "Todavía no la firmaste en el broker", tipo: "sin_firma" }, /Revisar y firmar en el broker/],
+    [
+      { detail: "El broker no conoce esta solicitud (¿se reinició?): se vuelve a anunciar", tipo: "sin_firma" },
+      /reintenta la acción/,
+    ],
+    [{ detail: "La firmó otra persona en el broker", tipo: "otro_firmante" }, /quien la firmó/],
+    [{ detail: "La solicitud ya no está pendiente" }, /ya no está pendiente/],
+    [{ detail: "x", tipo: "constructor" }, /ya no está pendiente/], // nada del prototipo
+  ];
+  for (const [cuerpo, mensaje] of casos) {
+    const resultado = interpretarDecision({ tipo: "ok", status: 409, cuerpo });
+    assert.ok(!resultado.ok && mensaje.test(resultado.error), JSON.stringify(cuerpo));
+  }
+  const sinBroker = interpretarDecision({
     tipo: "ok",
     status: 503,
-    cuerpo: { detail: "El broker no informa la verificación de aprobaciones: no se puede firmar" },
+    cuerpo: { detail: "El broker no responde: no se puede comprobar la firma" },
   });
-  assert.ok(!sinInforme.ok && sinInforme.error.includes("sigue pendiente"));
+  assert.ok(!sinBroker.ok && sinBroker.error.includes("sigue pendiente"));
   // Un 503 de la base sigue con el mensaje de siempre.
   const base = interpretarDecision({ tipo: "ok", status: 503, cuerpo: { detail: "Servicio no disponible" } });
   assert.ok(!base.ok && base.error.includes("no disponible"));

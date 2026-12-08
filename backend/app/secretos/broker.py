@@ -5,6 +5,9 @@ públicas), y las acciones sin secreto son herramientas selladas sin credencial.
 
 Desde SPEC-0010 tampoco toca el secreto: lo hace un `Ejecutor`, local (modo integrado) o remoto
 (broker aparte). Aquí queda el gobierno de la llamada, que es igual en los dos modos.
+
+SPEC-0015 P-02: los valores completos de una acción solo existen aquí, mientras dura la llamada.
+Por eso el anuncio al broker (lo que su página muestra y se firma) sale de aquí y no de la puerta.
 """
 
 import json
@@ -13,6 +16,7 @@ import math
 import time
 from collections import Counter
 from collections.abc import Mapping
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -20,17 +24,19 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel
 
 from app.agentes import AVISO_ADMIN_OBSOLETO, Agente, RegistroAgentes
-from app.aprobacion import Motivo, Puerta, Rechazada
-from app.egresos import Bloqueado, ErrorExterno, Salida, decodificar_cuerpo
-from app.firma import EstadoVerificacion, FirmaAprobacion
+from app.aprobacion import Motivo, Pendiente, Puerta, Rechazada, Solicitud
+from app.egresos import Bloqueado, ErrorExterno, Salida, Valor, decodificar_cuerpo
+from app.firma import EstadoVerificacion
 from app.inyeccion import Contencion, Contenida, Sesion
 from app.secretos.config import (
+    Accion,
     ConfiguracionBroker,
     ConfiguracionBrokerInvalida,
     cargar_configuracion,
 )
 from app.secretos.ejecutor import (
     AccionDesconocida,
+    AnuncioNoAceptado,
     AprobacionNoVerificada,
     BloqueadoEnBroker,
     BrokerNoDisponible,
@@ -183,7 +189,7 @@ class SecretBroker:
             raise ErrorBroker(503, NO_DISPONIBLE) from None
 
         inicio = time.perf_counter()
-        firma: FirmaAprobacion | None = None
+        solicitud: str | None = None  # SPEC-0015 P-06: el id de la aprobación consumida
         try:
             if motivo is not None or self.ejecutor.remoto:
                 # SPEC-0006 E3: lo que igual no saldría se bloquea antes de pedir aprobación. La
@@ -192,18 +198,17 @@ class SecretBroker:
                 # a revisar con lo suyo), así lo bloqueado ni viaja y queda en /egresos/estado.
                 await self.salida.revisar(construir(accion, valores, None), agente.id)
             if motivo is not None:
-                firma = await self._aprobar(
+                solicitud = await self._aprobar(
                     agente,
                     sesion,
-                    accion.id,
-                    accion.metodo,
+                    accion,
                     valores,
                     motivo,
                     boleto,
                     por_huella,
                     await self._requiere_firma(accion.id, accion.aprobacion),
                 )
-            resultado = await self.ejecutor.ejecutar(accion, valores, agente.id, firma)
+            resultado = await self.ejecutor.ejecutar(accion, valores, agente.id, solicitud)
         except SinSecreto:
             self._auditar(agente.id, accion.id, "503")
             raise ErrorBroker(503, "La acción no está disponible: falta su secreto") from None
@@ -214,7 +219,8 @@ class SecretBroker:
             self._auditar(agente.id, accion.id, "503-config", nivel=logging.WARNING)
             raise ErrorBroker(503, "La acción no está disponible") from None
         except AprobacionNoVerificada as error:
-            # SPEC-0014 E1: el broker aparte no verificó la firma. El agente no ve el motivo.
+            # SPEC-0014 E1, SPEC-0015 E8: el broker aparte no tiene la firma de esta solicitud (o
+            # no es de lo que se pide ejecutar). El agente no ve el motivo.
             self._auditar(
                 agente.id, accion.id, f"403-aprobacion-{error.motivo}", nivel=logging.WARNING
             )
@@ -267,24 +273,26 @@ class SecretBroker:
         self,
         agente: Agente,
         sesion: Sesion,
-        id_accion: str,
-        metodo: str,
-        valores: Mapping[str, Any],
+        accion: Accion,
+        valores: dict[str, Valor],
         motivo: Motivo,
         boleto: str | None,
         por_huella: bool = False,
         requiere_firma: bool = False,
-    ) -> FirmaAprobacion | None:
+    ) -> str:
         """La huella lleva los valores ya validados: el reintento debe pedir exactamente lo
-        aprobado (E8). `Pendiente` sube hasta la ruta, que responde 202. Devuelve la firma de
-        quien aprobó, si hubo (SPEC-0014 E9)."""
+        aprobado (E8). `Pendiente` sube hasta la ruta, que responde 202. Devuelve el id de la
+        solicitud consumida (SPEC-0015 P-06).
+
+        SPEC-0015 P-02: si la solicitud pendiente pide firma, se anuncia al broker antes de
+        responder `202`; cada reintento la vuelve a anunciar (repara un broker reiniciado)."""
         try:
             return await self.puerta.exigir(
                 agente.id,
                 sesion,
-                id_accion,
-                metodo,
-                {"accion": id_accion, "metodo": metodo, "valores": dict(valores)},
+                accion.id,
+                accion.metodo,
+                {"accion": accion.id, "metodo": accion.metodo, "valores": dict(valores)},
                 valores,
                 motivo,
                 boleto,
@@ -292,8 +300,31 @@ class SecretBroker:
                 requiere_firma,
             )
         except Rechazada as error:
-            self._auditar(agente.id, id_accion, f"{error.codigo}-aprobacion", nivel=logging.WARNING)
+            self._auditar(agente.id, accion.id, f"{error.codigo}-aprobacion", nivel=logging.WARNING)
             raise ErrorBroker(error.codigo, error.detalle) from None
+        except Pendiente as pendiente:
+            if pendiente.solicitud.requiere_firma:
+                await self._anunciar(agente.id, accion, valores, pendiente.solicitud)
+            raise
+
+    async def _anunciar(
+        self, agente: str, accion: Accion, valores: dict[str, Valor], solicitud: Solicitud
+    ) -> None:
+        """E1. `vence`: el último momento en que la acción puede ejecutarse (la decisión más el
+        boleto, P-03). Si falla, al log: el agente recibe su `202` igual y la solicitud no se
+        podrá firmar hasta que el agente reintente."""
+        vence = solicitud.vence + timedelta(minutes=self.puerta.config.minutos_boleto)
+        try:
+            await self.ejecutor.anunciar(solicitud.id, accion, valores, agente, vence)
+        except BrokerNoDisponible:
+            self._auditar(agente, accion.id, "anuncio-503-broker", nivel=logging.WARNING)
+        except AnuncioNoAceptado as error:
+            self._auditar(agente, accion.id, f"anuncio-{error.motivo}", nivel=logging.WARNING)
+
+    async def firmada_por(self, solicitud: str) -> tuple[bool, str | None]:
+        """SPEC-0015 E6, P-07: lo que la puerta pregunta al aprobar. `BrokerNoDisponible` sube:
+        la puerta responde `503`."""
+        return await self.ejecutor.firmada_por(solicitud)
 
     async def verificacion(self) -> EstadoVerificacion | None:
         """SPEC-0014 P-05: lo que informa el broker aparte. `None` en modo integrado, con un

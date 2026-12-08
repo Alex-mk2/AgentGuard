@@ -1,6 +1,6 @@
 {
   "rp_id": "localhost",
-  "origenes": ["http://localhost:8000"],
+  "origenes_pagina": ["http://localhost:8002"],
   "aprobadores": [
     {
       "usuario": "aprobador",

@@ -37,16 +37,15 @@ class Solicitud:
     decidida_por: str | None = None
     decidida: datetime | None = None
     usada: datetime | None = None
-    # SPEC-0014: si el broker exigirá la firma de quien aprueba, y la firma (FirmaDecision en
-    # JSON) mientras la solicitud está aprobada y sin usar. La firma nunca se muestra.
+    # SPEC-0014: si el broker exigirá la firma de quien aprueba. SPEC-0015: la firma la guarda el
+    # broker, no esta solicitud; aquí solo dice que se ofrece el enlace a su página.
     requiere_firma: bool = False
-    firma: dict[str, Any] | None = None
 
     def vigente(self, ahora: datetime) -> "Solicitud":
         """Con el vencimiento aplicado al leer: una pendiente o aprobada pasada de hora cuenta como
         vencida aunque el barrido aún no la haya marcado."""
         if self.estado in ("pendiente", "aprobada") and self.vence <= ahora:
-            return replace(self, estado="vencida", parametros=None, firma=None)
+            return replace(self, estado="vencida", parametros=None)
         return self
 
     def para_agente(self) -> dict[str, Any]:

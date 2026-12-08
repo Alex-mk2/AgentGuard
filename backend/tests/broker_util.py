@@ -21,7 +21,7 @@ from typing import Any, Literal
 import httpx
 from fastapi import FastAPI
 
-from app.broker import ConfigBroker, crear_app_broker
+from app.broker import ConfigBroker, Despacho, crear_app_broker
 from app.core.config import Settings
 from app.core.salud import Dependencia
 from app.egresos import Resolutor, Transporte
@@ -33,7 +33,10 @@ Modo = Literal["integrado", "aparte"]
 MODO: Modo = "integrado"
 
 TOKEN_SERVICIO = "token-de-servicio-de-prueba-0123456789abcdef"  # gitleaks:allow
-URL_BROKER = "http://broker.prueba"
+# SPEC-0015 P-01: el broker reparte por puerto; el canal es el 8001 (la página, el 8002).
+URL_BROKER = "http://broker.prueba:8001"
+URL_CANAL = "http://testserver:8001"  # para un `TestClient` sobre el broker
+URL_PAGINA = "http://localhost:8002"  # el origen de la página en las pruebas (firma_util)
 PREFIJO_SECRETO = "AGENTGUARD_SECRETO_"
 VARIABLE_OPINION = "AGENTGUARD_PRUEBA_OPINION"
 
@@ -65,7 +68,7 @@ def app_broker(
     transporte_saliente: Transporte | None = None,
     resolutor: Resolutor | None = None,
     aprobadores: Path | None = None,
-) -> FastAPI:
+) -> Despacho:
     config = ConfigBroker(
         secretos_config=settings.secretos_config,
         egresos_config=settings.egresos_config,
@@ -93,7 +96,7 @@ def crear_app(
         )
     principal, del_broker = separar(entorno or {})
     broker = app_broker(settings, del_broker, transporte_saliente, resolutor, aprobadores)
-    return crear_app_real(
+    app = crear_app_real(
         settings.model_copy(update={"secretos_broker_url": URL_BROKER}),
         dependencias,
         principal,
@@ -103,3 +106,6 @@ def crear_app(
         transporte_interno=httpx.ASGITransport(app=broker),
         **resto,
     )
+    # SPEC-0015: las pruebas firman en la página del broker (`URL_PAGINA`) como lo haría la persona.
+    app.state.broker_aparte = broker
+    return app

@@ -1,5 +1,5 @@
-# SPEC-0014: el broker exige la firma (passkey) de quien aprueba las acciones `siempre`. Se suma al
-# compose principal:
+# SPEC-0014/0015: el broker exige la firma (passkey) de quien aprueba las acciones `siempre`, hecha
+# en su propia página. Se suma al compose principal:
 #
 #   cp config/aprobadores.ejemplo.json config/aprobadores.json   # y se pegan los bloques reales
 #   docker compose -f despliegue/red-aislada/compose.yml -f despliegue/red-aislada/aprobadores.yml up --build --wait
@@ -7,14 +7,18 @@
 #
 # El archivo lo monta SOLO el broker: es la raíz de la confianza, y `app` no lo puede leer ni
 # cambiar. La credencial del ejemplo no la tiene nadie: con ella ninguna acción `siempre` se aprueba.
-# Cada aprobador registra su passkey en el dashboard (Aprobación → «Tu passkey de aprobación») y
-# su bloque se pega en `aprobadores`. Un cambio vale al reiniciar el broker:
+# Cada aprobador registra su passkey en la página del broker (http://localhost:8002/registro; el
+# dashboard enlaza desde «Tu passkey de aprobación») y el bloque que calcula el broker se pega en
+# `aprobadores`. Un cambio vale al reiniciar el broker:
 #   docker compose -f … restart broker
-# `origenes` lleva la dirección exacta con que se abre el dashboard (http://localhost:<APP_PUERTO>;
-# WebAuthn no acepta una IP como 127.0.0.1).
+# `origenes_pagina` lleva la dirección exacta con que se abre la página (http://localhost:8002, o el
+# FIRMA_PUERTO_HOST elegido; WebAuthn no acepta una IP como 127.0.0.1).
+# SPEC-0015 RF-01: se publica solo la página (8002) y solo en 127.0.0.1; el canal (8001) no. El
+# agente no la alcanza: el broker no está en la red `agente`.
 services:
   broker:
     environment:
       APROBADORES_CONFIG: /srv/config/aprobadores.json
     volumes:
       - "../../config/aprobadores.json:/srv/config/aprobadores.json:ro"
+    ports: ["127.0.0.1:${FIRMA_PUERTO_HOST:-8002}:8002"]

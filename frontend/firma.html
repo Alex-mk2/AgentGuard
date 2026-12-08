@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="no-referrer" />
+    <title>AgentGuard · Firma en el broker</title>
+    <!-- SPEC-0015 P-10: la página del broker. Sin React, sin scripts ni estilos en línea (CSP de P-11):
+         todo lo que se muestra lo pone principal.ts con textContent. -->
+    <script type="module" src="/src/firma/principal.ts"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="marca">AgentGuard · Secret Broker</p>
+        <h1 id="titulo">Firma en el broker</h1>
+        <p class="direccion">
+          Estás en <strong id="origen" class="mono"></strong>. Esta página la sirve el broker, no el dashboard.
+        </p>
+      </header>
+
+      <p id="sin-soporte" class="aviso" hidden></p>
+
+      <section id="firmar" hidden aria-labelledby="titulo">
+        <p id="cargando" class="suave" role="status">Consultando al broker…</p>
+        <p id="firmar-error" class="error" role="alert" hidden></p>
+
+        <div id="vista" hidden>
+          <p class="ayuda">Lo que ves aquí es exactamente lo que el broker va a ejecutar si lo firmas y se aprueba.</p>
+          <dl class="datos">
+            <div>
+              <dt>Agente</dt>
+              <dd id="agente" class="mono"></dd>
+            </div>
+            <div>
+              <dt>Acción</dt>
+              <dd><span id="accion" class="mono"></span> <span id="descripcion" class="suave"></span></dd>
+            </div>
+            <div>
+              <dt>Destino</dt>
+              <dd class="mono"><span id="metodo" class="metodo"></span> <span id="host"></span></dd>
+            </div>
+            <div>
+              <dt>Vence</dt>
+              <dd id="vence"></dd>
+            </div>
+          </dl>
+
+          <h2>Parámetros</h2>
+          <p class="ayuda">
+            Los marcados como <span class="mono">⟨U+…⟩</span> son caracteres invisibles o de control que trae el valor.
+          </p>
+          <dl id="parametros" class="parametros"></dl>
+          <p id="sin-parametros" class="suave" hidden>Sin parámetros.</p>
+
+          <p id="sin-passkeys" class="aviso" hidden></p>
+          <p id="firmante" class="ok" role="status" hidden></p>
+          <p id="firma-error" class="error" role="alert" hidden></p>
+          <button id="boton-firmar" type="button" class="principal">Firmar con mi passkey</button>
+          <p class="ayuda">
+            Firmar no aprueba: después aprueba la solicitud en el dashboard con tu cuenta. El dashboard le pregunta
+            al broker si la firmaste tú. Para negarla no hace falta firmar.
+          </p>
+        </div>
+      </section>
+
+      <section id="registro" hidden aria-labelledby="titulo">
+        <p class="ayuda">
+          Registra tu passkey aquí y pide a quien opera el broker que copie el bloque en la lista
+          <code>aprobadores</code> de <code>APROBADORES_CONFIG</code> y lo reinicie. El broker no guarda nada: la
+          passkey vale cuando el bloque está en el archivo.
+        </p>
+        <form id="formulario-registro" novalidate>
+          <label for="usuario">Tu usuario del dashboard</label>
+          <input id="usuario" class="campo" autocomplete="username" maxlength="32" spellcheck="false" required />
+          <label for="nombre">Nombre de la passkey</label>
+          <input id="nombre" class="campo" maxlength="40" placeholder="Por ejemplo, Windows Hello" />
+          <button id="boton-registrar" type="submit" class="principal">Registrar mi passkey</button>
+        </form>
+        <p id="registro-error" class="error" role="alert" hidden></p>
+        <div id="resultado-registro" hidden>
+          <p class="ok" role="status">
+            Passkey registrada. Este es su bloque para <code>APROBADORES_CONFIG</code>: si ya tienes una entrada con
+            tu usuario, agrega la credencial a su lista <code>credenciales</code>.
+          </p>
+          <pre id="bloque" class="bloque" aria-label="Bloque para APROBADORES_CONFIG"></pre>
+          <button id="boton-copiar" type="button">Copiar bloque</button>
+          <span id="copiado" class="suave" role="status"></span>
+        </div>
+      </section>
+
+      <footer>
+        <a id="enlace-registro" href="/registro">Registrar mi passkey</a>
+      </footer>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,209 @@
+/* La página de firma del broker (SPEC-0015 P-10). Los mismos colores del dashboard, sin fuentes
+ * externas ni imágenes: la CSP de P-11 solo deja cargar archivos del propio broker. */
+:root {
+  color-scheme: dark;
+  --fondo: #0b0f17;
+  --superficie: #151c2c;
+  --borde: #263248;
+  --texto: #f8fafc;
+  --texto-suave: #94a3b8;
+  --marca: #38bdf8;
+  --permitir: #10b981;
+  --permitir-suave: rgba(16, 185, 129, 0.12);
+  --bloquear: #f43f5e;
+  --bloquear-suave: rgba(244, 63, 94, 0.12);
+  --alerta: #f59e0b;
+  --alerta-suave: rgba(245, 158, 11, 0.1);
+  --radio: 8px;
+  --mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.5;
+  background: var(--fondo);
+  color: var(--texto);
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 3rem;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+:focus-visible {
+  outline: 2px solid var(--marca);
+  outline-offset: 2px;
+}
+
+h1 {
+  margin: 0.25rem 0 0.5rem;
+  font-size: 1.6rem;
+}
+
+h2 {
+  margin: 1.75rem 0 0.25rem;
+  font-size: 1.05rem;
+}
+
+.marca {
+  margin: 0;
+  color: var(--marca);
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.direccion {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+}
+
+.direccion strong {
+  color: var(--marca);
+}
+
+.mono,
+code,
+pre {
+  font-family: var(--mono);
+}
+
+.suave,
+.ayuda {
+  color: var(--texto-suave);
+}
+
+.ayuda {
+  font-size: 0.9rem;
+}
+
+.metodo {
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--borde);
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.datos,
+.parametros {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.datos > div,
+.parametros > div {
+  display: grid;
+  grid-template-columns: minmax(7rem, 12rem) 1fr;
+  gap: 1rem;
+  align-items: start;
+}
+
+dt {
+  color: var(--texto-suave);
+}
+
+dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.parametros pre,
+.bloque {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 24rem;
+  overflow: auto;
+}
+
+.aviso,
+.error,
+.ok {
+  padding: 0.6rem 0.9rem;
+  border-radius: var(--radio);
+}
+
+.aviso {
+  border: 1px solid var(--alerta);
+  background: var(--alerta-suave);
+}
+
+.error {
+  border: 1px solid var(--bloquear);
+  background: var(--bloquear-suave);
+}
+
+.ok {
+  border: 1px solid var(--permitir);
+  background: var(--permitir-suave);
+}
+
+form {
+  display: grid;
+  gap: 0.4rem;
+  max-width: 24rem;
+  margin: 1rem 0;
+}
+
+.campo {
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  color: var(--texto);
+  font: inherit;
+}
+
+button {
+  padding: 0.55rem 1rem;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  color: var(--texto);
+  font: inherit;
+  cursor: pointer;
+}
+
+button.principal {
+  margin-top: 0.75rem;
+  border-color: var(--marca);
+  background: var(--marca);
+  color: var(--fondo);
+  font-weight: 600;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+footer {
+  margin-top: 2.5rem;
+  font-size: 0.9rem;
+}
+
+a {
+  color: var(--marca);
+}
+
+@media (max-width: 36rem) {
+  .datos > div,
+  .parametros > div {
+    grid-template-columns: 1fr;
+    gap: 0.25rem;
+  }
+}

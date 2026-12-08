@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.broker import ConfigBroker, crear_app_broker
-from tests.broker_util import TOKEN_SERVICIO
+from tests.broker_util import TOKEN_SERVICIO, URL_CANAL
 from tests.egresos_util import ResolutorFalso, escribir_egresos
 from tests.secretos_util import CONFIG, ECO_KEY, SECRETO, ApiFalsa, escribir
 from tests.vault_util import (
@@ -62,7 +62,7 @@ def armar(
         ResolutorFalso(),
         gestor.transporte,
     )
-    return TestClient(app, raise_server_exceptions=False)
+    return TestClient(app, raise_server_exceptions=False, base_url=URL_CANAL)
 
 
 @pytest.fixture
@@ -193,7 +193,8 @@ def test_spec0011_la_fuente_de_entorno_sigue_por_defecto(tmp_path: Path, api: Ap
         "AGENTGUARD_SECRETO_GITHUB_TOKEN": SECRETO,
         "AGENTGUARD_SECRETO_ECO_KEY": ECO_KEY,
     }
-    with TestClient(crear_app_broker(ajustes, entorno, api.transporte, ResolutorFalso())) as b:
+    app = crear_app_broker(ajustes, entorno, api.transporte, ResolutorFalso())
+    with TestClient(app, base_url=URL_CANAL) as b:
         estado = b.get("/interno/v1/estado", headers=CON_TOKEN).json()
     assert estado["fuente"]["tipo"] == "entorno"
     assert estado["secretos"] == ["eco_key", "github_token"]

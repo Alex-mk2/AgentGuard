@@ -8,9 +8,9 @@ import hmac
 from collections.abc import Mapping, MutableMapping
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-from app.firma import EstadoVerificacion, FirmaAprobacion
+from app.firma import PATRON_SOLICITUD, EstadoVerificacion
 
 PREFIJO = "/interno/v1"
 # B105: es el nombre de la variable de entorno, no un valor.
@@ -50,14 +50,35 @@ class _Estricto(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+PATRON_AGENTE = r"^[a-z0-9][a-z0-9._-]{0,63}$"
+
+
 class PedidoAccion(_Estricto):
     """E8: solo el id (en la ruta), los parámetros y el agente, para la auditoría. Nunca una URL,
     una cabecera, un método ni el nombre de un secreto."""
 
-    agente: str = Field(pattern=r"^[a-z0-9][a-z0-9._-]{0,63}$")
+    agente: str = Field(pattern=PATRON_AGENTE)
     parametros: dict[str, Any] = Field(default_factory=dict, max_length=50)
-    # SPEC-0014: la firma de quien aprobó, para las acciones `siempre` con la verificación activa.
-    aprobacion: FirmaAprobacion | None = None
+    # SPEC-0015 E8: el id de la solicitud aprobada. En las `siempre` con la verificación activa, el
+    # broker consume el anuncio firmado en su página; en el resto lo ignora.
+    solicitud: str | None = Field(default=None, pattern=PATRON_SOLICITUD)
+
+
+class PedidoAnuncio(_Estricto):
+    """SPEC-0015 E1: lo que el principal anuncia de una solicitud que pide firma. La acción va en
+    la ruta; el broker valida los parámetros con su configuración y calcula la huella."""
+
+    solicitud: str = Field(pattern=PATRON_SOLICITUD)
+    agente: str = Field(pattern=PATRON_AGENTE)
+    parametros: dict[str, Any] = Field(default_factory=dict, max_length=50)
+    vence: AwareDatetime  # el último momento en que la acción puede ejecutarse
+
+
+class EstadoAnuncio(_Estricto):
+    """SPEC-0015 E6: si el broker conoce la solicitud y quién la firmó. Nada más."""
+
+    conocida: bool
+    firmante: str | None = None
 
 
 class PedidoContiene(_Estricto):
