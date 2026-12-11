@@ -19,7 +19,7 @@
 - [x] **T3** `app/aprobacion/puerta.py`: `estado()` suma `enlace_aviso` (bool, nunca la URL). (RF-05,
   P-06) Depende de T2 (mismo archivo).
   Prueba: mismo archivo; verdadero, falso y la URL ausente de la respuesta.
-- [ ] **T4** Pruebas de API en `tests/test_spec0018_aviso.py`: con la API de `test_spec0006_api`, un
+- [x] **T4** Pruebas de API en `tests/test_spec0018_aviso.py`: con la API de `test_spec0006_api`, un
   `202` real con `url_dashboard` entrega el aviso con el prefijo de esa solicitud, y
   `GET /modulos/aprobacion?solicitud=ab12CD34` entrega `index.html`. Depende de T3.
 - [ ] **T5** `config/aprobacion.ejemplo.json` con `url_dashboard` de ejemplo (y `max_largo` ≥ 1000
