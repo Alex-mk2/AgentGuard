@@ -22,7 +22,7 @@
 - [x] **T4** Pruebas de API en `tests/test_spec0021_aviso.py`: con la API de `test_spec0006_api`, un
   `202` real con `url_dashboard` entrega el aviso con el prefijo de esa solicitud, y
   `GET /modulos/aprobacion?solicitud=ab12CD34` entrega `index.html`. Depende de T3.
-- [ ] **T5** `config/aprobacion.ejemplo.json` con `url_dashboard` de ejemplo (y `max_largo` ≥ 1000
+- [x] **T5** `config/aprobacion.ejemplo.json` con `url_dashboard` de ejemplo (y `max_largo` ≥ 1000
   indicado en la acción `avisos.aprobacion`, que ya lo tiene); confirmar que la prueba que carga el
   ejemplo sigue en verde. Depende de T1.
 
