@@ -5,9 +5,11 @@
 > `backend/`.
 
 ## Preparación (sin cambiar el comportamiento)
-- [ ] **T1** Medir en la red aislada la latencia p50 de una acción con la imagen de `main`, para
-  comparar al final. (CE-3)
-- [ ] **T2** Sesiones asíncronas, todavía en memoria: `app/inyeccion/sesiones.py`,
+- [x] **T1** Medir en la red aislada la latencia p50 de una acción con la imagen de `main`, para
+  comparar al final. (CE-3) Con `main` (300 peticiones desde el agente): leer la sesión
+  (`/secretos/herramientas`) 2,14 ms; con `X-AgentGuard-Sesion` 2,08 ms; leer y escribir
+  (`/inyeccion/inspeccion` con una señal) 2,61 ms.
+- [x] **T2** Sesiones asíncronas, todavía en memoria: `app/inyeccion/sesiones.py`,
   `contencion.py` y `rutas.py`; `await` en `app/secretos/broker.py` y `rutas.py`,
   `app/egresos/web.py` y `app/mcp/servidor.py` y `rutas.py`. Se ajustan
   `test_spec0005_sesiones.py`, `test_spec0006_base.py`, `test_spec0013_*` y `test_spec0003_config.py`.

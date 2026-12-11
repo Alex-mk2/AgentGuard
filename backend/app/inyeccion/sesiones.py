@@ -10,7 +10,7 @@ import re
 import secrets
 import time
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -76,7 +76,7 @@ class Sesiones:
         # de aprobación. Así este módulo no importa el de aprobación (RF-03).
         self.al_retirar: list[Callable[[Sesion], None]] = []
 
-    def abrir(
+    async def abrir(
         self, agente: str, acciones: frozenset[str] | None, hosts: tuple[str, ...] | None
     ) -> Sesion:
         self._barrer()
@@ -89,7 +89,7 @@ class Sesiones:
         self._explicitas[id_sesion] = sesion
         return sesion
 
-    def resolver(self, agente: str, id_sesion: str | None) -> Sesion:
+    async def resolver(self, agente: str, id_sesion: str | None) -> Sesion:
         """Sin id, la implícita del agente. Con id, solo una explícita vigente del mismo agente."""
         ahora = self.reloj()
         if id_sesion is None:
@@ -112,14 +112,18 @@ class Sesiones:
         sesion.ultima = ahora
         return sesion
 
-    def contaminar(self, sesion: Sesion, origen: str) -> bool:
+    async def contaminar(self, sesion: Sesion, origen: str) -> bool:
         """True si la sesión estaba limpia. La primera contaminación es la que se conserva."""
         if sesion.contaminacion is not None:
             return False
         sesion.contaminacion = Contaminacion(origen, datetime.now(UTC))
         return True
 
-    def cerrar(self, id_sesion: str, agente: str | None = None) -> bool:
+    async def anotar(self, sesion: Sesion, senales: Mapping[str, int]) -> None:
+        """Suma las señales de inyección vistas (regla → conteo)."""
+        sesion.senales.update(senales)
+
+    async def cerrar(self, id_sesion: str, agente: str | None = None) -> bool:
         """`agente`: solo cierra si es suya. Sin `agente` (administración) también la implícita."""
         if id_sesion.startswith(PREFIJO_IMPLICITA):
             dueno = id_sesion.removeprefix(PREFIJO_IMPLICITA)
@@ -136,10 +140,9 @@ class Sesiones:
         self._avisar(sesion)
         return True
 
-    def activas(self) -> Iterator[Sesion]:
+    async def activas(self) -> list[Sesion]:
         self._barrer()
-        yield from self._implicitas.values()
-        yield from self._explicitas.values()
+        return [*self._implicitas.values(), *self._explicitas.values()]
 
     def _vencida(self, sesion: Sesion, ahora: float) -> bool:
         return ahora - sesion.ultima > self.ttl_s

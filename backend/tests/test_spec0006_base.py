@@ -47,36 +47,36 @@ class Reloj:
         return self.t
 
 
-def test_spec0006_e11_avisos_al_cerrar_y_al_vencer() -> None:
+async def test_spec0006_e11_avisos_al_cerrar_y_al_vencer() -> None:
     reloj = Reloj()
     sesiones = Sesiones(60, reloj)
     retiradas: list[Sesion] = []
     sesiones.al_retirar.append(retiradas.append)
 
-    cerrada = sesiones.abrir("a", None, None)
-    sesiones.cerrar(cerrada.id, "a")
+    cerrada = await sesiones.abrir("a", None, None)
+    await sesiones.cerrar(cerrada.id, "a")
     assert retiradas == [cerrada]
 
-    vencida = sesiones.abrir("a", None, None)
-    implicita = sesiones.resolver("a", None)
+    vencida = await sesiones.abrir("a", None, None)
+    implicita = await sesiones.resolver("a", None)
     reloj.t = 61
     with pytest.raises(SesionDesconocida):
-        sesiones.resolver("a", vencida.id)
-    nueva_implicita = sesiones.resolver("a", None)
+        await sesiones.resolver("a", vencida.id)
+    nueva_implicita = await sesiones.resolver("a", None)
     assert nueva_implicita is not implicita
     assert retiradas == [cerrada, vencida, implicita]
 
-    sesiones.cerrar(nueva_implicita.id)  # administración: también la implícita
+    await sesiones.cerrar(nueva_implicita.id)  # administración: también la implícita
     assert retiradas[-1] is nueva_implicita
 
 
-def test_spec0006_e11_un_aviso_que_falla_no_impide_cerrar() -> None:
+async def test_spec0006_e11_un_aviso_que_falla_no_impide_cerrar() -> None:
     sesiones = Sesiones(60, Reloj())
 
     def roto(_: Sesion) -> None:
         raise RuntimeError("falla")
 
     sesiones.al_retirar.append(roto)
-    sesion = sesiones.abrir("a", None, None)
-    assert sesiones.cerrar(sesion.id, "a") is True
-    assert list(sesiones.activas()) == []
+    sesion = await sesiones.abrir("a", None, None)
+    assert await sesiones.cerrar(sesion.id, "a") is True
+    assert await sesiones.activas() == []

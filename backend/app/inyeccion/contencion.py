@@ -73,14 +73,14 @@ class Contencion:
 
     # --- sesiones
 
-    def sesion(self, agente: Agente, id_sesion: str | None) -> Sesion:
+    async def sesion(self, agente: Agente, id_sesion: str | None) -> Sesion:
         try:
-            return self.sesiones.resolver(agente.id, id_sesion)
+            return await self.sesiones.resolver(agente.id, id_sesion)
         except SesionDesconocida:
             self._auditar(agente.id, None, "409-sesion")
             raise SESION_DESCONOCIDA from None
 
-    def abrir(
+    async def abrir(
         self, agente: Agente, acciones: Sequence[str] | None, hosts: Sequence[str] | None
     ) -> Sesion:
         if acciones is not None and not set(acciones) <= set(agente.acciones):
@@ -88,7 +88,7 @@ class Contencion:
         if hosts is not None and not set(hosts) <= set(agente.web):
             raise Contenida(403, "La sesión pide hosts que el agente no tiene")
         try:
-            sesion = self.sesiones.abrir(
+            sesion = await self.sesiones.abrir(
                 agente.id,
                 None if acciones is None else frozenset(acciones),
                 None if hosts is None else tuple(dict.fromkeys(hosts)),
@@ -103,10 +103,10 @@ class Contencion:
         """`aviso(sesion)` cuando una sesión se cierra o vence (SPEC-0006 E11)."""
         self.sesiones.al_retirar.append(aviso)
 
-    def cerrar(self, id_sesion: str, agente: Agente | None, por: str | None = None) -> bool:
+    async def cerrar(self, id_sesion: str, agente: Agente | None, por: str | None = None) -> bool:
         """`agente`: solo la suya. Sin `agente`, cualquiera; `por` es quien la cierra (el usuario
         de la persona, SPEC-0009 E7)."""
-        cerrada = self.sesiones.cerrar(id_sesion, None if agente is None else agente.id)
+        cerrada = await self.sesiones.cerrar(id_sesion, None if agente is None else agente.id)
         if cerrada:
             quien = por or (agente.id if agente is not None else "-")
             self._auditar(quien, None, "cerrada")
@@ -161,7 +161,7 @@ class Contencion:
         simple de razonar y falla del lado seguro.
         """
         if not self.es_confiable(agente, origen, confiable):
-            if self.sesiones.contaminar(sesion, origen):
+            if await self.sesiones.contaminar(sesion, origen):
                 self.contadores["contaminaciones"] += 1
                 self._auditar(agente.id, sesion, "contaminada", origen=origen)
         if contenido is None:
@@ -174,10 +174,11 @@ class Contencion:
             resultado = self.inspector.inspeccionar(contenido, tipo, agente.acciones)
         # SPEC-0013: antes de contar y de bloquear, para que `iny.modelo` cuente como las demás.
         resultado = await self._opinar(sesion, agente, origen, confiable, resultado)
-        for senal in (*resultado.senales, *resultado.observadas):
+        vistas = (*resultado.senales, *resultado.observadas)
+        for senal in vistas:
             self.contadores[senal.regla] += 1
-            sesion.senales[senal.regla] += senal.conteo
-        if resultado.senales or resultado.observadas:
+        if vistas:
+            await self.sesiones.anotar(sesion, {s.regla: s.conteo for s in vistas})
             self._auditar(
                 agente.id,
                 sesion,
@@ -217,7 +218,7 @@ class Contencion:
             return dataclasses.replace(resultado, observadas=(*resultado.observadas, senal))
         # E7: en un origen confiable es la única señal que contamina; en uno no confiable la
         # sesión ya lo está. `observar` es solo auditoría: no contamina.
-        if self.es_confiable(agente, origen, confiable) and self.sesiones.contaminar(
+        if self.es_confiable(agente, origen, confiable) and await self.sesiones.contaminar(
             sesion, origen
         ):
             self.contadores["contaminaciones"] += 1
@@ -267,10 +268,10 @@ class Contencion:
 
     # --- estado y auditoría
 
-    def estado(self, agentes: Sequence[Agente]) -> dict[str, Any]:
+    async def estado(self, agentes: Sequence[Agente]) -> dict[str, Any]:
         """E12: nunca contenido ni ids completos de sesión (son una capacidad del runtime)."""
         conocidos = {agente.id for agente in agentes}
-        sesiones = list(self.sesiones.activas())
+        sesiones = await self.sesiones.activas()
         return {
             "configurado": self.error is None,
             "error": self.error,

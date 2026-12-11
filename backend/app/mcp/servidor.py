@@ -81,12 +81,12 @@ class ServidorMcp:
         """El token de administración no es un agente: `None` (E2)."""
         return self.registro.identificar(token)
 
-    def sesion(self, agente: Agente, id_sesion: str) -> SesionMcp:
+    async def sesion(self, agente: Agente, id_sesion: str) -> SesionMcp:
         actual = self.sesiones.get(id_sesion)
         if actual is None or actual.agente != agente.id:
             raise SesionMcpDesconocida
         try:
-            self.contencion.sesion(agente, id_sesion)  # vencida → desconocida
+            await self.contencion.sesion(agente, id_sesion)  # vencida → desconocida
         except Contenida:
             self.sesiones.pop(id_sesion, None)
             raise SesionMcpDesconocida from None
@@ -94,13 +94,13 @@ class ServidorMcp:
 
     # --- métodos
 
-    def iniciar(self, agente: Agente, peticion: Peticion) -> tuple[dict[str, Any], str]:
+    async def iniciar(self, agente: Agente, peticion: Peticion) -> tuple[dict[str, Any], str]:
         """E3, D-02: abre una sesión de contención con todo lo del agente. Devuelve el resultado y
         el id, que va en `Mcp-Session-Id`. `Contenida` (429) sube al transporte."""
         if self.broker.config is None:
             raise NoDisponible
         negociada = negociar(peticion.params.get("protocolVersion"))
-        sesion = self.contencion.abrir(agente, None, None)
+        sesion = await self.contencion.abrir(agente, None, None)
         self.sesiones[sesion.id] = SesionMcp(agente.id, negociada)
         _auditar(agente.id, sesion.id, "initialize", "ok")
         return {
@@ -117,16 +117,16 @@ class ServidorMcp:
         if peticion.metodo == "ping":
             return {}
         if peticion.metodo == "tools/list":
-            return {"tools": self._catalogo(agente, id_sesion).herramientas}
+            return {"tools": (await self._catalogo(agente, id_sesion)).herramientas}
         if peticion.metodo == "tools/call":
             return await self._llamar(agente, token, id_sesion, peticion)
         raise ErrorProtocolo(METODO_DESCONOCIDO, "Método no soportado", peticion.id)
 
-    def cerrar(self, agente: Agente, id_sesion: str) -> bool:
+    async def cerrar(self, agente: Agente, id_sesion: str) -> bool:
         """E17: cierra la sesión de contención, que cancela sus solicitudes pendientes."""
         if id_sesion not in self.sesiones or self.sesiones[id_sesion].agente != agente.id:
             return False
-        cerrada = self.contencion.cerrar(id_sesion, agente)
+        cerrada = await self.contencion.cerrar(id_sesion, agente)
         self.sesiones.pop(id_sesion, None)
         _auditar(agente.id, id_sesion, "cerrar", "ok" if cerrada else "no-estaba")
         return cerrada
@@ -144,10 +144,10 @@ class ServidorMcp:
 
     # --- interno
 
-    def _catalogo(self, agente: Agente, id_sesion: str) -> herramientas.Catalogo:
+    async def _catalogo(self, agente: Agente, id_sesion: str) -> herramientas.Catalogo:
         if self.broker.config is None:
             raise NoDisponible
-        sesion = self.contencion.sesion(agente, id_sesion)
+        sesion = await self.contencion.sesion(agente, id_sesion)
         visibles = self.contencion.acciones_visibles(sesion, agente.acciones)
         return herramientas.Catalogo(self.broker.config, agente, visibles)
 
@@ -165,7 +165,7 @@ class ServidorMcp:
             or not isinstance(argumentos, dict)
         ):
             raise ErrorProtocolo(PARAMETROS_INVALIDOS, "Se esperaba name y arguments", peticion.id)
-        catalogo = self._catalogo(agente, id_sesion)
+        catalogo = await self._catalogo(agente, id_sesion)
         # E12: la misma respuesta exista o no la herramienta para otro agente.
         if nombre == herramientas.HERRAMIENTA_WEB and catalogo.web:
             destino = nombre

@@ -66,7 +66,7 @@ async def inspeccion(
         return preparado
     contencion, agente = preparado
     try:
-        actual = contencion.sesion(agente, sesion)  # antes de validar, como en el broker
+        actual = await contencion.sesion(agente, sesion)  # antes de validar, como en el broker
     except Contenida as error:
         return _error(error.codigo, error.detalle)
     if not isinstance(cuerpo, dict) or set(cuerpo) - {"contenido", "origen", "tipo"}:
@@ -130,7 +130,7 @@ async def abrir_sesion(
     if isinstance(hosts, JSONResponse):
         return hosts
     try:
-        sesion = contencion.abrir(agente, acciones, hosts)
+        sesion = await contencion.abrir(agente, acciones, hosts)
     except Contenida as error:
         return _error(error.codigo, error.detalle)
     return JSONResponse(
@@ -159,7 +159,7 @@ async def cerrar_sesion(
         if agente is None:
             return _sin_token()
         por = agente.id
-    if not contencion.cerrar(id_sesion, agente, por):
+    if not await contencion.cerrar(id_sesion, agente, por):
         return _error(404, "Sesión desconocida")
     return Response(status_code=204)
 
@@ -167,4 +167,5 @@ async def cerrar_sesion(
 @router.get("/estado", responses={401: {}})
 async def estado(request: Request, _: Annotated[Persona, Depends(lector)]) -> JSONResponse:
     registro = _agentes(request)
-    return JSONResponse(content=_contencion(request).estado(list(registro.definiciones.values())))
+    definiciones = list(registro.definiciones.values())
+    return JSONResponse(content=await _contencion(request).estado(definiciones))

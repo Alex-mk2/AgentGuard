@@ -74,7 +74,7 @@ async def herramientas(
         )
     if sesion is not None:
         try:
-            actual = broker.sesion(agente, sesion)
+            actual = await broker.sesion(agente, sesion)
         except ErrorBroker as error:
             return _respuesta_error(error)
         visibles = broker.contencion.acciones_visibles(actual, agente.acciones)

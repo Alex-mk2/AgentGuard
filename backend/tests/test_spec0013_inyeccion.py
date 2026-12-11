@@ -290,7 +290,7 @@ async def test_spec0013_borde_binario_y_vacio_no_consultan() -> None:
     modelo = ModeloFalso("inyeccion")
     contencion = Contencion(opinion=opinion_de_prueba(modelo))
     agente = Agente(id="a", acciones=[])
-    sesion = contencion.abrir(agente, None, None)
+    sesion = await contencion.abrir(agente, None, None)
     assert await contencion.ingerir(sesion, agente, "herramienta", None) is None
     vacio = await contencion.ingerir(sesion, agente, "herramienta", "   ")
     assert vacio is not None and vacio.senales == ()
