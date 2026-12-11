@@ -3,5 +3,6 @@
   "minutos_boleto": 5,
   "max_pendientes_agente": 20,
   "max_pendientes": 1000,
-  "notificar": "avisos.aprobacion"
+  "notificar": "avisos.aprobacion",
+  "url_dashboard": "https://agentguard.ejemplo.com"
 }
