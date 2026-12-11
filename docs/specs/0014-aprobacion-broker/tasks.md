@@ -99,9 +99,13 @@
 - [x] **T23** Las 5 capas en local: ruff, mypy (`--platform linux`), pip-audit, bandit, pytest
   completo, integración, `npm test` y build, Trivy de la imagen nueva, `verificar.sh` con y sin
   `aprobadores.yml`, gitleaks en el hook.
-- [ ] **T24** **Con Alex:** guía de validación 5 del plan (Windows Hello en `localhost`,
+- [x] **T24** **Con Alex:** guía de validación 5 del plan (Windows Hello en `localhost`,
   `github.borrar_repo` aprobada con la passkey, reuso → `usada`, log del broker con el aprobador,
   latencia).
+  Hecha el 2026-12-10, con la firma ya en la página del broker (SPEC-0015): el reintento por `app`
+  dio `403`, y pedirle la acción directo al broker con su token y la solicitud gastada dio `403`
+  `usada`. Latencia, medida en la imagen (300 firmas ES256 de prueba): verificar p50 0,13 ms y
+  consumir p50 0,004 ms (criterio < 5 ms).
 
 ## Análisis
 - **Ruta crítica:** T1 → T3 → T4 → T5 → T9 → T14 → T15 → T20 → T23 → T24.
