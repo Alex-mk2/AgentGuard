@@ -202,3 +202,16 @@ async def test_spec0018_rf02_un_prefijo_que_no_cumple_el_patron_sale_sin_enlace(
         parametros={},
     )
     assert puerta._enlace(anomala) is None
+
+
+# --- RF-05: `/estado`
+
+
+@pytest.mark.parametrize(("url", "activo"), [("https://ag.ejemplo.com/panel", True), (None, False)])
+async def test_spec0018_rf05_el_estado_dice_si_hay_enlace_pero_no_la_direccion(
+    almacen: AlmacenMemoria, reloj: Reloj, url: str | None, activo: bool
+) -> None:
+    puerta = Puerta(almacen, ConfiguracionAprobacion(url_dashboard=url), reloj=reloj)
+    estado = await puerta.estado()
+    assert estado["enlace_aviso"] is activo
+    assert "ag.ejemplo.com" not in json.dumps(estado)

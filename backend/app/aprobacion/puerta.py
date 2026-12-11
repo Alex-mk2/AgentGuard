@@ -277,6 +277,8 @@ class Puerta:
             "max_pendientes_agente": self.config.max_pendientes_agente,
             "max_pendientes": self.config.max_pendientes,
             "notificar": self.config.notificar,
+            # SPEC-0018 RF-05: solo si hay enlace; la dirección es dato de despliegue y no sale.
+            "enlace_aviso": self.config.url_dashboard is not None,
             "contadores": contadores,
             "avisos": avisos,
         }

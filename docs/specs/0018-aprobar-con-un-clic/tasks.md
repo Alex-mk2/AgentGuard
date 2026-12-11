@@ -16,7 +16,7 @@
   ellos el texto es idéntico al de hoy. (E1, E6, RF-02, P-01) Depende de T1.
   Prueba: mismo archivo; cadena exacta con y sin URL, sin el id completo ni los parámetros, y prefijo
   anómalo sin enlace.
-- [ ] **T3** `app/aprobacion/puerta.py`: `estado()` suma `enlace_aviso` (bool, nunca la URL). (RF-05,
+- [x] **T3** `app/aprobacion/puerta.py`: `estado()` suma `enlace_aviso` (bool, nunca la URL). (RF-05,
   P-06) Depende de T2 (mismo archivo).
   Prueba: mismo archivo; verdadero, falso y la URL ausente de la respuesta.
 - [ ] **T4** Pruebas de API en `tests/test_spec0018_aviso.py`: con la API de `test_spec0006_api`, un
