@@ -95,7 +95,8 @@ Como responsable, quiero que una aprobación no se pueda reusar ni estirar a otr
   broker (p. ej. un webhook de Slack) que AgentGuard ejecuta al crear cada solicitud, con el id, el
   agente, la acción y el motivo; **nunca los parámetros** (son del agente y pueden llevar datos o la
   inyección hacia el canal). Sale por el control de egresos como toda salida. Si falla, la
-  solicitud queda igual y el fallo va al log.
+  solicitud queda igual y el fallo va al log. *(SPEC-0021: con `url_dashboard` el aviso termina con un
+  enlace a la solicitud, que lleva solo su prefijo de 8 caracteres; abrirlo no decide nada.)*
 
 ### H5 (P2) — Queda registro de quién aprobó qué
 - **E14.** Cada solicitud guarda agente, sesión abreviada, acción, huella, motivo, estado, quién
@@ -160,4 +161,5 @@ Como responsable, quiero que una aprobación no se pueda reusar ni estirar a otr
   aprobar (obliga a guardar parámetros y respuestas).
 - **D-03 → la notificación por webhook entra en esta spec**, en la forma de E13: reutiliza una
   acción del broker, sin parámetros y sin callback. Aprobar desde el canal con un clic queda para
-  otra spec.
+  otra spec. *(Resuelto en SPEC-0021: el aviso lleva un enlace a la solicitud, pero decidir sigue
+  siendo un botón del dashboard; el callback que aprueba desde el canal se descartó.)*

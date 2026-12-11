@@ -451,6 +451,10 @@ sequenceDiagram
   base caída, lo que pide aprobación responde `503`; nunca se ejecuta sin ella.
 - **Contra la fatiga de aprobación:** una solicitud idéntica no se duplica, hay un tope de 20
   pendientes por agente, y la bandeja muestra el motivo y las señales de inyección de la sesión.
+- **Aviso con enlace:** con `url_dashboard` en `APROBACION_CONFIG`, el aviso trae un enlace que abre
+  esa solicitud resaltada (solo lleva su prefijo de 8 caracteres). Abrirlo no decide nada: se aprueba
+  o se niega con un botón del dashboard. `max_largo` de la acción de aviso: 1000 o más. Si la
+  dirección lleva ruta base, un proxy debe quitarla.
 - **Lo que no se guarda:** el secreto nunca llega a la bandeja, y los parámetros se borran al
   decidir; queda la huella para la auditoría.
 
