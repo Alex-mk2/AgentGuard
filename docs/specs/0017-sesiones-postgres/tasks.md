@@ -19,11 +19,11 @@
   no cambia respecto de hoy. (P-03) Depende de T2.
 
 ## Almacén (nada lo usa todavía)
-- [ ] **T5** `db/postgres/005_sesiones_contencion.sql` y `app/inyeccion/almacen.py`: protocolo
+- [x] **T5** `db/postgres/005_sesiones_contencion.sql` y `app/inyeccion/almacen.py`: protocolo
   `AlmacenSesiones` y `AlmacenSesionesPostgres` (crear implícita o explícita, leer y tocar,
   contaminar una sola vez, sumar señales, contar, borrar y barrer vencidas). (RF-01, RF-02, P-05)
   Depende de T3, T4.
-- [ ] **T6** `tests/dobles/sesiones.py` y pruebas de contrato que corren contra el doble y, marcadas
+- [x] **T6** `tests/dobles/sesiones.py` y pruebas de contrato que corren contra el doble y, marcadas
   `integracion`, contra Postgres: `tests/test_spec0017_almacen.py`. La huella de aprobación es
   idéntica tras releer. Depende de T5.
 

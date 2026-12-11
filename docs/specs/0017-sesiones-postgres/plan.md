@@ -15,7 +15,7 @@
 ```
 backend/
   app/inyeccion/
-    almacen.py        # NUEVO: protocolo `AlmacenSesiones` y `AlmacenSesionesPostgres`
+    almacen.py        # NUEVO: `AlmacenSesionesPostgres` (el protocolo `AlmacenSesiones` vive en sesiones.py)
     sesiones.py       # async; sin diccionarios: todo pasa por el almacén
     contencion.py     # métodos async; protocolo MCP al abrir
     rutas.py          # `await`

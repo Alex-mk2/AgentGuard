@@ -14,6 +14,7 @@ from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Protocol
 
 MAX_POR_AGENTE = 100
 MAX_TOTAL = 10_000
@@ -69,6 +70,48 @@ class Sesion:
     def corta(self) -> str:
         """Para mostrar y auditar: el id completo es una capacidad del runtime."""
         return self.id if self.implicita else f"{self.id[:8]}…"
+
+
+class AlmacenSesiones(Protocol):
+    """Dónde viven las sesiones (SPEC-0017). Todas las lecturas y escrituras son atómicas.
+
+    `limite`: lo que no se usó desde entonces venció. `Sesion.id` es el que dio quien llama, salvo
+    en `activas` y `barrer`, que no lo tienen: ahí es la forma abreviada. La implementación en
+    Postgres está en `app.inyeccion.almacen`."""
+
+    async def tocar(
+        self, id_sesion: str, agente: str, ahora: datetime, limite: datetime
+    ) -> Sesion | None:
+        """Renueva y devuelve la sesión del agente; `None` si no está, venció o es de otro."""
+        ...
+
+    async def crear(self, sesion: Sesion, ahora: datetime) -> Sesion:
+        """Guarda la sesión. Si ya estaba (dos peticiones crearon la implícita a la vez),
+        devuelve la que estaba."""
+        ...
+
+    async def contaminar(self, sesion: Sesion, origen: str, ahora: datetime) -> bool:
+        """`True` si la sesión estaba limpia: la primera contaminación es la que vale. Una
+        implícita que ya no está (la cerraron durante la petición) vuelve contaminada."""
+        ...
+
+    async def anotar(self, sesion: Sesion, senales: Mapping[str, int]) -> None: ...
+
+    async def contar(self, agente: str, limite: datetime) -> tuple[int, int]:
+        """Sesiones explícitas vigentes: las del agente y el total."""
+        ...
+
+    async def cerrar(self, id_sesion: str, agente: str | None, limite: datetime) -> Sesion | None:
+        """La retira si está vigente y es del agente (`None`: de quien sea)."""
+        ...
+
+    async def retirar_vencida(self, id_sesion: str, limite: datetime) -> Sesion | None: ...
+
+    async def barrer(self, limite: datetime) -> list[Sesion]:
+        """Retira todas las vencidas y las devuelve."""
+        ...
+
+    async def activas(self, limite: datetime) -> list[Sesion]: ...
 
 
 class Sesiones:
