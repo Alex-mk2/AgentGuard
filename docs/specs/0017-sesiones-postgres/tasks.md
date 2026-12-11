@@ -49,7 +49,7 @@
   Depende de T10.
 
 ## H3 — Quien opera limpia una sesión
-- [ ] **T12** Botón «Cerrar» en la sesión implícita de `/modulos/inyeccion`, solo para aprobadores y
+- [x] **T12** Botón «Cerrar» en la sesión implícita de `/modulos/inyeccion`, solo para aprobadores y
   con confirmación: `frontend/src/inyeccion.ts`, `paginas/Inyeccion.tsx` e `inyeccion.test.ts`.
   (E9) Independiente del backend.
 

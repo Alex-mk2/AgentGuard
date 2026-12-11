@@ -66,7 +66,7 @@ function Dashboard({ persona, alSalir }: { persona: Persona; alSalir: () => void
         ) : pagina === "egresos" ? (
           <Egresos />
         ) : pagina === "inyeccion" ? (
-          <Inyeccion />
+          <Inyeccion persona={persona} />
         ) : pagina === "aprobacion" ? (
           <Aprobacion persona={persona} />
         ) : pagina === "estado" ? (
