@@ -69,7 +69,10 @@
 
 ## Validación
 - [x] **T16** Las 5 capas en local. Depende de T13, T14, T15.
-- [ ] **T17** Latencia p50 contra la de T1: menos de 5 ms más. (CE-3) Depende de T16.
+- [x] **T17** Latencia p50 contra la de T1 (CE-3: menos de 5 ms más). Primera medición: lectura+escritura
+  8,48 ms (+5,9 ms): cada `UPDATE` de `tocar` esperaba el fsync. Corregido: `tocar` lee y renueva solo
+  pasado 1/30 del TTL. Final (p50, antes → ahora): leer sin cabecera 2,14 → 1,74 ms; leer con sesión
+  2,08 → 2,70 ms (+0,6); leer y escribir 2,61 → 5,97 ms (+3,4). Cumple.
 - [ ] **T18** **Con Alex:** contaminar una sesión, reiniciar el stack local, verla en
   `/modulos/inyeccion` y cerrarla desde ahí. Depende de T16.
 
