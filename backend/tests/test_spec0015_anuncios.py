@@ -359,6 +359,29 @@ def test_spec0015_config_de_spec0014_se_rechaza(tmp_path: Path, alex: Autenticad
     assert "origenes_pagina" in str(error.value)
 
 
+@pytest.mark.parametrize("caso", ["reemplaza_el_archivo", "en_la_raiz", "solo_credenciales"])
+def test_spec0015_e9_bloque_fuera_de_la_lista_se_explica(
+    tmp_path: Path, alex: Autenticador, caso: str
+) -> None:
+    """El bloque de `/registro` mal pegado niega todo y dice dónde va, sin citar sus valores."""
+    credencial = alex.credencial()
+    bloque = {"usuario": "alex", "credenciales": [credencial]}
+    base = {"rp_id": "localhost", "origenes_pagina": [ORIGEN_PAGINA], "aprobadores": []}
+    datos = {
+        "reemplaza_el_archivo": bloque,
+        "en_la_raiz": {**base, **bloque},
+        "solo_credenciales": {**base, "credenciales": [credencial]},
+    }[caso]
+    ruta = tmp_path / "aprobadores.json"
+    ruta.write_text(json.dumps(datos), encoding="utf-8")
+    with pytest.raises(ConfiguracionAprobadoresInvalida) as error:
+        cargar(ruta)
+    mensaje = str(error.value)
+    assert "dentro de la lista `aprobadores`" in mensaje
+    for valor in ("alex", credencial["id"], credencial["clave_publica"]):
+        assert valor not in mensaje
+
+
 def test_spec0015_config_sin_aprobadores(tmp_path: Path, alex: Autenticador) -> None:
     """Para la primera vez: carga, nadie puede firmar."""
     ruta = tmp_path / "aprobadores.json"

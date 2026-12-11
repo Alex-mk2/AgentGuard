@@ -133,6 +133,12 @@ def cargar(ruta: Path) -> Aprobadores:
             "APROBADORES_CONFIG es de SPEC-0014: renombra `origenes` a `origenes_pagina` con el "
             "origen de la página de firma del broker (no el del dashboard)"
         )
+    # El bloque que entrega `/registro` es un objeto JSON completo: se confunde con el archivo.
+    if isinstance(datos, dict) and ("usuario" in datos or "credenciales" in datos):
+        raise ConfiguracionAprobadoresInvalida(
+            "APROBADORES_CONFIG tiene el bloque de un aprobador fuera de lugar: va dentro de la "
+            "lista `aprobadores`, sin reemplazar `rp_id` ni `origenes_pagina`"
+        )
     try:
         config = ConfiguracionAprobadores.model_validate(datos)
     except ValidationError as error:
