@@ -48,9 +48,12 @@
   Depende de T1–T7.
 
 ## Cierre
-- [ ] **T9** Suite completa: ruff (lint y formato), mypy, bandit, pip-audit, `pytest` (también
+- [x] **T9** Suite completa: ruff (lint y formato), mypy, bandit, pip-audit, `pytest` (también
   `-m integracion`), `npm test`, `npm run build`, `npm audit` y gitleaks. Las pruebas de SPEC-0006,
   0009, 0014 y 0015 pasan **sin tocarlas** (CE-3). Depende de T1–T8.
+  Resultado: ruff y mypy limpios, bandit 0, pip-audit sin vulnerabilidades, pytest 1731 pasan
+  (15 omitidas), integración 48, frontend 125 pruebas, build y `npm audit` en 0, gitleaks sin fugas
+  (110 commits). Contra `main` solo cambió un archivo de pruebas, el nuevo (CE-3).
 - [ ] **T10** Validación a mano con Alex (CE-4), junto con la T18 de SPEC-0017 para reconstruir el
   stack una sola vez: `url_dashboard` a `http://localhost:8000`, una solicitud pendiente del agente de
   demo y abrir `/modulos/aprobacion?solicitud=<prefijo>` con sesión, sin sesión, ya decidida y con un
