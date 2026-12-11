@@ -4,8 +4,6 @@
 firma de quien aprueba y no puede importar este módulo. Es la misma función.
 """
 
-import hashlib
-
 from app.firma import huella
 from app.inyeccion import Sesion
 
@@ -13,8 +11,7 @@ __all__ = ["huella", "huella_sesion"]
 
 
 def huella_sesion(sesion: Sesion) -> bytes:
-    """El id de sesión es una capacidad del runtime: se guarda su hash, nunca el id. Lleva la hora
-    de creación porque la sesión implícita reusa su id (`implicita:<agente>`) al vencer, y un
-    boleto de la anterior no debe servir en la nueva."""
-    texto = f"{sesion.id}\n{sesion.creada.isoformat()}"
-    return hashlib.sha256(texto.encode("utf-8")).digest()
+    """El id de sesión es una capacidad del runtime: se guarda su hash, nunca el id. La huella
+    vive en la sesión (SPEC-0017 P-03): lleva la hora de creación porque la implícita reusa su id
+    (`implicita:<agente>`) al vencer, y un boleto de la anterior no debe servir en la nueva."""
+    return sesion.huella

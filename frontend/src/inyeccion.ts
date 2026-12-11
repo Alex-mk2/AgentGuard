@@ -3,7 +3,8 @@
 import type { Respuesta } from "./api/cliente.ts";
 import type { Cifra, Tono } from "./diseno.ts";
 import { plural } from "./diseno.ts";
-import { mensajeAcceso } from "./identidad.ts";
+import { mensajeAcceso, puedeDecidir } from "./identidad.ts";
+import type { Persona } from "./identidad.ts";
 
 export interface ReglaInyeccion {
   id: string;
@@ -139,6 +140,50 @@ export function sesionesOrdenadas(sesiones: readonly SesionEstado[]): SesionEsta
   return [...sesiones].sort(
     (a, b) => Number(b.contaminada) - Number(a.contaminada) || a.agente.localeCompare(b.agente),
   );
+}
+
+// ---------- Cerrar una sesión (SPEC-0017 E9) ----------
+
+/**
+ * Solo las implícitas, solo un aprobador. Las explícitas y las de MCP las cierra su runtime: el id
+ * completo es una capacidad que el dashboard nunca ve, y el estado solo trae la forma abreviada.
+ * El backend igual responde 403 a quien no puede.
+ */
+export function puedeCerrar(persona: Persona, sesion: SesionEstado): boolean {
+  return puedeDecidir(persona) && sesion.implicita;
+}
+
+/** La ruta de `DELETE`. El id de una implícita es `implicita:<agente>`, no un secreto. */
+export function rutaCierre(sesion: SesionEstado): string {
+  return `/inyeccion/sesiones/${encodeURIComponent(sesion.id)}`;
+}
+
+/** Lo que se le dice a la persona antes de confirmar: qué se pierde y qué no. */
+export function textoConfirmacion(sesion: SesionEstado): string {
+  const marca = sesion.contaminada
+    ? `Hoy está contaminada (${nombreOrigen(sesion.origen).toLowerCase()}): al cerrarla, la siguiente petición de ${sesion.agente} empieza limpia y recupera las acciones con efecto. `
+    : "";
+  return `${marca}Se cancelan sus solicitudes de aprobación pendientes. ¿Cerrar la sesión implícita de ${sesion.agente}?`;
+}
+
+export type ResultadoCierre = { ok: true } | { ok: false; error: string };
+
+export function interpretarCierre(respuesta: Respuesta): ResultadoCierre {
+  if (respuesta.tipo === "sin_respuesta") {
+    return { ok: false, error: "La API no responde. Revisa que AgentGuard esté en marcha." };
+  }
+  const acceso = mensajeAcceso(respuesta.status);
+  if (acceso) return { ok: false, error: acceso };
+  switch (respuesta.status) {
+    case 204:
+      return { ok: true };
+    case 404:
+      return { ok: false, error: "La sesión ya no estaba activa: venció o la cerró otra persona." };
+    case 503:
+      return { ok: false, error: "La base no responde: la sesión sigue como estaba. Reintenta en un momento." };
+    default:
+      return { ok: false, error: `Respuesta inesperada de la API (${respuesta.status}).` };
+  }
 }
 
 // ---------- Presentación ----------

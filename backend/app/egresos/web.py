@@ -102,7 +102,7 @@ class EgresoWeb:
         if agente is None:
             raise ErrorEgreso(401, "Token de agente inválido", {"WWW-Authenticate": "Bearer"})
         try:
-            sesion = self.contencion.sesion(agente, id_sesion)  # SPEC-0005 E6
+            sesion = await self.contencion.sesion(agente, id_sesion)  # SPEC-0005 E6
         except Contenida as error:
             raise ErrorEgreso(error.codigo, error.detalle) from None
         permitidos = self.permitidos(agente)

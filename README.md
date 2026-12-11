@@ -366,9 +366,13 @@ flowchart LR
   acción del broker (salvo las declaradas `"respuesta": "confiable"`) contaminan la sesión aunque
   ninguna regla calce. Una inyección que nadie detecta tampoco llega a escribir hacia afuera.
 - **Sesiones:** el runtime abre una por tarea (`POST /inyeccion/sesiones`) y la manda en la cabecera
-  `X-AgentGuard-Sesion`; sin cabecera, el agente entero es una sola sesión. Un id desconocido
-  responde `409`: un reinicio nunca deja limpia una sesión contaminada. Al abrirla puede acotarse a
-  las acciones y hosts de la tarea.
+  `X-AgentGuard-Sesion`; sin cabecera, el agente entero es una sola sesión. Un id desconocido,
+  vencido o de otro agente responde `409`. Al abrirla puede acotarse a las acciones y hosts de la
+  tarea.
+- **Las sesiones viven en Postgres** (SPEC-0017): un reinicio no limpia una sesión contaminada
+  (implícita, explícita o MCP). Con la base caída, la contención responde `503` y nada se ejecuta; si
+  falla justo tras enviar una acción, la respuesta no se entrega (`424`). La implícita se limpia a
+  propósito con «Cerrar» en `/modulos/inyeccion` (persona `aprobador`).
 - **Inspección determinista**, sin IA ([ejemplo de configuración](config/inyeccion.ejemplo.json)):
   quita siempre los caracteres invisibles (incluido el texto escondido en etiquetas Unicode) y marca
   frases de secuestro, marcas de rol, llamadas a herramienta imitadas, imágenes que filtran datos por
@@ -773,7 +777,7 @@ backend/
     broker/          el broker aparte (python -m app.broker): credenciales, revalidación, límite
     pki/             certificados del canal: emitirlos y recargarlos sin reiniciar (SPEC-0016)
     egresos/         módulo 3: única salida de red · allowlist · DNS · DLP · limpieza · egreso web
-    inyeccion/       módulo 4: sesiones · contaminación · reglas de inspección · envoltorio
+    inyeccion/       módulo 4: sesiones (en Postgres) · contaminación · reglas de inspección · envoltorio
     aprobacion/      módulo 5: solicitudes · huella · boleto de un solo uso · aviso por webhook
     mcp/             servidor MCP: JSON-RPC · transporte · traducción al broker y al egreso web
     firma/           firma de quien aprueba (SPEC-0014/0015): WebAuthn · huella y desafío ·

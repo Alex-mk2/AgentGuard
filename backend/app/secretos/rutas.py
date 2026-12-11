@@ -30,7 +30,18 @@ def _respuesta_error(error: ErrorBroker) -> JSONResponse:
 @router.post(
     "/acciones/{accion}",
     response_model=RespuestaAccion,
-    responses={202: {}, 401: {}, 403: {}, 409: {}, 422: {}, 429: {}, 502: {}, 503: {}, 504: {}},
+    responses={
+        202: {},
+        401: {},
+        403: {},
+        409: {},
+        422: {},
+        424: {},
+        429: {},
+        502: {},
+        503: {},
+        504: {},
+    },
 )
 async def ejecutar(
     request: Request,
@@ -74,7 +85,7 @@ async def herramientas(
         )
     if sesion is not None:
         try:
-            actual = broker.sesion(agente, sesion)
+            actual = await broker.sesion(agente, sesion)
         except ErrorBroker as error:
             return _respuesta_error(error)
         visibles = broker.contencion.acciones_visibles(actual, agente.acciones)

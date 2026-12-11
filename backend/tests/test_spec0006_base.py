@@ -10,6 +10,7 @@ from app.base.migraciones import CARPETA, pendientes
 from app.core.config import Settings
 from app.core.errores import ServicioNoDisponible
 from app.inyeccion.sesiones import Sesion, SesionDesconocida, Sesiones
+from tests.dobles.sesiones import AlmacenSesionesMemoria, RelojFalso
 
 
 def test_spec0006_d01_migraciones_en_orden(tmp_path: Path) -> None:
@@ -39,44 +40,37 @@ async def test_spec0006_d01_sin_pool_503() -> None:
         await conexion.execute("SELECT 1")
 
 
-class Reloj:
-    def __init__(self) -> None:
-        self.t = 0.0
-
-    def __call__(self) -> float:
-        return self.t
-
-
-def test_spec0006_e11_avisos_al_cerrar_y_al_vencer() -> None:
-    reloj = Reloj()
-    sesiones = Sesiones(60, reloj)
+async def test_spec0006_e11_avisos_al_cerrar_y_al_vencer() -> None:
+    reloj = RelojFalso()
+    sesiones = Sesiones(AlmacenSesionesMemoria(), 60, reloj)
     retiradas: list[Sesion] = []
     sesiones.al_retirar.append(retiradas.append)
 
-    cerrada = sesiones.abrir("a", None, None)
-    sesiones.cerrar(cerrada.id, "a")
-    assert retiradas == [cerrada]
+    cerrada = await sesiones.abrir("a", None, None)
+    await sesiones.cerrar(cerrada.id, "a")
+    assert [s.huella for s in retiradas] == [cerrada.huella]
 
-    vencida = sesiones.abrir("a", None, None)
-    implicita = sesiones.resolver("a", None)
-    reloj.t = 61
+    vencida = await sesiones.abrir("a", None, None)
+    implicita = await sesiones.resolver("a", None)
+    reloj.avanzar(61)
     with pytest.raises(SesionDesconocida):
-        sesiones.resolver("a", vencida.id)
-    nueva_implicita = sesiones.resolver("a", None)
-    assert nueva_implicita is not implicita
-    assert retiradas == [cerrada, vencida, implicita]
+        await sesiones.resolver("a", vencida.id)
+    nueva_implicita = await sesiones.resolver("a", None)
+    assert nueva_implicita.huella != implicita.huella
+    # La vencida sale en el barrido, con su id abreviado: la huella es lo que ata su solicitud.
+    assert [s.huella for s in retiradas] == [cerrada.huella, vencida.huella, implicita.huella]
 
-    sesiones.cerrar(nueva_implicita.id)  # administración: también la implícita
-    assert retiradas[-1] is nueva_implicita
+    await sesiones.cerrar(nueva_implicita.id)  # administración: también la implícita
+    assert retiradas[-1].huella == nueva_implicita.huella
 
 
-def test_spec0006_e11_un_aviso_que_falla_no_impide_cerrar() -> None:
-    sesiones = Sesiones(60, Reloj())
+async def test_spec0006_e11_un_aviso_que_falla_no_impide_cerrar() -> None:
+    sesiones = Sesiones(AlmacenSesionesMemoria(), 60, RelojFalso())
 
     def roto(_: Sesion) -> None:
         raise RuntimeError("falla")
 
     sesiones.al_retirar.append(roto)
-    sesion = sesiones.abrir("a", None, None)
-    assert sesiones.cerrar(sesion.id, "a") is True
-    assert list(sesiones.activas()) == []
+    sesion = await sesiones.abrir("a", None, None)
+    assert await sesiones.cerrar(sesion.id, "a") is True
+    assert await sesiones.activas() == []

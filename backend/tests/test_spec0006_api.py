@@ -19,6 +19,7 @@ from app.secretos.config import Accion
 from tests.broker_util import crear_app
 from tests.dobles.aprobaciones import AlmacenMemoria
 from tests.dobles.dependencias import DobleDependencia
+from tests.dobles.sesiones import AlmacenSesionesMemoria
 from tests.egresos_util import EGRESOS, ResolutorFalso, escribir_egresos
 from tests.identidad_util import APROBADOR, identidad_de_prueba
 from tests.identidad_util import LECTOR as PERSONA_LECTORA
@@ -89,6 +90,7 @@ def armar(
     aprobacion: dict[str, Any] | str | None = None,
     egresos: dict[str, Any] | None = None,
     almacen: AlmacenMemoria | None = None,
+    sesiones: AlmacenSesionesMemoria | None = None,
 ) -> TestClient:
     cambios: dict[str, Any] = {
         "secretos_config": escribir(tmp_path, configuracion()),
@@ -108,6 +110,7 @@ def armar(
         transporte_saliente=api.transporte,
         resolutor=ResolutorFalso(),
         aprobaciones=almacen,
+        sesiones=sesiones,
         identidad=identidad_de_prueba(),
     )
     return TestClient(app, raise_server_exceptions=False)

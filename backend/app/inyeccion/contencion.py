@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from app.agentes import Agente
+from app.core.errores import ServicioNoDisponible
 from app.inyeccion.config import (
     ConfiguracionInyeccion,
     ConfiguracionInyeccionInvalida,
@@ -22,7 +23,13 @@ from app.inyeccion.config import (
 )
 from app.inyeccion.inspector import Inspector, Resultado, Senal
 from app.inyeccion.reglas import REGLAS, Tipo
-from app.inyeccion.sesiones import DemasiadasSesiones, Sesion, SesionDesconocida, Sesiones
+from app.inyeccion.sesiones import (
+    AlmacenSesiones,
+    DemasiadasSesiones,
+    Sesion,
+    SesionDesconocida,
+    Sesiones,
+)
 from app.opinion import SegundaOpinion
 
 logger = logging.getLogger("agentguard.inyeccion")
@@ -50,6 +57,12 @@ class Contenida(Exception):
 
 
 SESION_DESCONOCIDA = Contenida(409, "Sesión desconocida: abre una nueva")
+# SPEC-0017 D-02: la acción ya salió pero no se pudo guardar que la respuesta contamina la sesión.
+# Entregarla sería dejar entrar contenido no confiable sin marca; reintentar repetiría el efecto.
+RESPUESTA_NO_ENTREGADA = (
+    "La respuesta no se entregó: no se pudo guardar el estado de la sesión. "
+    "La acción ya se ejecutó en el destino: no la repitas sin revisarlo."
+)
 
 
 class Contencion:
@@ -59,39 +72,46 @@ class Contencion:
         error: str | None = None,
         sesiones: Sesiones | None = None,
         opinion: SegundaOpinion | None = None,
+        almacen: AlmacenSesiones | None = None,
     ) -> None:
         """`error`: la configuración era inválida. La contención sigue con los valores por
         defecto (lo seguro) y las rutas del módulo responden `503` hasta corregirla.
 
-        `opinion`: la segunda opinión (SPEC-0013); apagada si no viene."""
+        `opinion`: la segunda opinión (SPEC-0013); apagada si no viene. `almacen`: dónde viven las
+        sesiones (SPEC-0017); sin él, ninguna petición con sesión se ejecuta (`503`)."""
         self.config = config or ConfiguracionInyeccion()
         self.error = error
         self.opinion = opinion or SegundaOpinion()
         self.inspector = Inspector(self.config.modos, self.config.marcadores)
-        self.sesiones = sesiones or Sesiones(self.config.ttl_minutos * 60)
+        self.sesiones = sesiones or Sesiones(almacen, self.config.ttl_minutos * 60)
         self.contadores: Counter[str] = Counter()
 
     # --- sesiones
 
-    def sesion(self, agente: Agente, id_sesion: str | None) -> Sesion:
+    async def sesion(self, agente: Agente, id_sesion: str | None) -> Sesion:
         try:
-            return self.sesiones.resolver(agente.id, id_sesion)
+            return await self.sesiones.resolver(agente.id, id_sesion)
         except SesionDesconocida:
             self._auditar(agente.id, None, "409-sesion")
             raise SESION_DESCONOCIDA from None
 
-    def abrir(
-        self, agente: Agente, acciones: Sequence[str] | None, hosts: Sequence[str] | None
+    async def abrir(
+        self,
+        agente: Agente,
+        acciones: Sequence[str] | None,
+        hosts: Sequence[str] | None,
+        version_mcp: str | None = None,
     ) -> Sesion:
         if acciones is not None and not set(acciones) <= set(agente.acciones):
             raise Contenida(403, "La sesión pide acciones que el agente no tiene")
         if hosts is not None and not set(hosts) <= set(agente.web):
             raise Contenida(403, "La sesión pide hosts que el agente no tiene")
         try:
-            sesion = self.sesiones.abrir(
+            sesion = await self.sesiones.abrir(
                 agente.id,
                 None if acciones is None else frozenset(acciones),
                 None if hosts is None else tuple(dict.fromkeys(hosts)),
+                version_mcp,
             )
         except DemasiadasSesiones:
             self._auditar(agente.id, None, "429-sesiones")
@@ -103,10 +123,10 @@ class Contencion:
         """`aviso(sesion)` cuando una sesión se cierra o vence (SPEC-0006 E11)."""
         self.sesiones.al_retirar.append(aviso)
 
-    def cerrar(self, id_sesion: str, agente: Agente | None, por: str | None = None) -> bool:
+    async def cerrar(self, id_sesion: str, agente: Agente | None, por: str | None = None) -> bool:
         """`agente`: solo la suya. Sin `agente`, cualquiera; `por` es quien la cierra (el usuario
         de la persona, SPEC-0009 E7)."""
-        cerrada = self.sesiones.cerrar(id_sesion, None if agente is None else agente.id)
+        cerrada = await self.sesiones.cerrar(id_sesion, None if agente is None else agente.id)
         if cerrada:
             quien = por or (agente.id if agente is not None else "-")
             self._auditar(quien, None, "cerrada")
@@ -161,7 +181,7 @@ class Contencion:
         simple de razonar y falla del lado seguro.
         """
         if not self.es_confiable(agente, origen, confiable):
-            if self.sesiones.contaminar(sesion, origen):
+            if await self.sesiones.contaminar(sesion, origen):
                 self.contadores["contaminaciones"] += 1
                 self._auditar(agente.id, sesion, "contaminada", origen=origen)
         if contenido is None:
@@ -174,10 +194,11 @@ class Contencion:
             resultado = self.inspector.inspeccionar(contenido, tipo, agente.acciones)
         # SPEC-0013: antes de contar y de bloquear, para que `iny.modelo` cuente como las demás.
         resultado = await self._opinar(sesion, agente, origen, confiable, resultado)
-        for senal in (*resultado.senales, *resultado.observadas):
+        vistas = (*resultado.senales, *resultado.observadas)
+        for senal in vistas:
             self.contadores[senal.regla] += 1
-            sesion.senales[senal.regla] += senal.conteo
-        if resultado.senales or resultado.observadas:
+        if vistas:
+            await self.sesiones.anotar(sesion, {s.regla: s.conteo for s in vistas})
             self._auditar(
                 agente.id,
                 sesion,
@@ -217,7 +238,7 @@ class Contencion:
             return dataclasses.replace(resultado, observadas=(*resultado.observadas, senal))
         # E7: en un origen confiable es la única señal que contamina; en uno no confiable la
         # sesión ya lo está. `observar` es solo auditoría: no contamina.
-        if self.es_confiable(agente, origen, confiable) and self.sesiones.contaminar(
+        if self.es_confiable(agente, origen, confiable) and await self.sesiones.contaminar(
             sesion, origen
         ):
             self.contadores["contaminaciones"] += 1
@@ -246,15 +267,22 @@ class Contencion:
         confiable: bool = False,
     ) -> dict[str, Any]:
         """Para el broker y el egreso web: recibe `decodificar_cuerpo(...)` y devuelve los campos
-        de la respuesta al agente, con el cuerpo saneado, `origen`, `inspeccion` y `marcado`."""
-        resultado = await self.ingerir(
-            sesion,
-            agente,
-            origen,
-            decodificado.get("cuerpo"),
-            tipo_de(content_type, decodificado.get("cuerpo")),
-            confiable,
-        )
+        de la respuesta al agente, con el cuerpo saneado, `origen`, `inspeccion` y `marcado`.
+
+        Si la base falla aquí (la acción ya salió), la respuesta no se entrega: `Contenida(424)`."""
+        try:
+            resultado = await self.ingerir(
+                sesion,
+                agente,
+                origen,
+                decodificado.get("cuerpo"),
+                tipo_de(content_type, decodificado.get("cuerpo")),
+                confiable,
+            )
+        except ServicioNoDisponible:
+            # D-02: solo aquí, donde ya se envió. Sin envío (inspección) sigue siendo 503.
+            self._auditar(agente.id, sesion, "424-sin-marca", nivel=logging.ERROR)
+            raise Contenida(424, RESPUESTA_NO_ENTREGADA) from None
         campos = dict(decodificado)
         campos["origen"] = (
             "confiable" if self.es_confiable(agente, origen, confiable) else "no_confiable"
@@ -267,10 +295,10 @@ class Contencion:
 
     # --- estado y auditoría
 
-    def estado(self, agentes: Sequence[Agente]) -> dict[str, Any]:
+    async def estado(self, agentes: Sequence[Agente]) -> dict[str, Any]:
         """E12: nunca contenido ni ids completos de sesión (son una capacidad del runtime)."""
         conocidos = {agente.id for agente in agentes}
-        sesiones = list(self.sesiones.activas())
+        sesiones = await self.sesiones.activas()
         return {
             "configurado": self.error is None,
             "error": self.error,
@@ -367,13 +395,17 @@ def _tamano(contenido: Any) -> int:
         return UMBRAL_HILO + 1
 
 
-def crear_contencion(ruta: Path | None, opinion: SegundaOpinion | None = None) -> Contencion:
+def crear_contencion(
+    ruta: Path | None,
+    opinion: SegundaOpinion | None = None,
+    almacen: AlmacenSesiones | None = None,
+) -> Contencion:
     """Sin archivo: valores por defecto (RF-01). Con uno inválido: valores por defecto para la
     contención y `503` en las rutas del módulo; el motivo va al log y a `/inyeccion/estado`."""
     if ruta is None:
-        return Contencion(opinion=opinion)
+        return Contencion(opinion=opinion, almacen=almacen)
     try:
-        return Contencion(cargar_configuracion(ruta), opinion=opinion)
+        return Contencion(cargar_configuracion(ruta), opinion=opinion, almacen=almacen)
     except ConfiguracionInyeccionInvalida as error:
         logger.error("Contención con valores por defecto, configuración inválida: %s", error)
-        return Contencion(error=str(error), opinion=opinion)
+        return Contencion(error=str(error), opinion=opinion, almacen=almacen)

@@ -143,9 +143,9 @@ class SecretBroker:
         modo aparte no hace nada: el broker las registra en el suyo (SPEC-0010 E14)."""
         await self.ejecutor.preparar()
 
-    def sesion(self, agente: Agente, id_sesion: str | None) -> Sesion:
+    async def sesion(self, agente: Agente, id_sesion: str | None) -> Sesion:
         try:
-            return self.contencion.sesion(agente, id_sesion)
+            return await self.contencion.sesion(agente, id_sesion)
         except Contenida as error:
             raise ErrorBroker(error.codigo, error.detalle) from None
 
@@ -168,7 +168,7 @@ class SecretBroker:
         if agente is None:
             raise ErrorBroker(401, "Token de agente inválido", {"WWW-Authenticate": "Bearer"})
         # SPEC-0005: la sesión antes que nada, para no revelar nada con una ajena (409).
-        sesion = self.sesion(agente, id_sesion)
+        sesion = await self.sesion(agente, id_sesion)
         accion = self.config.accion(id_accion)
         # 403 exista o no la acción: no se revela qué acciones hay (E5).
         if accion is None or id_accion not in agente.acciones:

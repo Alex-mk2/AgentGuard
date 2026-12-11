@@ -86,7 +86,7 @@ async def mensaje(
     # sesiones de la contención, 429).
     if isinstance(recibido, Peticion) and recibido.metodo == "initialize":
         try:
-            contenido, nueva = servidor.iniciar(agente, recibido)
+            contenido, nueva = await servidor.iniciar(agente, recibido)
         except NoDisponible:
             return _detalle(503, NO_CONFIGURADO)
         except Contenida as error:
@@ -99,7 +99,7 @@ async def mensaje(
     if id_sesion is None:
         return _detalle(400, f"Falta {CABECERA_SESION_MCP}: primero initialize")
     try:
-        servidor.sesion(agente, id_sesion)
+        await servidor.sesion(agente, id_sesion)
     except SesionMcpDesconocida:
         return _detalle(404, "Sesión MCP desconocida: vuelve a inicializar")
     if version_pedida is not None and version_pedida not in VERSIONES:
@@ -139,7 +139,7 @@ async def cerrar(
         return agente
     if id_sesion is None:
         return _detalle(400, f"Falta {CABECERA_SESION_MCP}")
-    if not servidor.cerrar(agente, id_sesion):
+    if not await servidor.cerrar(agente, id_sesion):
         return _detalle(404, "Sesión MCP desconocida")
     return Response(status_code=204)
 
@@ -147,4 +147,4 @@ async def cerrar(
 @router.get("/estado", responses={401: {}})
 async def estado(request: Request, _: Annotated[Persona, Depends(lector)]) -> JSONResponse:
     """E18, para una persona con sesión (SPEC-0009)."""
-    return JSONResponse(content=_servidor(request).estado())
+    return JSONResponse(content=await _servidor(request).estado())

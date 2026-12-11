@@ -20,6 +20,7 @@ from app.main import crear_app
 from app.secretos import EjecutorRemoto
 from tests.broker_util import TOKEN_SERVICIO, URL_BROKER, app_broker, separar
 from tests.dobles.dependencias import DobleDependencia
+from tests.dobles.sesiones import AlmacenSesionesMemoria
 from tests.egresos_util import ResolutorFalso, escribir_egresos
 from tests.identidad_util import APROBADOR, identidad_de_prueba
 from tests.secretos_util import (
@@ -85,6 +86,7 @@ def armar(
         transporte_saliente=api.transporte,
         resolutor=ResolutorFalso(),
         identidad=identidad_de_prueba(),
+        sesiones=AlmacenSesionesMemoria(),
         transporte_interno=transporte,
     )
 
@@ -146,7 +148,13 @@ def test_spec0010_rf02_control_en_modo_integrado_si_los_hay(
 ) -> None:
     """Control de la prueba anterior: el recorrido sí los encuentra cuando están."""
     ajustes = settings_prueba.model_copy(update={"secretos_config": escribir(tmp_path, CONFIG)})
-    app = crear_app(ajustes, [postgres], entorno=entorno(), identidad=identidad_de_prueba())
+    app = crear_app(
+        ajustes,
+        [postgres],
+        entorno=entorno(),
+        identidad=identidad_de_prueba(),
+        sesiones=AlmacenSesionesMemoria(),
+    )
     valores = {s.get_secret_value() for s in secretos_alcanzables(app)}
     assert {SECRETO, ECO_KEY} <= valores
 
@@ -297,7 +305,13 @@ def test_spec0010_e4_estado_en_modo_integrado(
     settings_prueba: Settings, postgres: DobleDependencia, tmp_path: Path
 ) -> None:
     ajustes = settings_prueba.model_copy(update={"secretos_config": escribir(tmp_path, CONFIG)})
-    app = crear_app(ajustes, [postgres], entorno=entorno(), identidad=identidad_de_prueba())
+    app = crear_app(
+        ajustes,
+        [postgres],
+        entorno=entorno(),
+        identidad=identidad_de_prueba(),
+        sesiones=AlmacenSesionesMemoria(),
+    )
     with TestClient(app) as cliente:
         estado = cliente.get(ESTADO, headers=APROBADOR).json()
     assert estado["modo"] == "integrado"

@@ -3,12 +3,16 @@ import { test } from "node:test";
 
 import {
   describirSegundaOpinion,
+  interpretarCierre,
   interpretarInyeccion,
   nombreModo,
   nombreOrigen,
   nombreRegla,
+  puedeCerrar,
   resumenInyeccion,
+  rutaCierre,
   sesionesOrdenadas,
+  textoConfirmacion,
   tonoSegundaOpinion,
   totalBloqueos,
 } from "./inyeccion.ts";
@@ -127,4 +131,51 @@ test("spec0013_e13_opinion_apagada_o_invalida", () => {
 
 test("spec0013_e6_nombre_de_iny_modelo", () => {
   assert.equal(nombreRegla("iny.modelo"), "Segunda opinión del modelo");
+});
+
+// ---------- SPEC-0017 E9: cerrar la sesión implícita ----------
+
+const APROBADOR = { usuario: "ana", nombre: "Ana", rol: "aprobador" } as const;
+const LECTOR = { usuario: "luis", nombre: "Luis", rol: "lector" } as const;
+const IMPLICITA: SesionEstado = {
+  ...sesion("soporte", true),
+  id: "implicita:soporte",
+  implicita: true,
+};
+
+test("SPEC-0017 E9: solo un aprobador cierra, y solo la implícita", () => {
+  assert.equal(puedeCerrar(APROBADOR, IMPLICITA), true);
+  assert.equal(puedeCerrar(LECTOR, IMPLICITA), false);
+  assert.equal(puedeCerrar(APROBADOR, sesion("soporte", true)), false); // explícita o MCP: la cierra su runtime
+});
+
+test("SPEC-0017 E9: la ruta lleva el id codificado", () => {
+  assert.equal(rutaCierre(IMPLICITA), "/inyeccion/sesiones/implicita%3Asoporte");
+});
+
+test("SPEC-0017 E9: la confirmación dice qué se recupera y qué se cancela", () => {
+  const contaminada = textoConfirmacion(IMPLICITA);
+  assert.match(contaminada, /contaminada \(web\)/);
+  assert.match(contaminada, /recupera las acciones con efecto/);
+  assert.match(contaminada, /solicitudes de aprobación pendientes/);
+  assert.match(contaminada, /implícita de soporte/);
+  const limpia = textoConfirmacion({ ...IMPLICITA, contaminada: false, origen: null, desde: null });
+  assert.doesNotMatch(limpia, /contaminada/);
+});
+
+test("SPEC-0017 E9: cada respuesta del cierre tiene su mensaje", () => {
+  assert.deepEqual(interpretarCierre({ tipo: "ok", status: 204, cuerpo: null }), { ok: true });
+  const fallos = [
+    [{ tipo: "sin_respuesta" }, /no responde/],
+    [{ tipo: "ok", status: 401, cuerpo: null }, /vuelve a entrar/],
+    [{ tipo: "ok", status: 403, cuerpo: null }, /rol no permite/],
+    [{ tipo: "ok", status: 404, cuerpo: null }, /ya no estaba activa/],
+    [{ tipo: "ok", status: 503, cuerpo: null }, /sigue como estaba/],
+    [{ tipo: "ok", status: 500, cuerpo: null }, /inesperada.*500/],
+  ] as const;
+  for (const [respuesta, patron] of fallos) {
+    const resultado = interpretarCierre(respuesta);
+    assert.equal(resultado.ok, false);
+    if (!resultado.ok) assert.match(resultado.error, patron);
+  }
 });
