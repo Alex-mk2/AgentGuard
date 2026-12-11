@@ -41,6 +41,7 @@ from app.pki import ArchivoTls, ConfiguracionTlsInvalida, ContextoRotativo
 from app.secretos.canal import (
     PREFIJO,
     EstadoAnuncio,
+    EstadoCanal,
     InformeBroker,
     RespuestaEjecucion,
     RespuestaLimpieza,
@@ -68,6 +69,8 @@ NO_DISPONIBLE = "Secret Broker no disponible"
 CACHE_ESTADO_S = 30.0
 # Lo que tarda la acción, más el salto al broker.
 MARGEN_S = 5.0
+# SPEC-0016: sin detalles, que podrían describir el certificado del otro lado.
+ERROR_CERTIFICADO = "No se pudo verificar un certificado del canal con el broker"
 
 
 class EjecutorRemoto:
@@ -207,6 +210,7 @@ class EjecutorRemoto:
                 "error": self.error,
                 "fuente": None,
                 "aprobacion": None,
+                "canal": None,
             }
         try:
             informe = await self.informe(fresco=True)
@@ -217,6 +221,7 @@ class EjecutorRemoto:
                 "error": NO_DISPONIBLE,
                 "fuente": None,
                 "aprobacion": None,
+                "canal": self._estado_canal(None),
             }
         return {
             "secretos": informe.secretos,
@@ -224,7 +229,28 @@ class EjecutorRemoto:
             "error": informe.error,
             "fuente": informe.fuente.model_dump() if informe.fuente else None,
             "aprobacion": informe.aprobacion.model_dump() if informe.aprobacion else None,
+            "canal": self._estado_canal(informe.canal),
         }
+
+    def _estado_canal(self, del_broker: EstadoCanal | None) -> EstadoCanal:
+        """SPEC-0016 E8: lo del broker más lo de este proceso. Es TLS mutuo solo si los dos lo
+        dicen: si algo termina el TLS en el camino, el broker sirve en claro."""
+        broker = del_broker or EstadoCanal(modo="en_claro" if self.tls is None else "tls_mutuo")
+        app_vence = ca_app = error = None
+        if self.tls is not None:
+            app_vence, ca_app = self.tls.cert_vence, self.tls.ca_vence
+            error = self.tls.error
+        if error is None and self.fallo_certificado:
+            error = ERROR_CERTIFICADO
+        cas = [vence for vence in (ca_app, broker.ca_vence) if vence is not None]
+        return broker.model_copy(
+            update={
+                "modo": "en_claro" if self.tls is None else broker.modo,
+                "app_vence": app_vence,
+                "ca_vence": min(cas, default=None),
+                "error": error or broker.error,
+            }
+        )
 
     # Dependencia (SPEC-0001 D-01): `/health/dependencias`, nunca `/health`.
     async def abrir(self) -> None:

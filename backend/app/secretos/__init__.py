@@ -14,6 +14,7 @@ from app.secretos.broker import (
 from app.secretos.canal import PREFIJO as PREFIJO_CANAL
 from app.secretos.canal import (
     EstadoAnuncio,
+    EstadoCanal,
     EstadoFuente,
     InformeBroker,
     PedidoAccion,
@@ -47,6 +48,7 @@ __all__ = [
     "EjecutorRemoto",
     "ErrorBroker",
     "EstadoAnuncio",
+    "EstadoCanal",
     "EstadoFuente",
     "FiltroRemoto",
     "FuenteEntorno",

@@ -6,6 +6,7 @@ import {
   cifrasBroker,
   estadoAccion,
   fichaAprobacion,
+  fichaCanal,
   fichaFuente,
   fichaModo,
   interpretarEstado,
@@ -84,6 +85,7 @@ export function Secretos() {
 
 function VistaEstado({ estado, mcp }: { estado: EstadoBroker; mcp: EstadoMcp | null }) {
   const modo = fichaModo(estado);
+  const canal = fichaCanal(estado);
   const fuente = fichaFuente(estado);
   const aprobacion = fichaAprobacion(estado);
   return (
@@ -91,6 +93,11 @@ function VistaEstado({ estado, mcp }: { estado: EstadoBroker; mcp: EstadoMcp | n
       {modo && (
         <p className="modo-broker">
           <Ficha tono={modo.tono}>{modo.texto}</Ficha> <span className="suave">{modo.detalle}</span>
+        </p>
+      )}
+      {canal && (
+        <p className="modo-broker">
+          <Ficha tono={canal.tono}>{canal.texto}</Ficha> <span className="suave">{canal.detalle}</span>
         </p>
       )}
       {fuente && (

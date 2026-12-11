@@ -58,12 +58,12 @@
   `SIGTERM` en Linux. (RF-03, RF-06, CE-3) Depende de T5, T9, T11.
 
 ## Estado en el dashboard (H3 E8, H4 E10)
-- [ ] **T14** `app/secretos/canal.py` (`InformeBroker.canal`, opcional), `app/broker/servicio.py`
+- [x] **T14** `app/secretos/canal.py` (`InformeBroker.canal`, opcional), `app/broker/servicio.py`
   (lo informa), `app/secretos/remoto.py` y `app/secretos/broker.py` (suma lo de `app`; avisos de
   canal en claro, vence pronto, vencido y página `https` mal configurada).
   `tests/test_spec0016_estado.py`: sin rutas, claves ni números de serie. (E8, E10, RF-07) Depende
   de T9, T10.
-- [ ] **T15** `frontend/src/secretos.ts` y `secretos.test.ts`: lógica de la ficha del canal (modo,
+- [x] **T15** `frontend/src/secretos.ts` y `secretos.test.ts`: lógica de la ficha del canal (modo,
   vencimientos, tono según la regla de color); `paginas/Secretos.tsx` la muestra. Depende de T14
   (solo del contrato del plan).
 

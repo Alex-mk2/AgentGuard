@@ -89,6 +89,7 @@ from app.secretos import (
     DestinoAlterado,
     EjecutorLocal,
     EstadoAnuncio,
+    EstadoCanal,
     FuenteEntorno,
     FuenteSinGestor,
     FuenteVault,
@@ -441,6 +442,7 @@ def crear_app_broker(
         """Nombres de secretos cargados y de acciones; nunca valores (E3, E17)."""
         return JSONResponse(
             InformeBroker(
+                canal=_estado_canal(canal_tls, pagina_tls),
                 secretos=sorted(fuente.nombres()),
                 acciones=[a.id for a in acciones.acciones] if acciones else [],
                 max_por_minuto=limite.por_minuto,
@@ -451,7 +453,7 @@ def crear_app_broker(
                     for a in (acciones.acciones if acciones else [])
                     if a.aprobacion == "siempre"
                 ),
-            ).model_dump()
+            ).model_dump(mode="json")
         )
 
     pagina = crear_app_pagina(anuncios, registro, config.firma_dist)
@@ -470,6 +472,20 @@ def crear_app_broker(
 
 def _contexto(tls: ContextoRotativo | None) -> ssl.SSLContext | None:
     return None if tls is None else tls.contexto
+
+
+def _estado_canal(canal: ContextoRotativo | None, pagina: ContextoRotativo | None) -> EstadoCanal:
+    """SPEC-0016 E7, E8: lo vigente en este proceso y, si un archivo nuevo no sirvió, por qué."""
+    for tls in (canal, pagina):
+        if tls is not None:
+            tls.revisar()
+    return EstadoCanal(
+        modo="en_claro" if canal is None else "tls_mutuo",
+        broker_vence=None if canal is None else canal.cert_vence,
+        ca_vence=None if canal is None else canal.ca_vence,
+        pagina_https=pagina is not None,
+        error=next((t.error for t in (canal, pagina) if t is not None and t.error), None),
+    )
 
 
 def _app_salud() -> FastAPI:
