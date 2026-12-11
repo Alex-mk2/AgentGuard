@@ -83,7 +83,7 @@
   Depende de T10.
 
 ## Documentación
-- [ ] **T20** README (emitir, rotar, CA externa, montar directorio si se rota por renombrado,
+- [x] **T20** README (emitir, rotar, CA externa, montar directorio si se rota por renombrado,
   guardar `ca.key` fuera, revocar = rotar), `.claude/context.md` (broker, `app/pki`, dependencias),
   hoja de ruta y `.claude/PROGRESS.md`. Depende de T18, T19.
 

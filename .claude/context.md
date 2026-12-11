@@ -60,6 +60,15 @@ usar los productos de Google Cloud.
     pruebas, con un aviso permanente.
   - **Pruebas:** las de acciones y egreso web corren en los dos modos (fixture `modo_broker`,
     `tests/broker_util.py`, el broker montado en `ASGITransport`).
+- **TLS mutuo en el canal (SPEC-0016):** `app/pki` emite (`python -m app.pki emitir`) y recarga
+  los certificados. `ContextoRotativo` es un `SSLContext` fijo cuyo `wrap_bio` delega en el vigente
+  (relee los archivos cada 30 s como mucho; uno que no sirve no reemplaza al anterior) y exige el uso
+  extendido en `do_handshake`. Configuración completa o nada: a medias, el broker no arranca y `app`
+  responde `503`. En `http` el broker solo vale en `localhost` o un nombre sin puntos. uvicorn aplica
+  un TLS por servidor: `servir_escuchas` levanta uno por contexto (canal, página opcional) y, con
+  TLS mutuo, la salud va aparte en `127.0.0.1:8003`. El estado y sus vencimientos salen en
+  `/secretos/estado` (`canal`), nunca rutas ni claves. `docker-compose.yml` sigue en claro, con
+  aviso; la red aislada y el override de ejemplo van con TLS. Pruebas con `tests/tls_util.py`.
 - **Gestor de secretos (SPEC-0011):** con `SECRETOS_FUENTE=vault` el broker lee los secretos de
   Vault u OpenBao (`FuenteVault`, `app/secretos/vault.py`): KV v2, AppRole
   (`AGENTGUARD_VAULT_ROLE_ID`/`_SECRET_ID`, sensibles en el arranque) y token que se renueva en una
@@ -103,8 +112,9 @@ usar los productos de Google Cloud.
   `inyeccion → agentes`, `mcp → {secretos, egresos, inyeccion, aprobacion, agentes}` (nadie importa
   `mcp`); `broker → {secretos, egresos}` (nadie importa `app.broker`; `test_spec0010_principal`);
   `identidad → base` y la usan las rutas de los módulos; `{triada, inyeccion} → opinion`;
-  `{broker, secretos, aprobacion} → firma`; `app/agentes` (identidad, tokens, límite
-  por minuto), `app/opinion` y `app/firma` no importan ningún módulo. `inyeccion` avisa a `aprobacion` por un callback (`Contencion.al_cerrar`). Desde otro módulo se importa solo `app.<modulo>`, nunca su interior
+  `{broker, secretos, aprobacion} → firma`; `{broker, secretos} → pki`; `app/agentes`
+  (identidad, tokens, límite por minuto), `app/opinion`, `app/firma` y `app/pki` no importan ningún
+  módulo. `inyeccion` avisa a `aprobacion` por un callback (`Contencion.al_cerrar`). Desde otro módulo se importa solo `app.<modulo>`, nunca su interior
   (`test_spec0004_sistema.py`).
 - **Contención (SPEC-0005):** el broker y el egreso web llaman a `Contencion` en orden fijo:
   sesión (`409` si es desconocida, falla cerrado) → autorizar (antes del límite y del envío) →
@@ -117,8 +127,8 @@ usar los productos de Google Cloud.
   el broker), toda acción `siempre` exige además la firma WebAuthn (passkey) de un aprobador del
   archivo sobre `desafio = SHA-256({huella, agente, solicitud, vence})`; sin ella, `403` con
   `codigo: "aprobacion"` aunque el boleto sea válido. Orden en el broker: parámetros → firma →
-  ejecutar. Un archivo inválido niega toda `siempre`. `app/firma` verifica (único que importa
-  `cryptography`) y no importa módulos. En modo integrado no aplica.
+  ejecutar. Un archivo inválido niega toda `siempre`. `app/firma` verifica (solo él y
+  `app/pki` importan `cryptography`) y no importa módulos. En modo integrado no aplica.
 - **La firma se hace en la página del broker (SPEC-0015):** el broker sirve el canal en el 8001
   (token, nunca publicado) y una página para personas en el 8002 (`FIRMA_PUERTO`, publicada solo en
   `127.0.0.1`); un `Despacho` reparte por puerto local. El principal **anuncia** cada solicitud
