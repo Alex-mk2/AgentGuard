@@ -80,12 +80,24 @@
         <p id="registro-error" class="error" role="alert" hidden></p>
         <div id="resultado-registro" hidden>
           <p class="ok" role="status">
-            Passkey registrada. Este es su bloque para <code>APROBADORES_CONFIG</code>: si ya tienes una entrada con
-            tu usuario, agrega la credencial a su lista <code>credenciales</code>.
+            Passkey registrada. Este bloque va <strong>dentro</strong> de la lista <code>aprobadores</code>:
+            no reemplaces el archivo <code>APROBADORES_CONFIG</code> con él.
           </p>
           <pre id="bloque" class="bloque" aria-label="Bloque para APROBADORES_CONFIG"></pre>
           <button id="boton-copiar" type="button">Copiar bloque</button>
           <span id="copiado" class="suave" role="status"></span>
+          <h2>Dónde va</h2>
+          <pre class="bloque" aria-label="Lugar del bloque dentro de APROBADORES_CONFIG">{
+  "rp_id": …,              ← no lo cambies
+  "origenes_pagina": […],  ← no lo cambies
+  "aprobadores": [
+    aquí va el bloque      ← si ya hay otros, sepáralo con una coma
+  ]
+}</pre>
+          <p class="ayuda">
+            Si ya tienes una entrada con tu usuario, no pegues el bloque entero: agrega solo la credencial a su lista
+            <code>credenciales</code>. Después hay que reiniciar el broker.
+          </p>
         </div>
       </section>
 

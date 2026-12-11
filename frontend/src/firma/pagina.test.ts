@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
@@ -202,4 +203,13 @@ test("spec0015_e9_interpreta_el_registro", () => {
   const texto = bloqueParaCopiar(BLOQUE);
   assert.deepEqual(JSON.parse(texto), BLOQUE);
   assert.ok(texto.includes("\n  "), "con sangría, para pegar a mano");
+});
+
+test("spec0015_e9_el_resultado_muestra_donde_va_el_bloque", () => {
+  const html = readFileSync(new URL("../../firma.html", import.meta.url), "utf8");
+  const inicio = html.indexOf('id="resultado-registro"');
+  const resultado = html.slice(inicio, html.indexOf("</section>", inicio));
+  assert.match(resultado, /no reemplaces el archivo/);
+  // El esquema del archivo, con el lugar del bloque dentro de la lista.
+  assert.match(resultado, /"rp_id"[\s\S]*"origenes_pagina"[\s\S]*"aprobadores": \[[\s\S]*aquí va el bloque[\s\S]*\]/);
 });
