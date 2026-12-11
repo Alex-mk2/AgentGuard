@@ -112,6 +112,10 @@ y nada más.
   HTTP, SSE y OAuth, que no se usan y amplían la superficie.
 - **RF-05.** Las sesiones MCP son las mismas sesiones de contención: viven en memoria con su TTL
   (SPEC-0005); tras un reinicio el cliente recibe `404` y reinicializa.
+  > **Nota (SPEC-0017):** reinicializar era justo el problema: el cliente abría una sesión limpia y
+  > recuperaba las acciones con efecto. Desde SPEC-0017 la sesión MCP es una sesión de contención
+  > guardada en Postgres con su `version_mcp`: tras un reinicio el mismo `Mcp-Session-Id` sigue
+  > valiendo, contaminado si lo estaba. El `404` queda para una sesión vencida, cerrada o ajena.
 
 ## Casos borde
 - `tools/call` antes de `initialize` (sin `Mcp-Session-Id`) → HTTP `400`.

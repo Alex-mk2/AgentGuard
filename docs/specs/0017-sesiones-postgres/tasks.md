@@ -64,7 +64,7 @@
   acción y la inspección dan `503` y `/health` sigue en `200`. El agente de demostración solo tiene una
   acción de lectura: que una sesión contaminada pierda las acciones con efecto lo prueba
   `test_spec0017_reinicio.py` (CE-1), no el script. Depende de T11.
-- [ ] **T15** README, `.claude/context.md`, hoja de ruta, `.claude/PROGRESS.md` y nota en SPEC-0005
+- [x] **T15** README, `.claude/context.md`, hoja de ruta, `.claude/PROGRESS.md` y nota en SPEC-0005
   RF-04 y SPEC-0007 RF-05. Depende de T11, T12.
 
 ## Validación

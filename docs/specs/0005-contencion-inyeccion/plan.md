@@ -107,6 +107,8 @@ razonar y falla del lado seguro.
   descartada por frágil ante rutas nuevas.
 - **Sesiones en memoria y no en Postgres.** Persistirlas no cambia la seguridad, porque lo
   desconocido ya falla cerrado, y agregaría la base al camino de cada llamada. Queda en Pendientes.
+  > **Superado por SPEC-0017:** sí cambiaba la seguridad (la implícita y la sesión MCP volvían
+  > limpias tras un reinicio). Las sesiones viven en Postgres desde entonces.
 - **Normalizar una copia y entregar el saneado.** Entregar el texto normalizado cambiaría contenido
   legítimo (acentos, mayúsculas); solo se quitan los invisibles.
 - **`html.parser` y no expresiones sobre el HTML.** Las expresiones sobre HTML anidado son frágiles y

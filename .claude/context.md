@@ -109,7 +109,7 @@ usar los productos de Google Cloud.
   `AGENTGUARD_USER_AGENT` (ASCII imprimible, máx. 200; si no, el de por defecto).
 - **Dependencias en un solo sentido:** `secretos → {egresos, inyeccion, aprobacion}`,
   `egresos → {inyeccion, aprobacion}`, `aprobacion → {agentes, base, inyeccion}`,
-  `inyeccion → agentes`, `mcp → {secretos, egresos, inyeccion, aprobacion, agentes}` (nadie importa
+  `inyeccion → {agentes, base}`, `mcp → {secretos, egresos, inyeccion, aprobacion, agentes}` (nadie importa
   `mcp`); `broker → {secretos, egresos}` (nadie importa `app.broker`; `test_spec0010_principal`);
   `identidad → base` y la usan las rutas de los módulos; `{triada, inyeccion} → opinion`;
   `{broker, secretos, aprobacion} → firma`; `{broker, secretos} → pki`; `app/agentes`
@@ -119,6 +119,15 @@ usar los productos de Google Cloud.
 - **Contención (SPEC-0005):** el broker y el egreso web llaman a `Contencion` en orden fijo:
   sesión (`409` si es desconocida, falla cerrado) → autorizar (antes del límite y del envío) →
   enviar → ingerir la respuesta (contamina por origen e inspecciona).
+- **Sesiones en Postgres (SPEC-0017):** las sesiones de contención (implícita, explícita y MCP, que es
+  una con `version_mcp`) viven en la tabla `sesiones_contencion` (`app/inyeccion/almacen.py`) y se
+  leen en cada petición, sin caché: un reinicio no las limpia. Se guarda el SHA-256 del id (`clave`)
+  y la `huella` con que la aprobación ata un boleto a la sesión. El vencimiento usa la hora de pared y
+  un barrido lazy (como mucho cada minuto) retira las vencidas y avisa a `aprobacion`; los topes se
+  cuentan en la base. **Con la base caída todo lo que pasa por la contención responde `503`** (D-01;
+  `/health` no cambia); si falla tras enviar una acción, el contenido no se entrega y la respuesta es
+  `424` (D-02, `Contencion.ingerir_respuesta`). El almacén en memoria existe solo en pruebas
+  (`tests/dobles/sesiones.py`; `crear_app(sesiones=…)`). `inyeccion → {agentes, base, core, opinion}`.
 - **Aprobación (SPEC-0006):** si la acción la pide, tras validar todo: `salida.revisar` (allowlist +
   DLP sin enviar) → `Puerta.exigir` (sin boleto `202`, boleto válido sigue, si no `403`) → enviar.
   Sin almacén, con base caída o `APROBACION_CONFIG` inválido, nunca se ejecuta (`403`/`503`). Sin `INYECCION_CONFIG`

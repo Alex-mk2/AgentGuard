@@ -143,7 +143,8 @@ navegador.
 
 ## Modelo de datos
 Sin cambios en Postgres. En memoria, `ServidorMcp`:
-- `sesiones: dict[str, SesionMcp]` (`agente`, `version`, `abierta`).
+- ~~`sesiones: dict[str, SesionMcp]` (`agente`, `version`, `abierta`).~~ Desde SPEC-0017 no hay
+  diccionario: la sesión MCP es una sesión de contención con `version_mcp`, guardada en Postgres.
 - `contadores: Counter[str]` por resultado (`ok`, `error`, `pendiente`, `boleto`), para `/mcp/estado`.
 
 ## Contratos

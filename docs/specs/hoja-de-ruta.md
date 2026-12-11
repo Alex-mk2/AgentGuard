@@ -37,7 +37,7 @@ opcional y explícita, porque envía a un tercero el contenido que leyó el agen
 | Spec | Qué resuelve | Origen |
 |---|---|---|
 | Sandbox de ejecución de código | Ejecutar código del agente en un servicio aparte, sin el socket de Docker en AgentGuard. Grande y de riesgo alto. | SPEC-0005 D-03 |
-| **[SPEC-0017 — Sesiones de contención en Postgres](0017-sesiones-postgres/spec.md)** · en curso | Que un reinicio no limpie sesiones contaminadas: hoy la implícita y la de un cliente MCP que reinicializa empiezan limpias. | SPEC-0005 RF-04 |
+| **[SPEC-0017 — Sesiones de contención en Postgres](0017-sesiones-postgres/spec.md)** · implementada, falta la validación manual | Que un reinicio no limpie sesiones contaminadas: hoy la implícita y la de un cliente MCP que reinicializa empiezan limpias. | SPEC-0005 RF-04 |
 | Aprobar con un clic desde la notificación | Callback firmado desde el canal de aviso. Conviene después de la identidad (3). | SPEC-0006 (fuera de alcance) |
 | CD | Despliegue automático desde `main`, cuando el flujo de CI esté internalizado. | Fundación |
 | **[SPEC-0016 — TLS mutuo entre `app` y el broker](0016-canal-tls/spec.md)** · hecha (PR #43), validada a mano el 2026-12-11 | Que el token de servicio no viaje en claro dentro de la red interna y que el broker pueda vivir en otra máquina. Incluye la gestión de certificados (CA propia, rotación). | SPEC-0010 D-03 |

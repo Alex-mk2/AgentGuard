@@ -73,6 +73,9 @@ ejecutar acciones con efecto, para que una inyección no detectada tampoco llegu
   la inspección. Sin la cabecera, el agente entero cuenta como una sola sesión implícita. Un id
   desconocido, vencido o de otro agente → `409 Sesión desconocida`, **sin** cambiar a la implícita
   (falla cerrada: un reinicio de AgentGuard no limpia una sesión contaminada).
+  > **Nota (SPEC-0017):** esto solo era cierto para las explícitas. Una implícita contaminada
+  > volvía limpia tras un reinicio. Desde SPEC-0017 las sesiones viven en Postgres y ninguna se
+  > limpia con un reinicio.
 - **E7.** La sesión queda **contaminada** apenas entra a ella contenido no confiable:
   - respuestas del egreso web (SPEC-0004 E13);
   - respuestas de acciones del broker, salvo las declaradas `"respuesta": "confiable"` en la
@@ -118,8 +121,10 @@ secuestrado no use el resto de su catálogo.
   esquiven. El contenido entregado es el saneado, no el normalizado.
 - **RF-03.** Dependencias en un solo sentido: `secretos` y `egresos` llaman a `app.inyeccion`, que
   solo usa `app.agentes`. `app/inyeccion` no hace red ni importa `httpx`.
-- **RF-04.** El estado de las sesiones vive en memoria del proceso. Lo que no se encuentra falla
-  cerrado (E6), así que perderlo nunca reabre una sesión contaminada.
+- **RF-04.** ~~El estado de las sesiones vive en memoria del proceso. Lo que no se encuentra falla
+  cerrado (E6), así que perderlo nunca reabre una sesión contaminada.~~ **Reemplazado por
+  SPEC-0017:** el estado vive en Postgres; lo que no se encuentra sigue fallando cerrado (E6). El
+  supuesto original era falso para la sesión implícita y para un cliente MCP que reinicializa.
 - **RF-05.** La sesión no viaja en el contexto del modelo: la pone el runtime en una cabecera, como
   el token. Que el modelo no la pueda elegir es un supuesto del despliegue, igual que el token.
 

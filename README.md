@@ -110,7 +110,7 @@ flowchart LR
 
 | Endpoint | Qué responde |
 |---|---|
-| `GET /api/v1/health` | `200` mientras el proceso viva, aunque la base esté caída (liveness). |
+| `GET /api/v1/health` | `200` mientras el proceso viva, aunque la base esté caída (liveness). Con ella caída, la contención y las acciones responden `503`. |
 | `GET /api/v1/health/dependencias` | `200` si PostgreSQL responde, `503` si no responde en 2 s (readiness). |
 | `GET /api/v1/version` | Versión de la app. |
 | `POST /api/v1/triada/analisis` | Reporte del Detector de la Tríada Letal. |
@@ -366,9 +366,16 @@ flowchart LR
   acción del broker (salvo las declaradas `"respuesta": "confiable"`) contaminan la sesión aunque
   ninguna regla calce. Una inyección que nadie detecta tampoco llega a escribir hacia afuera.
 - **Sesiones:** el runtime abre una por tarea (`POST /inyeccion/sesiones`) y la manda en la cabecera
-  `X-AgentGuard-Sesion`; sin cabecera, el agente entero es una sola sesión. Un id desconocido
-  responde `409`: un reinicio nunca deja limpia una sesión contaminada. Al abrirla puede acotarse a
-  las acciones y hosts de la tarea.
+  `X-AgentGuard-Sesion`; sin cabecera, el agente entero es una sola sesión. Un id desconocido,
+  vencido o de otro agente responde `409`. Al abrirla puede acotarse a las acciones y hosts de la
+  tarea.
+- **Las sesiones viven en Postgres** (SPEC-0017): un reinicio de AgentGuard no limpia una sesión
+  contaminada, sea la implícita, una explícita o la de un cliente MCP. La base guarda el SHA-256 del
+  id, nunca el id. Con la base caída, todo lo que pasa por la contención (acciones, egreso web,
+  inspección, abrir y cerrar sesiones, MCP) responde `503` y nada se ejecuta; si la base falla justo
+  *después* de enviar una acción, la respuesta no se entrega (`424`, ya se ejecutó: no la repitas
+  sin revisarlo). La implícita contaminada se limpia a propósito con el botón «Cerrar» de
+  `/modulos/inyeccion` (persona `aprobador`); las demás las cierra su runtime.
 - **Inspección determinista**, sin IA ([ejemplo de configuración](config/inyeccion.ejemplo.json)):
   quita siempre los caracteres invisibles (incluido el texto escondido en etiquetas Unicode) y marca
   frases de secuestro, marcas de rol, llamadas a herramienta imitadas, imágenes que filtran datos por
@@ -773,7 +780,7 @@ backend/
     broker/          el broker aparte (python -m app.broker): credenciales, revalidación, límite
     pki/             certificados del canal: emitirlos y recargarlos sin reiniciar (SPEC-0016)
     egresos/         módulo 3: única salida de red · allowlist · DNS · DLP · limpieza · egreso web
-    inyeccion/       módulo 4: sesiones · contaminación · reglas de inspección · envoltorio
+    inyeccion/       módulo 4: sesiones (en Postgres) · contaminación · reglas de inspección · envoltorio
     aprobacion/      módulo 5: solicitudes · huella · boleto de un solo uso · aviso por webhook
     mcp/             servidor MCP: JSON-RPC · transporte · traducción al broker y al egreso web
     firma/           firma de quien aprueba (SPEC-0014/0015): WebAuthn · huella y desafío ·
