@@ -12,12 +12,15 @@ import {
   interpretarDecision,
   interpretarEstado,
   interpretarSolicitudes,
+  leerEnlace,
   nombreEstado,
   nombreMotivo,
   parametrosVisibles,
   pendientes,
   pideFirma,
+  resolverEnlace,
   resumenBandeja,
+  textoCerrada,
   tiempoRestante,
   tonoEstado,
 } from "./aprobacion.ts";
@@ -206,4 +209,95 @@ test("spec0015_e6_aprobar_sin_firma_dice_por_que", () => {
   // Un 503 de la base sigue con el mensaje de siempre.
   const base = interpretarDecision({ tipo: "ok", status: 503, cuerpo: { detail: "Servicio no disponible" } });
   assert.ok(!base.ok && base.error.includes("no disponible"));
+});
+
+// ---------- SPEC-0018: el enlace del aviso ----------
+
+function conId(id: string, estado: Solicitud["estado"], extra: Partial<Solicitud> = {}): Solicitud {
+  return { ...solicitud(estado), id, ...extra };
+}
+
+test("SPEC-0018 RF-04: leerEnlace acepta solo un prefijo de 8 caracteres", () => {
+  assert.deepEqual(leerEnlace(""), { tipo: "ninguno" });
+  assert.deepEqual(leerEnlace("?otra=1"), { tipo: "ninguno" });
+  assert.deepEqual(leerEnlace("?solicitud=ab12CD34"), { tipo: "prefijo", prefijo: "ab12CD34" });
+  assert.deepEqual(leerEnlace("?x=1&solicitud=_b-2CD3z"), { tipo: "prefijo", prefijo: "_b-2CD3z" });
+  for (const mala of [
+    "?solicitud=",
+    "?solicitud=ab12CD3", // de menos
+    "?solicitud=ab12CD345", // de más
+    "?solicitud=ab12CD3%20", // espacio
+    "?solicitud=ab12CD3%0A", // salto de línea al final
+    "?solicitud=%3Cscript%3E", // HTML
+    "?solicitud=ab12CD3ñ",
+    "?solicitud=ab12CD34&solicitud=ab12CD35", // repetido
+    "?solicitud=ab12CD34&solicitud=",
+  ]) {
+    assert.deepEqual(leerEnlace(mala), { tipo: "invalido" }, mala);
+  }
+});
+
+test("SPEC-0018 E3: una pendiente con ese prefijo se resalta", () => {
+  const lista = [conId("aaaaaaaaXXXX", "pendiente"), conId("bbbbbbbbYYYY", "pendiente")];
+  assert.deepEqual(resolverEnlace({ tipo: "prefijo", prefijo: "bbbbbbbb" }, lista), {
+    tipo: "pendiente",
+    id: "bbbbbbbbYYYY",
+  });
+});
+
+test("SPEC-0018 E3: dos con el mismo prefijo no resaltan ninguna", () => {
+  const lista = [conId("aaaaaaaa1", "pendiente"), conId("aaaaaaaa2", "pendiente")];
+  const resultado = resolverEnlace({ tipo: "prefijo", prefijo: "aaaaaaaa" }, lista);
+  assert.equal(resultado?.tipo, "aviso");
+  // También cuenta la que ya se decidió: no se confunde una con otra.
+  const mezcla = [conId("aaaaaaaa1", "pendiente"), conId("aaaaaaaa2", "negada")];
+  assert.equal(resolverEnlace({ tipo: "prefijo", prefijo: "aaaaaaaa" }, mezcla)?.tipo, "aviso");
+});
+
+test("SPEC-0018 E4: una decidida, vencida o usada dice su estado y quién decidió", () => {
+  for (const estado of ["aprobada", "negada", "vencida", "usada", "cancelada"] as const) {
+    const lista = [conId("cccccccc1", estado, { decidida_por: estado === "negada" ? "ana" : null })];
+    const resultado = resolverEnlace({ tipo: "prefijo", prefijo: "cccccccc" }, lista);
+    assert.equal(resultado?.tipo, "cerrada", estado);
+  }
+  const negada = conId("cccccccc1", "negada", {
+    decidida_por: "ana",
+    decidida: "2026-11-26T12:30:00+00:00",
+  });
+  const texto = textoCerrada(negada);
+  assert.ok(texto.includes("«soporte»") && texto.includes("POST github.crear_issue"));
+  assert.ok(texto.includes(nombreEstado("negada")) && texto.includes("por ana") && texto.includes(horaDe(negada)));
+  // Vencida: nadie decidió, no inventa un «por».
+  assert.ok(!textoCerrada(conId("cccccccc1", "vencida")).includes(" por "));
+});
+
+test("SPEC-0018 E5: un prefijo desconocido, inválido o sin enlace no resalta nada ni repite el valor", () => {
+  const lista = [conId("aaaaaaaa1", "pendiente")];
+  assert.equal(resolverEnlace({ tipo: "ninguno" }, lista), null);
+
+  const desconocida = resolverEnlace({ tipo: "prefijo", prefijo: "zzzzzzzz" }, lista);
+  assert.equal(desconocida?.tipo, "aviso");
+  const vacia = resolverEnlace({ tipo: "prefijo", prefijo: "zzzzzzzz" }, []);
+  assert.equal(vacia?.tipo, "aviso");
+  const invalida = resolverEnlace({ tipo: "invalido" }, lista);
+  assert.equal(invalida?.tipo, "aviso");
+
+  for (const resultado of [desconocida, vacia, invalida]) {
+    assert.ok(resultado?.tipo === "aviso" && !resultado.texto.includes("zzzzzzzz"));
+  }
+});
+
+test("SPEC-0018 RF-05: el estado acepta enlace_aviso presente o ausente, pero booleano", () => {
+  const base = {
+    configurado: true,
+    error: null,
+    minutos_decision: 15,
+    minutos_boleto: 5,
+    notificar: "avisos.aprobacion",
+    contadores: null,
+    avisos: [],
+  };
+  assert.equal(interpretarEstado({ tipo: "ok", status: 200, cuerpo: base }).ok, true);
+  assert.equal(interpretarEstado({ tipo: "ok", status: 200, cuerpo: { ...base, enlace_aviso: true } }).ok, true);
+  assert.equal(interpretarEstado({ tipo: "ok", status: 200, cuerpo: { ...base, enlace_aviso: "si" } }).ok, false);
 });

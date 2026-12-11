@@ -35,6 +35,7 @@ export interface EstadoAprobacion {
   minutos_decision: number;
   minutos_boleto: number;
   notificar: string | null;
+  enlace_aviso?: boolean; // SPEC-0018: el aviso lleva un enlace a la solicitud; ausente en una API anterior
   contadores: Record<string, number> | null;
   avisos: string[];
 }
@@ -222,7 +223,62 @@ function esEstado(cuerpo: unknown): cuerpo is EstadoAprobacion {
     typeof cuerpo["configurado"] === "boolean" &&
     typeof cuerpo["minutos_decision"] === "number" &&
     (cuerpo["contadores"] === null || esObjeto(cuerpo["contadores"])) &&
+    (cuerpo["enlace_aviso"] === undefined || typeof cuerpo["enlace_aviso"] === "boolean") &&
     Array.isArray(cuerpo["avisos"])
+  );
+}
+
+// ---------- Enlace del aviso (SPEC-0018) ----------
+
+/** RF-02: lo único del id que sale en el aviso y en el enlace. */
+const PREFIJO_ENLACE = /^[A-Za-z0-9_-]{8}$/;
+
+/** La bandeja trae las pendientes y solo las últimas decididas (`DECIDIDAS_A_MOSTRAR` en el backend). */
+const DECIDIDAS_MOSTRADAS = 50;
+
+export type Enlace = { tipo: "ninguno" } | { tipo: "invalido" } | { tipo: "prefijo"; prefijo: string };
+
+/** E5, RF-04: lee `?solicitud=` de la dirección. Un valor repetido o con otra forma es inválido. El valor
+ * recibido no se conserva más que como prefijo ya validado. */
+export function leerEnlace(search: string): Enlace {
+  const valores = new URLSearchParams(search).getAll("solicitud");
+  if (valores.length === 0) return { tipo: "ninguno" };
+  const valor = valores[0] ?? "";
+  if (valores.length > 1 || !PREFIJO_ENLACE.test(valor)) return { tipo: "invalido" };
+  return { tipo: "prefijo", prefijo: valor };
+}
+
+/** Lo que la pantalla hace con el enlace: resaltar una pendiente, contar qué pasó con una cerrada, o avisar. */
+export type ResultadoEnlace =
+  | { tipo: "pendiente"; id: string }
+  | { tipo: "cerrada"; solicitud: Solicitud }
+  | { tipo: "aviso"; texto: string };
+
+const AVISO_INVALIDO = "El enlace no trae una solicitud válida: búscala en la bandeja.";
+const AVISO_NINGUNA =
+  `La solicitud del enlace no aparece en la bandeja. Si es muy antigua, ya salió: solo se muestran ` +
+  `las ${DECIDIDAS_MOSTRADAS} últimas decididas.`;
+const AVISO_AMBIGUA = "Más de una solicitud coincide con el enlace: búscala en la bandeja.";
+
+/** E3–E5: busca el prefijo entre todas las solicitudes de la bandeja (también entre las decididas, para
+ * que dos con el mismo prefijo no se confundan). Los textos nunca repiten el valor recibido. `null` si
+ * el enlace no pide nada. */
+export function resolverEnlace(enlace: Enlace, solicitudes: readonly Solicitud[]): ResultadoEnlace | null {
+  if (enlace.tipo === "ninguno") return null;
+  if (enlace.tipo === "invalido") return { tipo: "aviso", texto: AVISO_INVALIDO };
+  const coinciden = solicitudes.filter((s) => s.id.startsWith(enlace.prefijo));
+  const [unica] = coinciden;
+  if (unica === undefined) return { tipo: "aviso", texto: AVISO_NINGUNA };
+  if (coinciden.length > 1) return { tipo: "aviso", texto: AVISO_AMBIGUA };
+  return unica.estado === "pendiente" ? { tipo: "pendiente", id: unica.id } : { tipo: "cerrada", solicitud: unica };
+}
+
+/** E4: «La solicitud de «soporte» (POST github.crear_issue) ya no está pendiente: Negada por ana · 20:56». */
+export function textoCerrada(solicitud: Solicitud): string {
+  const quien = solicitud.decidida_por ? ` por ${solicitud.decidida_por}` : "";
+  return (
+    `La solicitud de «${solicitud.agente}» (${solicitud.metodo} ${solicitud.destino}) ya no está pendiente: ` +
+    `${nombreEstado(solicitud.estado)}${quien} · ${horaDe(solicitud)}`
   );
 }
 
