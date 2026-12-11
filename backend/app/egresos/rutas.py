@@ -21,7 +21,18 @@ def _egreso(request: Request) -> EgresoWeb:
 
 @router.post(
     "/peticion",
-    responses={202: {}, 401: {}, 403: {}, 409: {}, 422: {}, 429: {}, 502: {}, 503: {}, 504: {}},
+    responses={
+        202: {},
+        401: {},
+        403: {},
+        409: {},
+        422: {},
+        424: {},
+        429: {},
+        502: {},
+        503: {},
+        504: {},
+    },
 )
 async def peticion(
     request: Request,

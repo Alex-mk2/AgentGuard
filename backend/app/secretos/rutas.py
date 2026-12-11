@@ -30,7 +30,18 @@ def _respuesta_error(error: ErrorBroker) -> JSONResponse:
 @router.post(
     "/acciones/{accion}",
     response_model=RespuestaAccion,
-    responses={202: {}, 401: {}, 403: {}, 409: {}, 422: {}, 429: {}, 502: {}, 503: {}, 504: {}},
+    responses={
+        202: {},
+        401: {},
+        403: {},
+        409: {},
+        422: {},
+        424: {},
+        429: {},
+        502: {},
+        503: {},
+        504: {},
+    },
 )
 async def ejecutar(
     request: Request,

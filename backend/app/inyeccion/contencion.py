@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from app.agentes import Agente
+from app.core.errores import ServicioNoDisponible
 from app.inyeccion.config import (
     ConfiguracionInyeccion,
     ConfiguracionInyeccionInvalida,
@@ -56,6 +57,12 @@ class Contenida(Exception):
 
 
 SESION_DESCONOCIDA = Contenida(409, "Sesión desconocida: abre una nueva")
+# SPEC-0017 D-02: la acción ya salió pero no se pudo guardar que la respuesta contamina la sesión.
+# Entregarla sería dejar entrar contenido no confiable sin marca; reintentar repetiría el efecto.
+RESPUESTA_NO_ENTREGADA = (
+    "La respuesta no se entregó: no se pudo guardar el estado de la sesión. "
+    "La acción ya se ejecutó en el destino: no la repitas sin revisarlo."
+)
 
 
 class Contencion:
@@ -260,15 +267,22 @@ class Contencion:
         confiable: bool = False,
     ) -> dict[str, Any]:
         """Para el broker y el egreso web: recibe `decodificar_cuerpo(...)` y devuelve los campos
-        de la respuesta al agente, con el cuerpo saneado, `origen`, `inspeccion` y `marcado`."""
-        resultado = await self.ingerir(
-            sesion,
-            agente,
-            origen,
-            decodificado.get("cuerpo"),
-            tipo_de(content_type, decodificado.get("cuerpo")),
-            confiable,
-        )
+        de la respuesta al agente, con el cuerpo saneado, `origen`, `inspeccion` y `marcado`.
+
+        Si la base falla aquí (la acción ya salió), la respuesta no se entrega: `Contenida(424)`."""
+        try:
+            resultado = await self.ingerir(
+                sesion,
+                agente,
+                origen,
+                decodificado.get("cuerpo"),
+                tipo_de(content_type, decodificado.get("cuerpo")),
+                confiable,
+            )
+        except ServicioNoDisponible:
+            # D-02: solo aquí, donde ya se envió. Sin envío (inspección) sigue siendo 503.
+            self._auditar(agente.id, sesion, "424-sin-marca", nivel=logging.ERROR)
+            raise Contenida(424, RESPUESTA_NO_ENTREGADA) from None
         campos = dict(decodificado)
         campos["origen"] = (
             "confiable" if self.es_confiable(agente, origen, confiable) else "no_confiable"

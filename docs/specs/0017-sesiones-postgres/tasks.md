@@ -36,15 +36,15 @@
   `test_spec0004_sistema.py` suma `inyeccion → base` y `test_spec0005_rf04_reinicio_falla_cerrado`
   se reemplaza (la sesión ahora sobrevive). T7 pasa. (P-01, P-02, P-08, RF-03, RF-04, RF-07)
   Depende de T7.
-- [ ] **T9** Vencimiento con hora de reloj, barrido como mucho cada minuto y aviso de las retiradas,
+- [x] **T9** Vencimiento con hora de reloj, barrido como mucho cada minuto y aviso de las retiradas,
   también las que vencieron apagado; topes contados en la base; la implícita cerrada a mitad de una
   petición renace contaminada. Pruebas de los casos borde. (E4, E5, RF-05, P-04, P-05) Depende de T8.
 
 ## H2 — Sin base no se ejecuta a ciegas
-- [ ] **T10** Base caída: `503` en broker, egreso web, inspección, sesiones y MCP, sin que nada salga
+- [x] **T10** Base caída: `503` en broker, egreso web, inspección, sesiones y MCP, sin que nada salga
   a la red; `/health` sigue en `200`. `tests/test_spec0017_base_caida.py`. (D-01, E6, E8, CE-2)
   Depende de T8.
-- [ ] **T11** Fallo al guardar la marca después de enviar: `424` en el broker y el egreso web, error
+- [x] **T11** Fallo al guardar la marca después de enviar: `424` en el broker y el egreso web, error
   de herramienta por MCP, sin entregar el contenido. Pruebas en el mismo archivo. (D-02, E7, P-06)
   Depende de T10.
 

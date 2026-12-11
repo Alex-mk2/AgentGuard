@@ -207,11 +207,15 @@ class Sesiones:
 
     async def contaminar(self, sesion: Sesion, origen: str) -> bool:
         """True si la sesión estaba limpia en el almacén. La primera contaminación es la que se
-        conserva; la `sesion` en mano refleja la marca para lo que queda de la petición."""
+        conserva; la `sesion` en mano refleja la marca para lo que queda de la petición.
+
+        Si la sesión ya venía contaminada no hay nada que guardar y no se toca el almacén: una
+        base que falla justo ahora no cambia lo que ya se sabe (SPEC-0017 D-02)."""
+        if sesion.contaminacion is not None:
+            return False
         ahora = self.reloj()
         estaba_limpia = await self.almacen.contaminar(sesion, origen, ahora)
-        if sesion.contaminacion is None:
-            sesion.contaminacion = Contaminacion(origen, ahora)
+        sesion.contaminacion = Contaminacion(origen, ahora)
         return estaba_limpia
 
     async def anotar(self, sesion: Sesion, senales: Mapping[str, int]) -> None:
