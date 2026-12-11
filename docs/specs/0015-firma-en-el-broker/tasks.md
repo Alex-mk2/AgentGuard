@@ -102,10 +102,17 @@
   Depende de T22.
 
 ## Validación
-- [ ] **T24** Las 5 capas en local: ruff, mypy (`--platform linux`), pip-audit, bandit, pytest
+- [x] **T24** Las 5 capas en local: ruff, mypy (`--platform linux`), pip-audit, bandit, pytest
   completo, integración, `npm test` y los dos builds, Trivy, `verificar.sh` con y sin
   `aprobadores.yml`, gitleaks.
-- [ ] **T25** **Con Alex**, junto con la T24 de SPEC-0014: guía de validación 5 del plan.
+  Cerrada con las 5 capas del CI en verde en el PR #40; no se repitieron en local.
+- [x] **T25** **Con Alex**, junto con la T24 de SPEC-0014: guía de validación 5 del plan.
+  Hecha el 2026-12-10 con Windows Hello en `localhost`: aprobar sin firmar se rechaza; la página
+  mostró agente, `DELETE api.github.com` y los parámetros; firmada sin aprobar, el reintento dio
+  `403`; aprobada, salió una vez (`401` de GitHub con un token falso, a propósito) y el log del
+  broker registró al aprobador. El `iframe` se comprobó por cabeceras (`frame-ancestors 'none'` y
+  `X-Frame-Options: DENY`), no cargando uno. De paso, un `APROBADORES_CONFIG` mal armado (solo el
+  bloque de la passkey) negó toda `siempre`.
 
 ## Análisis
 - **Ruta crítica:** T1 → T2 → T3 → T4 → T7 → T8 → T9 → T11 → T17 → T21 → T22 → T24 → T25.
