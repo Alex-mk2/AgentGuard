@@ -11,7 +11,7 @@
   usuario, query ni fragmento; ASCII imprimible sin espacios, hasta 200; sin barra final; errores
   que no repiten el valor). (RF-01, P-02)
   Prueba: `tests/test_spec0021_aviso.py`, caso de configuración válida e inválida.
-- [ ] **T2** `app/aprobacion/puerta.py`: `_notificar` agrega ` Ábrela: <url>/modulos/aprobacion?solicitud=<prefijo>`
+- [x] **T2** `app/aprobacion/puerta.py`: `_notificar` agrega ` Ábrela: <url>/modulos/aprobacion?solicitud=<prefijo>`
   al final, sin punto, solo con `url_dashboard` y un prefijo que cumpla `^[A-Za-z0-9_-]{8}$`; sin
   ellos el texto es idéntico al de hoy. (E1, E6, RF-02, P-01) Depende de T1.
   Prueba: mismo archivo; cadena exacta con y sin URL, sin el id completo ni los parámetros, y prefijo

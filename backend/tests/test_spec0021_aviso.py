@@ -1,15 +1,32 @@
 """SPEC-0021: el aviso de una solicitud trae un enlace a ella (sin red ni base)."""
 
 import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
+from app.aprobacion import Motivo, Pendiente, Puerta
 from app.aprobacion.config import (
     ConfiguracionAprobacion,
     ConfiguracionAprobacionInvalida,
     cargar_configuracion,
 )
+from app.aprobacion.modelos import Solicitud
+from app.inyeccion import Sesion
+from tests.dobles.aprobaciones import AlmacenMemoria
+
+
+class Reloj:
+    def __init__(self) -> None:
+        self.ahora = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
+
+    def __call__(self) -> datetime:
+        return self.ahora
+
+    def avanzar(self, minutos: float) -> None:
+        self.ahora += timedelta(minutes=minutos)
+
 
 # --- RF-01: `url_dashboard`
 
@@ -85,3 +102,103 @@ def test_spec0021_rf01_una_url_invalida_deja_la_configuracion_invalida(tmp_path:
 
     ruta.write_text(json.dumps({"url_dashboard": "https://agentguard.ejemplo.com/"}), "utf-8")
     assert cargar_configuracion(ruta).url_dashboard == "https://agentguard.ejemplo.com"
+
+
+# --- E1, E6, RF-02: el enlace en el aviso
+
+AVISO_DE_HOY = (
+    "AgentGuard: el agente «{agente}» pide POST web (sesión contaminada por web). "
+    "Solicitud {prefijo}…: apruébala o niégala en /modulos/aprobacion."
+)
+
+
+@pytest.fixture
+def reloj() -> Reloj:
+    return Reloj()
+
+
+@pytest.fixture
+def almacen() -> AlmacenMemoria:
+    return AlmacenMemoria()
+
+
+async def avisos_de(
+    config: ConfiguracionAprobacion, almacen: AlmacenMemoria, reloj: Reloj
+) -> tuple[Solicitud, list[str]]:
+    puerta = Puerta(almacen, config, reloj=reloj)
+    enviados: list[str] = []
+
+    async def notificador(accion: str, texto: str) -> None:
+        enviados.append(texto)
+
+    puerta.notificador = notificador
+    with pytest.raises(Pendiente) as error:
+        await puerta.exigir(
+            "soporte",
+            Sesion("a" * 32, "soporte", False, None, None),
+            "web",
+            "POST",
+            {"accion": "web", "metodo": "POST", "valores": {"titulo": "dato-privado"}},
+            {"titulo": "dato-privado"},
+            Motivo("sesion_contaminada", "web"),
+            None,
+        )
+    await puerta.esperar_tareas()
+    return error.value.solicitud, enviados
+
+
+async def test_spec0021_e1_el_aviso_termina_en_el_enlace_con_el_prefijo(
+    almacen: AlmacenMemoria, reloj: Reloj
+) -> None:
+    config = ConfiguracionAprobacion(notificar="avisos.x", url_dashboard="https://ag.ejemplo.com/")
+    solicitud, enviados = await avisos_de(config, almacen, reloj)
+    prefijo = solicitud.id[:8]
+    assert len(enviados) == 1
+    esperado = AVISO_DE_HOY.format(agente="soporte", prefijo=prefijo)
+    assert enviados[0] == (
+        f"{esperado} Ábrela: https://ag.ejemplo.com/modulos/aprobacion?solicitud={prefijo}"
+    )
+
+
+async def test_spec0021_e6_el_enlace_no_lleva_el_id_completo_ni_parametros(
+    almacen: AlmacenMemoria, reloj: Reloj
+) -> None:
+    config = ConfiguracionAprobacion(notificar="avisos.x", url_dashboard="https://ag.ejemplo.com")
+    solicitud, enviados = await avisos_de(config, almacen, reloj)
+    texto = enviados[0]
+    assert solicitud.id not in texto and solicitud.id[:9] not in texto
+    assert "dato-privado" not in texto
+    enlace = texto.rsplit(" ", 1)[1]
+    assert enlace.count("?") == 1 and enlace.count("&") == 0 and "#" not in enlace
+
+
+async def test_spec0021_e1_sin_url_dashboard_el_aviso_es_el_de_hoy(
+    almacen: AlmacenMemoria, reloj: Reloj
+) -> None:
+    config = ConfiguracionAprobacion(notificar="avisos.x")
+    solicitud, enviados = await avisos_de(config, almacen, reloj)
+    assert enviados == [AVISO_DE_HOY.format(agente="soporte", prefijo=solicitud.id[:8])]
+
+
+async def test_spec0021_rf02_un_prefijo_que_no_cumple_el_patron_sale_sin_enlace(
+    almacen: AlmacenMemoria, reloj: Reloj
+) -> None:
+    config = ConfiguracionAprobacion(notificar="avisos.x", url_dashboard="https://ag.ejemplo.com")
+    puerta = Puerta(almacen, config, reloj=reloj)
+    anomala = Solicitud(
+        id="ab cd?ef#gh-resto",
+        agente="soporte",
+        sesion=b"s",
+        sesion_corta="aaaa",
+        destino="web",
+        metodo="POST",
+        huella=b"h",
+        motivo="sesion_contaminada",
+        origen="web",
+        estado="pendiente",
+        creada=reloj(),
+        vence=reloj(),
+        senales={},
+        parametros={},
+    )
+    assert puerta._enlace(anomala) is None
