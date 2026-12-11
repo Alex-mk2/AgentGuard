@@ -22,6 +22,10 @@ persona la firma en la página del broker (`app.broker.pagina`, en su propio pue
 el principal manda solo el id: el broker consume el anuncio firmado. `crear_app_broker` devuelve el
 despacho que reparte cada socket a su app (P-01).
 
+SPEC-0016: con `BROKER_TLS_*` el canal va con TLS mutuo (sin certificado de cliente no se llega ni
+a pedir el token) y con `FIRMA_TLS_*` la página va con HTTPS. La configuración va completa o el
+broker no arranca.
+
 Los errores llevan `codigo`, para que el proceso principal responda lo mismo que en modo integrado
 (E5), y nunca el valor recibido.
 """
@@ -32,6 +36,7 @@ import binascii
 import json
 import logging
 import os
+import ssl
 import time
 from collections.abc import AsyncIterator, Mapping, MutableMapping
 from contextlib import asynccontextmanager
@@ -45,6 +50,7 @@ from fastapi.responses import JSONResponse
 from pydantic import Field, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.arranque import Escucha
 from app.broker.despacho import Despacho
 from app.broker.limite import Limite
 from app.broker.pagina import crear_app_pagina
@@ -74,6 +80,7 @@ from app.firma import (
     cargar,
     huella,
 )
+from app.pki import ArchivoTls, ConfiguracionTlsInvalida, ContextoRotativo
 from app.secretos import (
     PREFIJO_CANAL,
     ConfiguracionBroker,
@@ -108,6 +115,7 @@ auditoria = logging.getLogger("agentguard.broker.auditoria")
 
 PUERTO = 8001
 PUERTO_FIRMA = 8002  # SPEC-0015 P-01: la página de firma, en su propio socket
+PUERTO_SALUD = 8003  # SPEC-0016 P-05: solo en 127.0.0.1, con TLS mutuo en el canal
 # El cuerpo a limpiar llega en base64 dentro de JSON (P-04).
 MAX_BYTES_PETICION = 2 * 1_048_576
 # `/filtrar` lo dispara cada egreso web: cupo aparte y más amplio que el de las acciones (P-06).
@@ -132,6 +140,13 @@ class ConfigBroker(BaseSettings):
     port: int = Field(default=PUERTO, ge=1, le=65535)
     firma_puerto: int = Field(default=PUERTO_FIRMA, ge=1, le=65535)
     firma_dist: Path = RAIZ_REPO / "frontend" / "dist-firma"  # el build de la página (P-10)
+    # SPEC-0016: rutas a archivos PEM; vacías = sin TLS.
+    broker_tls_cert: str = ""
+    broker_tls_clave: str = ""
+    broker_tls_ca_clientes: str = ""
+    firma_tls_cert: str = ""
+    firma_tls_clave: str = ""
+    salud_puerto: int = Field(default=PUERTO_SALUD, ge=1, le=65535)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
 
@@ -164,6 +179,16 @@ def crear_app_broker(
     if config.port == config.firma_puerto:
         logger.error("El broker no arranca: PORT y FIRMA_PUERTO deben ser distintos")
         raise SystemExit("El broker no arranca: PORT y FIRMA_PUERTO deben ser distintos")
+    try:
+        canal_tls, pagina_tls = _tls_canal(config), _tls_pagina(config)
+    except ConfiguracionTlsInvalida as error:
+        logger.error("El broker no arranca: %s", error)
+        raise SystemExit(f"El broker no arranca: {error}") from None
+    if canal_tls is None:
+        logger.warning("El canal con el proceso principal va sin TLS (BROKER_TLS_* sin definir)")
+    elif config.salud_puerto in (config.port, config.firma_puerto):
+        logger.error("El broker no arranca: SALUD_PUERTO debe ser distinto")
+        raise SystemExit("El broker no arranca: SALUD_PUERTO debe ser distinto")
     entorno = os.environ if entorno is None else entorno
     try:
         token = leer_token(entorno)
@@ -430,7 +455,69 @@ def crear_app_broker(
         )
 
     pagina = crear_app_pagina(anuncios, registro, config.firma_dist)
-    return Despacho(app, pagina, config.port, config.firma_puerto)
+    escuchas = [
+        # Dentro del contenedor debe escuchar en todas las interfaces: el canal no se publica y la
+        # página solo en 127.0.0.1 (compose).
+        Escucha("0.0.0.0", config.port, _contexto(canal_tls)),  # nosec B104
+        Escucha("0.0.0.0", config.firma_puerto, _contexto(pagina_tls)),  # nosec B104
+    ]
+    salud = None
+    if canal_tls is not None:
+        escuchas.append(Escucha("127.0.0.1", config.salud_puerto))
+        salud = (config.salud_puerto, _app_salud())
+    return Despacho(app, pagina, config.port, config.firma_puerto, escuchas, salud)
+
+
+def _contexto(tls: ContextoRotativo | None) -> ssl.SSLContext | None:
+    return None if tls is None else tls.contexto
+
+
+def _app_salud() -> FastAPI:
+    """SPEC-0016 P-05: lo único que responde el socket local."""
+    salud = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    @salud.get("/api/v1/health")
+    async def health() -> dict[str, str]:
+        return {"estado": "ok"}
+
+    return salud
+
+
+def _completas(variables: dict[str, str]) -> dict[str, ArchivoTls] | None:
+    """SPEC-0016 P-06: todas o ninguna."""
+    faltan = [nombre for nombre, ruta in variables.items() if not ruta]
+    if len(faltan) == len(variables):
+        return None
+    if faltan:
+        raise ConfiguracionTlsInvalida(f"TLS a medias: falta {', '.join(faltan)}")
+    return {nombre: ArchivoTls(nombre, Path(ruta)) for nombre, ruta in variables.items()}
+
+
+def _tls_canal(config: ConfigBroker) -> ContextoRotativo | None:
+    archivos = _completas(
+        {
+            "BROKER_TLS_CERT": config.broker_tls_cert,
+            "BROKER_TLS_CLAVE": config.broker_tls_clave,
+            "BROKER_TLS_CA_CLIENTES": config.broker_tls_ca_clientes,
+        }
+    )
+    if archivos is None:
+        return None
+    return ContextoRotativo(
+        "canal",
+        archivos["BROKER_TLS_CERT"],
+        archivos["BROKER_TLS_CLAVE"],
+        archivos["BROKER_TLS_CA_CLIENTES"],
+    )
+
+
+def _tls_pagina(config: ConfigBroker) -> ContextoRotativo | None:
+    archivos = _completas(
+        {"FIRMA_TLS_CERT": config.firma_tls_cert, "FIRMA_TLS_CLAVE": config.firma_tls_clave}
+    )
+    if archivos is None:
+        return None
+    return ContextoRotativo("pagina", archivos["FIRMA_TLS_CERT"], archivos["FIRMA_TLS_CLAVE"])
 
 
 def _rechazo_anuncio(error: AnuncioRechazado) -> JSONResponse:

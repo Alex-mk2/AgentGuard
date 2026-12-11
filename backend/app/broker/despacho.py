@@ -5,19 +5,35 @@ recibió (`scope["server"]`), que pone el servidor y no depende de lo que mande 
 `Host` ni ninguna cabecera). Así el puerto de la página nunca sirve el canal ni al revés, y las dos
 apps comparten la memoria de anuncios sin red entre ellas. El ciclo de vida (fuente de secretos,
 salida) es el del canal.
+
+SPEC-0016 P-05: con TLS mutuo en el canal, un tercer socket solo en `127.0.0.1` responde la salud,
+porque el healthcheck no tiene certificado de cliente. `escuchas` dice qué socket lleva qué TLS.
 """
+
+from collections.abc import Sequence
 
 from starlette.datastructures import State
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from app.arranque import Escucha
+
 
 class Despacho:
     def __init__(
-        self, canal: ASGIApp, pagina: ASGIApp, puerto_canal: int, puerto_pagina: int
+        self,
+        canal: ASGIApp,
+        pagina: ASGIApp,
+        puerto_canal: int,
+        puerto_pagina: int,
+        escuchas: Sequence[Escucha] = (),
+        salud: tuple[int, ASGIApp] | None = None,
     ) -> None:
         self.canal, self.pagina = canal, pagina
+        self.escuchas = list(escuchas)
         self._apps = {puerto_canal: canal, puerto_pagina: pagina}
+        if salud is not None:
+            self._apps[salud[0]] = salud[1]
 
     @property
     def state(self) -> State:

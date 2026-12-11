@@ -5,19 +5,19 @@ no dumpable, un solo worker (el límite global vive en memoria) y puerto 8001 sa
 
 SPEC-0015 P-01: un segundo socket para la página de firma, 8002 salvo `FIRMA_PUERTO`, en el mismo
 servidor; el despacho de `crear_app_broker` reparte por el socket que recibió cada conexión.
+
+SPEC-0016: el despacho dice además qué TLS lleva cada socket (`escuchas`).
 """
 
-from app.arranque import principal
-from app.broker.servicio import PUERTO, PUERTO_FIRMA
+from app.arranque import preparar, puertos, servir_escuchas
+from app.broker.servicio import PUERTO, PUERTO_FIRMA, crear_app_broker
 
 
 def main() -> None:
-    principal(
-        "app.broker",
-        "app.broker:crear_app_broker",
-        PUERTO,
-        [("FIRMA_PUERTO", PUERTO_FIRMA)],
-    )
+    preparar("app.broker")
+    puertos(PUERTO, [("FIRMA_PUERTO", PUERTO_FIRMA)])  # un puerto inválido, con mensaje claro
+    despacho = crear_app_broker()
+    servir_escuchas(despacho, despacho.escuchas)
 
 
 if __name__ == "__main__":

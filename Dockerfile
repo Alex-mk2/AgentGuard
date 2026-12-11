@@ -54,9 +54,10 @@ USER 65532
 EXPOSE 8000 8002
 
 # /health no consulta la base: una base caída no debe reiniciar el contenedor (SPEC-0001 D-01).
-# Forma exec, sin shell (SPEC-0003 E17): Python lee PORT por su cuenta.
+# Forma exec, sin shell (SPEC-0003 E17): Python lee PORT por su cuenta. Con TLS mutuo en el canal
+# del broker (SPEC-0016 P-05) pregunta a su puerto de salud, que solo escucha en 127.0.0.1.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD ["python", "-c", "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('PORT', '8000') + '/api/v1/health', timeout=4)"]
+    CMD ["python", "-c", "import os, urllib.request; e = os.environ; p = (e.get('SALUD_PUERTO') or '8003') if e.get('BROKER_TLS_CERT') else e.get('PORT', '8000'); urllib.request.urlopen('http://127.0.0.1:' + p + '/api/v1/health', timeout=4)"]
 
 # app.arranque endurece el proceso (sin core dumps, no dumpable) y lanza uvicorn sin su log de
 # acceso, que registra la IP (RF-08). Correr con --read-only --tmpfs /tmp --cap-drop ALL

@@ -41,18 +41,18 @@
   el motivo en `/estado`, sin rutas; nunca cae a `http`. (P-06, RF-02) Depende de T4, T7, T8.
 
 ## El broker (H1, H3)
-- [ ] **T10** `app/broker/servicio.py`: `ConfigBroker` con `broker_tls_*`, `firma_tls_*` y
+- [x] **T10** `app/broker/servicio.py`: `ConfigBroker` con `broker_tls_*`, `firma_tls_*` y
   `salud_puerto`; armado de contextos (a medias → no arranca, nombra la variable); puertos
   distintos; app de salud que solo responde `/api/v1/health`. `app/broker/despacho.py`: tercer
   puerto. (P-05, P-06, RF-01, RF-03) Depende de T4.
-- [ ] **T11** `app/arranque.py`: escuchas `(host, puerto, contexto)`, un `uvicorn.Server` por cada
+- [x] **T11** `app/arranque.py`: escuchas `(host, puerto, contexto)`, un `uvicorn.Server` por cada
   una con la misma instancia; solo el primero corre el ciclo de vida y captura señales, y detiene a
   los demás (P-04). `app/broker/__main__.py` arma las escuchas. El principal conserva su camino;
   `test_spec0015_broker.py` se ajusta si cambia la firma de `servir` (cambio intencional). Depende
   de T10.
-- [ ] **T12** `Dockerfile`: el `HEALTHCHECK` usa `SALUD_PUERTO` (8003) cuando hay
+- [x] **T12** `Dockerfile`: el `HEALTHCHECK` usa `SALUD_PUERTO` (8003) cuando hay
   `BROKER_TLS_CERT`. Depende de T10.
-- [ ] **T13** `tests/test_spec0016_broker.py`, con el broker **servido de verdad** en `127.0.0.1`:
+- [x] **T13** `tests/test_spec0016_broker.py`, con el broker **servido de verdad** en `127.0.0.1`:
   token ausente con certificado válido da `401`; una acción, un anuncio y una firma por TLS; rotar
   y comprobar que siguen; la página con y sin TLS; la salud solo en loopback; apagado limpio con
   `SIGTERM` en Linux. (RF-03, RF-06, CE-3) Depende de T5, T9, T11.

@@ -11,15 +11,24 @@ Por eso, si hay variables sensibles (secretos, tokens, `DATABASE_URL`), el arran
 deja solo en `os.environ`, de donde el broker, las identidades y la configuración las toman como
 siempre. Cada una acepta también `<VARIABLE>_FILE` con la ruta de un archivo (los *secrets* de
 Docker o Compose), así no aparecen en `docker inspect` ni en `docker exec`.
+
+SPEC-0016 P-04: uvicorn aplica el mismo TLS a todos los sockets de un servidor. El broker, cuyo
+canal y página pueden llevar TLS distinto, sirve sus `Escucha` con un servidor por cada TLS.
 """
 
+import asyncio
+import contextlib
 import json
 import logging
 import os
+import signal
+import ssl
 import stat
 import sys
-from collections.abc import Mapping, MutableMapping, Sequence
-from typing import NoReturn
+from collections.abc import Generator, Mapping, MutableMapping, Sequence
+from dataclasses import dataclass
+from types import FrameType
+from typing import Any, NoReturn
 
 import uvicorn
 
@@ -172,22 +181,15 @@ def preparar_entorno(entorno: MutableMapping[str, str], argv: Sequence[str]) -> 
     return "sin /proc: solo se leyeron los _FILE"
 
 
-def principal(
-    modulo: str,
-    fabrica: str,
-    puerto_por_defecto: int,
-    puertos_extra: Sequence[tuple[str, int]] = (),
-) -> None:
-    """Lo comparten el proceso principal y el broker aparte (SPEC-0010 E1): mismo endurecimiento,
-    mismo entorno limpio. `modulo` es el que se vuelve a ejecutar tras pasar lo sensible al
-    `memfd`; `fabrica`, la app que sirve uvicorn. `puertos_extra`: `(variable, por defecto)` de
-    otros sockets del mismo servidor (SPEC-0015 P-01, la página de firma del broker)."""
+def preparar(modulo: str) -> None:
+    """Lo comparten el proceso principal y el broker aparte (SPEC-0010 E1): mismo endurecimiento y
+    mismo entorno limpio, antes de crear la app. `modulo` es el que se vuelve a ejecutar tras pasar
+    lo sensible al `memfd`."""
     aplicado = endurecer_proceso()
     configurar_logging()
     entorno = preparar_entorno(os.environ, [sys.executable, "-m", modulo])
     logger.info("Proceso endurecido: %s", ", ".join(aplicado) or "nada (no es Linux)")
     logger.info("Entorno: %s", entorno)
-    servir(fabrica, puertos(puerto_por_defecto, puertos_extra))
 
 
 def servir(fabrica: str, lista: Sequence[int]) -> None:
@@ -212,8 +214,87 @@ def servir(fabrica: str, lista: Sequence[int]) -> None:
     uvicorn.Server(configuraciones[0]).run(sockets=sockets)
 
 
+@dataclass(frozen=True)
+class Escucha:
+    """Un socket y su TLS. Las que comparten contexto van en el mismo servidor."""
+
+    host: str
+    puerto: int
+    contexto: ssl.SSLContext | None = None
+
+
+class _Grupo(uvicorn.Server):
+    """Las señales las atiende `_Senales`, una vez para todos los grupos."""
+
+    @contextlib.contextmanager
+    def capture_signals(self) -> Generator[None]:
+        yield
+
+
+class _Senales(uvicorn.Server):
+    """No sirve nada: reparte `SIGTERM` y `SIGINT` a los grupos y, cuando todos terminaron,
+    uvicorn la vuelve a lanzar como siempre."""
+
+    def __init__(self, config: uvicorn.Config, grupos: Sequence[uvicorn.Server]) -> None:
+        super().__init__(config)
+        self.grupos = grupos
+
+    def handle_exit(self, sig: int, frame: FrameType | None) -> None:
+        super().handle_exit(sig, frame)
+        for grupo in self.grupos:
+            grupo.handle_exit(signal.Signals(sig), frame)
+
+
+def servir_escuchas(app: Any, escuchas: Sequence[Escucha]) -> None:
+    """La misma instancia de `app` en todas (comparten memoria). El primer grupo corre el ciclo de
+    vida y arranca antes que los demás; si uno termina, terminan todos."""
+    por_contexto: dict[int, list[Escucha]] = {}
+    for escucha in escuchas:
+        por_contexto.setdefault(id(escucha.contexto), []).append(escucha)
+    grupos: list[tuple[uvicorn.Server, list[Any]]] = []
+    for numero, grupo in enumerate(por_contexto.values()):
+        configuraciones = [_configuracion(app, escucha, con_ciclo=numero == 0) for escucha in grupo]
+        sockets = [configuracion.bind_socket() for configuracion in configuraciones]
+        servidor = uvicorn.Server if len(por_contexto) == 1 else _Grupo
+        grupos.append((servidor(configuraciones[0]), sockets))
+    primero, sockets = grupos[0]
+    if len(grupos) == 1:
+        primero.run(sockets=sockets)
+        return
+    with _Senales(primero.config, [servidor for servidor, _ in grupos]).capture_signals():
+        asyncio.run(_juntos(grupos), loop_factory=primero.config.get_loop_factory())
+
+
+def _configuracion(app: Any, escucha: Escucha, con_ciclo: bool) -> uvicorn.Config:
+    contexto = escucha.contexto
+    return uvicorn.Config(
+        app,
+        host=escucha.host,
+        port=escucha.puerto,
+        workers=1,
+        access_log=False,
+        lifespan="auto" if con_ciclo else "off",
+        ssl_context_factory=None if contexto is None else lambda *_: contexto,
+    )
+
+
+async def _juntos(grupos: Sequence[tuple[uvicorn.Server, list[Any]]]) -> None:
+    (primero, sockets), resto = grupos[0], grupos[1:]
+    tareas = [asyncio.create_task(primero.serve(sockets=sockets))]
+    # uvicorn no avisa con un evento cuando termina de arrancar.
+    while not primero.started and not tareas[0].done():  # noqa: ASYNC110
+        await asyncio.sleep(0.05)
+    if primero.started:
+        tareas += [asyncio.create_task(s.serve(sockets=propios)) for s, propios in resto]
+        await asyncio.wait(tareas, return_when=asyncio.FIRST_COMPLETED)
+    for servidor, _ in grupos:
+        servidor.should_exit = True
+    await asyncio.gather(*tareas)
+
+
 def main() -> None:
-    principal("app.arranque", "app.main:crear_app", 8000)
+    preparar("app.arranque")
+    servir("app.main:crear_app", puertos(8000))
 
 
 if __name__ == "__main__":
