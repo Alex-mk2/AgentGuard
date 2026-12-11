@@ -68,14 +68,14 @@
   (solo del contrato del plan).
 
 ## Despliegues (H2 E6)
-- [ ] **T16** `despliegue/red-aislada/preparar.sh`: emite en `secretos/tls/` con la imagen (la
+- [x] **T16** `despliegue/red-aislada/preparar.sh`: emite en `secretos/tls/` con la imagen (la
   construye si falta); claves `644` dentro de directorio `700`; no reemplaza lo que ya existe.
   Depende de T2.
-- [ ] **T17** `despliegue/red-aislada/compose.yml`: certificados como *secrets*, URL `https`,
+- [x] **T17** `despliegue/red-aislada/compose.yml`: certificados como *secrets*, URL `https`,
   variables de los dos servicios, `ca.key` en ninguno. Comprobar con `docker compose config` que
   `aprobadores.yml`, `gestor.yml`, `opinion.yml` y `referencia.yml` no los pierden. (P-09, RF-09)
   Depende de T12, T16.
-- [ ] **T18** `despliegue/red-aislada/verificar.sh`: pasos nuevos (guía de validación 4 del plan) y
+- [x] **T18** `despliegue/red-aislada/verificar.sh`: pasos nuevos (guía de validación 4 del plan) y
   la sección 12 llama al broker por TLS. Ajustar `.github/workflows/ci.yml` si hace falta. Depende
   de T17.
 - [ ] **T19** `docker-compose.override.ejemplo.yml`, `.env.example` y `.env.broker.example`: las
@@ -91,7 +91,7 @@
 - [ ] **T21** Las 5 capas en local: ruff, mypy (`--platform linux`), pip-audit, bandit, pytest
   completo, integración, `npm test` y los dos builds, Trivy, `verificar.sh` con y sin
   `aprobadores.yml`, gitleaks.
-- [ ] **T22** Latencia p50 de una acción en la red aislada con y sin TLS: menos de 5 ms de
+- [x] **T22** Latencia p50 de una acción en la red aislada con y sin TLS: menos de 5 ms de
   diferencia. (CE-4) Depende de T18.
 - [ ] **T23** **Con Alex:** levantar con el override de ejemplo, ver la ficha del canal en
   `/modulos/secretos`, rotar el certificado del broker con una solicitud pendiente y firmarla

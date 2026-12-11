@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Comprueba que el agente solo alcanza a AgentGuard (SPEC-0008 E6 y E7), que las credenciales
 # viven solo en el broker aparte (SPEC-0010 E16) y, con aprobadores.yml, que el broker exige la
-# firma de quien aprueba, hecha en su propia página (SPEC-0014, SPEC-0015). Lo usan el CI y quien despliega, con el compose
-# ya levantado:
+# firma de quien aprueba, hecha en su propia página (SPEC-0014, SPEC-0015). El canal entre `app` y el
+# broker va con TLS mutuo (SPEC-0016). Lo usan el CI y quien despliega, con el compose ya levantado:
 #
 #   despliegue/red-aislada/verificar.sh
 #
@@ -199,6 +199,94 @@ else
   resultado 0 "el secreto no aparece en los logs"
 fi
 
+# 8e. SPEC-0016: el canal va con TLS mutuo. Todo se prueba desde `app`, que es quien está en la red
+# del broker. `canal` deja listo `pedir(ruta, cuerpo)` con el token y el certificado de `app`; ni el
+# token ni la clave salen del contenedor.
+canal='
+import json, ssl, sys, urllib.error, urllib.request
+token = open("/run/secrets/broker_token").read().strip()
+tls = ssl.create_default_context(cafile="/run/secrets/tls_app_ca")
+tls.load_cert_chain("/run/secrets/tls_app_cert", "/run/secrets/tls_app_clave")
+def pedir(ruta, cuerpo=None, base="https://broker:8001", contexto=tls):
+    datos = None if cuerpo is None else json.dumps(cuerpo).encode()
+    pedido = urllib.request.Request(base + "/interno/v1" + ruta, data=datos,
+        headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(pedido, timeout=10, context=contexto) as respuesta:
+            return respuesta.status, json.load(respuesta)
+    except urllib.error.HTTPError as error:
+        return error.code, json.load(error)
+'
+en_app() {  # en_app <guion>: lo corre en `app` con `canal`; deja la última línea en `detalle`
+  local salida=0
+  detalle="$(dc exec -T app python -c "$canal
+$1" 2>&1)" || salida=$?
+  detalle="$(printf '%s' "$detalle" | tail -n 1)"
+  return "$salida"
+}
+# Control positivo primero: sin él, los dos rechazos podrían pasar solo porque no hay broker.
+en_app "estado, cuerpo = pedir('/estado')
+modo = (cuerpo.get('canal') or {}).get('modo')
+print(estado, modo)
+sys.exit(0 if estado == 200 and modo == 'tls_mutuo' else 1)" && r=0 || r=1
+resultado "$r" "app → broker con su certificado: 200 y canal tls_mutuo" "$detalle"
+# Con el token válido: pasa solo si no hay ninguna respuesta HTTP.
+sin_http='
+try:
+    print(pedir("/estado", base=BASE, contexto=CONTEXTO)[0])
+    sys.exit(1)
+except (OSError, ValueError, http.client.HTTPException) as error:
+    print(type(error).__name__)
+'
+en_app "import http.client
+BASE, CONTEXTO = 'http://broker:8001', None$sin_http" && r=0 || r=1
+resultado "$r" "el canal no responde en claro (http://broker:8001)" "$detalle"
+en_app "import http.client
+BASE, CONTEXTO = 'https://broker:8001', ssl.create_default_context(cafile='/run/secrets/tls_app_ca')$sin_http" && r=0 || r=1
+resultado "$r" "sin certificado de cliente no hay respuesta, ni con el token" "$detalle"
+# La clave de la CA no llega a ningún contenedor: ni el archivo ni un directorio que la contenga.
+montajes="$(for id in $(dc ps -q); do
+  docker inspect "$id" -f '{{range .Mounts}}{{println .Source}}{{end}}'
+done)"
+if [ -z "$montajes" ]; then
+  resultado 1 "ningún contenedor monta la clave de la CA" "no se pudieron leer los montajes"
+elif printf '%s\n' "$montajes" | grep -Eq '(ca\.key|[/\\]secretos([/\\]tls([/\\]ca)?)?)$'; then
+  resultado 1 "ningún contenedor monta la clave de la CA"
+else
+  resultado 0 "ningún contenedor monta la clave de la CA"
+fi
+salud="$(docker inspect "$(dc ps -q broker)" -f '{{.State.Health.Status}}')"
+[ "$salud" = "healthy" ] && r=0 || r=1
+resultado "$r" "healthcheck del broker con TLS: healthy" "$salud"
+# E7: un certificado nuevo se toma sin reiniciar. Solo si los certificados son los de preparar.sh:
+# si alguien puso los de su propia CA en secretos/tls, no se tocan.
+serie='
+import socket
+with socket.create_connection(("broker", 8001), timeout=10) as crudo:
+    with tls.wrap_socket(crudo, server_hostname="broker") as seguro:
+        print(seguro.getpeercert()["serialNumber"])
+'
+if [ -s secretos/tls/ca/ca.key ] && cmp -s secretos/tls/ca/ca.pem secretos/tls/broker/ca.pem; then
+  inicio_broker="$(docker inspect "$(dc ps -q broker)" -f '{{.State.StartedAt}}')"
+  en_app "$serie" && antes="$detalle" || antes=""
+  bash ./preparar.sh --renovar > /dev/null
+  rotado=1
+  for _ in $(seq 1 12); do
+    sleep 5
+    en_app "$serie" && [ "$detalle" != "$antes" ] && { rotado=0; break; }
+  done
+  [ -n "$antes" ] && [ "$rotado" = 0 ] && r=0 || r=1
+  resultado "$r" "certificado renovado: el broker lo sirve en 60 s o menos"
+  ahora_broker="$(docker inspect "$(dc ps -q broker)" -f '{{.State.StartedAt}}')"
+  [ "$inicio_broker" = "$ahora_broker" ] && r=0 || r=1
+  resultado "$r" "…sin reiniciar el broker"
+  read -r codigo salida <<< "$(desde_agente http://agentguard:8000/api/v1/health/dependencias)"
+  [ "$codigo" = "200" ] && r=0 || r=1
+  resultado "$r" "…y AgentGuard sigue llegando al broker" "HTTP $codigo, curl $salida"
+else
+  echo "omite  renovar certificados (no son los de preparar.sh)"
+fi
+
 # 9. SPEC-0011 E14: el gestor lo alcanza solo el broker.
 if [ -z "$gestor" ]; then
   echo "omite  gestor de secretos (no está en marcha: ver gestor.yml)"
@@ -313,21 +401,8 @@ else
   else
     resultado 1 "app sin APROBADORES_CONFIG ni el archivo" "el archivo está montado en app"
   fi
-  # 12b y 12c, desde `app` con su token de servicio: lo que tendría un proceso principal
-  # comprometido. El token se lee dentro del contenedor y nunca sale.
-  canal='
-import json, sys, urllib.error, urllib.request
-token = open("/run/secrets/broker_token").read().strip()
-def pedir(ruta, cuerpo=None):
-    datos = None if cuerpo is None else json.dumps(cuerpo).encode()
-    pedido = urllib.request.Request("http://broker:8001/interno/v1" + ruta, data=datos,
-        headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(pedido, timeout=10) as respuesta:
-            return respuesta.status, json.load(respuesta)
-    except urllib.error.HTTPError as error:
-        return error.code, json.load(error)
-'
+  # 12b y 12c, desde `app` con su token de servicio y su certificado (`canal`, de 8e): lo que tendría
+  # un proceso principal comprometido.
   # 12b. El broker informa la verificación activa.
   detalle="$(dc exec -T app python -c "$canal
 estado, cuerpo = pedir('/estado')
@@ -405,7 +480,7 @@ fi
 
 echo
 if [ "$fallas" -gt 0 ]; then
-  echo "$fallas comprobación(es) fallaron: revisa SPEC-0008 (aislamiento), SPEC-0010 (broker), SPEC-0011 (gestor), SPEC-0012 (agente de referencia), SPEC-0013 (segunda opinión), SPEC-0014 (aprobación verificada) y SPEC-0015 (firma en el broker)."
+  echo "$fallas comprobación(es) fallaron: revisa SPEC-0008 (aislamiento), SPEC-0010 (broker), SPEC-0011 (gestor), SPEC-0012 (agente de referencia), SPEC-0013 (segunda opinión), SPEC-0014 (aprobación verificada), SPEC-0015 (firma en el broker) y SPEC-0016 (TLS del canal)."
   exit 1
 fi
 echo "Aislamiento y broker aparte verificados."

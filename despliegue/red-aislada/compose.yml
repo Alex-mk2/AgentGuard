@@ -12,6 +12,9 @@
 #
 # SPEC-0010: las credenciales de terceros viven solo en `broker`, que está en `secretos` (solo con
 # `app`) y en `salida` (Internet). El agente no lo alcanza ni lo resuelve.
+#
+# SPEC-0016: `app` y `broker` se hablan con TLS mutuo. preparar.sh emite los certificados; la clave de
+# la CA no se monta en ningún contenedor.
 name: agentguard-aislado
 
 services:
@@ -49,14 +52,18 @@ services:
       DATABASE_URL_FILE: /run/secrets/database_url
       AGENTGUARD_AGENTE_DEMO_FILE: /run/secrets/agente_demo
       # SPEC-0010: los secretos de terceros NO van aquí, van en `broker`.
-      SECRETOS_BROKER_URL: http://broker:8001
+      SECRETOS_BROKER_URL: https://broker:8001
+      # SPEC-0016: la CA con que se verifica al broker y el certificado de cliente de `app`.
+      SECRETOS_BROKER_CA: /run/secrets/tls_app_ca
+      SECRETOS_BROKER_CERT: /run/secrets/tls_app_cert
+      SECRETOS_BROKER_CLAVE: /run/secrets/tls_app_clave
       AGENTGUARD_BROKER_TOKEN_FILE: /run/secrets/broker_token
       SECRETOS_CONFIG: /srv/config/acciones.json
       # Sin este archivo no sale ninguna petición (SPEC-0004 D-01).
       EGRESOS_CONFIG: /srv/config/egresos.json
       # INYECCION_CONFIG: /srv/config/inyeccion.json
       # APROBACION_CONFIG: /srv/config/aprobacion.json
-    secrets: [agente_demo, database_url, broker_token]
+    secrets: [agente_demo, database_url, broker_token, tls_app_ca, tls_app_cert, tls_app_clave]
     volumes:
       - "../../config/acciones.json:/srv/config/acciones.json:ro"
       - "../../config/egresos.json:/srv/config/egresos.json:ro"
@@ -83,7 +90,12 @@ services:
     command: ["python", "-m", "app.broker"]
     networks: [secretos, salida]  # E15: ni `agente` ni `datos`; sin ports
     environment:
-      PORT: "8001"  # también lo usa el healthcheck de la imagen
+      PORT: "8001"
+      # SPEC-0016: TLS mutuo en el canal. El healthcheck de la imagen usa entonces el puerto 8003,
+      # que solo escucha en 127.0.0.1 y solo responde la salud.
+      BROKER_TLS_CERT: /run/secrets/tls_broker_cert
+      BROKER_TLS_CLAVE: /run/secrets/tls_broker_clave
+      BROKER_TLS_CA_CLIENTES: /run/secrets/tls_broker_ca
       AGENTGUARD_BROKER_TOKEN_FILE: /run/secrets/broker_token
       # Secretos de terceros: un archivo en secretos/, una entrada en `secrets` y aquí
       # AGENTGUARD_SECRETO_<NOMBRE>_FILE. El de demostración lo genera preparar.sh:
@@ -92,7 +104,7 @@ services:
       # Los mismos archivos que `app` (P-02: valida con su propia copia).
       SECRETOS_CONFIG: /srv/config/acciones.json
       EGRESOS_CONFIG: /srv/config/egresos.json
-    secrets: [broker_token, demo_token]
+    secrets: [broker_token, demo_token, tls_broker_ca, tls_broker_cert, tls_broker_clave]
     volumes:
       - "../../config/acciones.json:/srv/config/acciones.json:ro"
       - "../../config/egresos.json:/srv/config/egresos.json:ro"
@@ -148,6 +160,19 @@ secrets:
     file: ./secretos/broker_token
   demo_token:
     file: ./secretos/demo_token
+  # SPEC-0016: cada lado recibe su par y la CA pública, nada más.
+  tls_app_ca:
+    file: ./secretos/tls/app/ca.pem
+  tls_app_cert:
+    file: ./secretos/tls/app/cert.pem
+  tls_app_clave:
+    file: ./secretos/tls/app/clave.pem
+  tls_broker_ca:
+    file: ./secretos/tls/broker/ca.pem
+  tls_broker_cert:
+    file: ./secretos/tls/broker/cert.pem
+  tls_broker_clave:
+    file: ./secretos/tls/broker/clave.pem
 
 volumes:
   datos:
