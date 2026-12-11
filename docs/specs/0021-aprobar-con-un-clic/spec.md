@@ -1,6 +1,6 @@
 # SPEC-0021 — Aprobar con un clic desde la notificación
 
-> Estado: **borrador** (una pregunta abierta, D-01) · Autor: Alex · Fecha: 2026-12-11
+> Estado: **aprobada** (2026-12-11, D-01 = A) · Autor: Alex · Fecha: 2026-12-11
 > [Hoja de ruta](../hoja-de-ruta.md), «Para más adelante». Retoma lo que
 > [SPEC-0006](../0006-human-in-the-loop/spec.md) dejó fuera (D-03): aprobar desde el canal del aviso.
 
@@ -34,7 +34,8 @@ buscarla.
 - **E3.** Con sesión, la pantalla de aprobación desplaza hasta la solicitud pendiente cuyo id empieza
   con ese prefijo y la resalta. Si hay más de una, ninguna se resalta y se avisa.
 - **E4.** Si la solicitud ya no está pendiente (decidida, vencida, usada o cancelada), la pantalla lo
-  dice con su estado y quién decidió, en vez de «no existe».
+  dice con su estado y quién decidió, en vez de «no existe». Solo cuenta lo que la bandeja ya
+  muestra (las 50 últimas decididas): una más antigua se trata como desconocida (E5).
 - **E5.** Un prefijo que no corresponde a ninguna solicitud, o con otra forma, se ignora con un aviso
   breve. Nunca se refleja el valor recibido.
 
@@ -73,7 +74,8 @@ Como responsable del despliegue, quiero que el enlace no abra nada nuevo en el c
   solicitud, y el mensaje para decidida, vencida, ambigua e inválida.
 - **CE-3.** Sin cambios en los criterios de seguridad de SPEC-0006, SPEC-0009, SPEC-0014 y SPEC-0015:
   sus pruebas pasan sin tocarlas.
-- **CE-4.** Las 5 capas en verde, y una comprobación a mano con el aviso real hacia un webhook de prueba.
+- **CE-4.** Las 5 capas en verde, y una comprobación a mano abriendo el enlace en el stack local (con
+  sesión, sin sesión, decidida e inválida). El envío al webhook lo cubren las pruebas con doble.
 
 ## Supuestos
 - El aviso sigue siendo una acción del broker sin parámetros salvo `texto` (SPEC-0006 E13).
@@ -89,10 +91,10 @@ Como responsable del despliegue, quiero que el enlace no abra nada nuevo en el c
 - Publicar la página de firma del broker fuera de `127.0.0.1`.
 - Cambiar el contenido del aviso con parámetros o con el resumen del modelo (SPEC-0013 D-02).
 
-## Pregunta abierta
+## Decisión
 
-### D-01 — ¿Hasta dónde llega «un clic»?
-- **A. (recomendada) Un clic lleva a la solicitud; decidir es otro clic, en el dashboard.** Es lo de
+### D-01 — ¿Hasta dónde llega «un clic»? **Resuelta: A** (Alex, 2026-12-11)
+- **A. (elegida) Un clic lleva a la solicitud; decidir es otro clic, en el dashboard.** Es lo de
   esta spec. La persona ve los parámetros reales antes de decidir, y nada de lo que circula por el
   canal sirve para aprobar.
 - **B. Un clic aprueba o niega desde el propio enlace** (callback firmado). Es lo que la hoja de ruta
