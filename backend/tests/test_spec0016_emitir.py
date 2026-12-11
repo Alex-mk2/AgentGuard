@@ -154,3 +154,16 @@ def test_spec0016_e4_el_comando_no_imprime_claves_ni_rutas(
     for texto in (salida.out, salida.err):
         assert "BEGIN" not in texto and str(tmp_path) not in texto and "mal nombre" not in texto
     assert "ca.key" in salida.out
+
+
+@pytest.mark.skipif(not POSIX, reason="Permisos de POSIX")
+def test_spec0016_legible_abre_las_hojas_y_nunca_la_clave_de_la_ca(tmp_path: Path) -> None:
+    assert main(["emitir", "--salida", str(tmp_path), "--nombre", "broker", "--legible"]) == 0
+    modo = {
+        str(ruta.relative_to(tmp_path)): stat.S_IMODE(ruta.stat().st_mode)
+        for ruta in tmp_path.rglob("*")
+    }
+    for carpeta in ("broker", "app"):
+        assert modo[carpeta] == 0o755
+        assert {modo[f"{carpeta}/{n}"] for n in ("ca.pem", "cert.pem", "clave.pem")} == {0o644}
+    assert modo["ca/ca.key"] == 0o600 and modo["ca"] & 0o077 == 0

@@ -5,7 +5,9 @@ DIR/ca/     ca.pem, ca.key          # la CA: no se monta en ningún contenedor (
 DIR/broker/ ca.pem, cert.pem, clave.pem
 DIR/app/    ca.pem, cert.pem, clave.pem
 ```
-La CA se crea solo si no existe; renovar la reutiliza. Un archivo nuevo nace `0600` y uno que ya
+La CA se crea solo si no existe; renovar la reutiliza. Un archivo nuevo nace `0600` (con `legible`,
+los de `broker/` y `app/` quedan `0644`, para contenedores que corren con otro usuario; `ca.key`
+nunca) y uno que ya
 existe se sobrescribe **en el mismo archivo**: así la rotación se ve a través de un archivo montado
 suelto (los *secrets* de compose), que no ve un reemplazo por renombrado. Los errores nombran la
 opción, nunca el valor recibido.
@@ -47,6 +49,7 @@ def emitir(
     dias: int = DIAS_POR_DEFECTO,
     solo: Solo | None = None,
     ahora: datetime | None = None,
+    legible: bool = False,
 ) -> list[str]:
     """Devuelve lo que emitió (`ca`, `broker`, `app`)."""
     if not 1 <= dias <= DIAS_MAXIMO:
@@ -85,11 +88,21 @@ def emitir(
                 vence,
             )
             emitidos.append("app")
+        if legible:
+            for carpeta in {"broker", "app"} & set(emitidos):
+                _abrir_lectura(salida / carpeta)
     except OSError as error:
         raise ErrorEmision(
             f"No se pudo escribir en --salida ({type(error).__name__}): revisa los permisos"
         ) from None
     return emitidos
+
+
+def _abrir_lectura(carpeta: Path) -> None:
+    """Quien protege estas claves es el directorio de destino, que debe ser de quien despliega."""
+    carpeta.chmod(0o755)  # nosec B103 - los contenedores corren con otro usuario y deben entrar
+    for nombre in ("ca.pem", "cert.pem", "clave.pem"):
+        (carpeta / nombre).chmod(0o644)
 
 
 def _alternativos(nombres: Sequence[str]) -> list[x509.GeneralName]:

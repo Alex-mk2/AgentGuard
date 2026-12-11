@@ -78,7 +78,7 @@
 - [x] **T18** `despliegue/red-aislada/verificar.sh`: pasos nuevos (guía de validación 4 del plan) y
   la sección 12 llama al broker por TLS. Ajustar `.github/workflows/ci.yml` si hace falta. Depende
   de T17.
-- [ ] **T19** `docker-compose.override.ejemplo.yml`, `.env.example` y `.env.broker.example`: las
+- [x] **T19** `docker-compose.override.ejemplo.yml`, `.env.example` y `.env.broker.example`: las
   variables y el comando para emitir. `docker-compose.yml` solo gana un comentario: sigue en claro.
   Depende de T10.
 

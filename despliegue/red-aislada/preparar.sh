@@ -63,18 +63,20 @@ esac
 # con el usuario del host, que es el dueño de este directorio. Duran 90 días. `--renovar` los
 # reescribe sobre los mismos archivos: así los contenedores los toman sin reiniciar. No borrarlos
 # para renovar: un archivo nuevo no se ve a través del que ya está montado.
-en_la_imagen() {  # en_la_imagen <argumentos de python…>: con secretos/tls montado en /salida
+# `--legible`: las claves quedan en 644 (protegidas por el directorio 700), porque las leen los
+# contenedores. Lo hace el comando y no un chmod: en Windows, un archivo creado por un contenedor
+# guarda sus permisos de Linux y el chmod del host no los cambia.
+emitir() {  # emitir <opciones extra de app.pki…>
   local montaje="$dir/tls"
   command -v cygpath > /dev/null && montaje="$(cygpath -m "$montaje")"  # Git Bash en Windows
   MSYS_NO_PATHCONV=1 docker run --rm --network none --read-only --cap-drop ALL \
     --security-opt no-new-privileges --user "$(id -u):$(id -g)" -v "$montaje:/salida" \
-    agentguard python "$@"
-}
-emitir() {  # emitir <opciones extra de app.pki…>
-  en_la_imagen -m app.pki emitir --salida /salida --nombre broker "$@"
+    agentguard python -m app.pki emitir --salida /salida --nombre broker --legible "$@"
 }
 mkdir -p "$dir/tls"
-if ! docker run --rm --network none agentguard python -c "import app.pki" > /dev/null 2>&1; then
+# La imagen tiene que saber emitir: una anterior a SPEC-0016 se vuelve a construir.
+if ! docker run --rm --network none agentguard python -m app.pki emitir --help 2> /dev/null |
+  grep -q -- --legible; then
   (cd "$dir/../../.." && docker build -t agentguard .)
 fi
 hay_broker=""; [ -s "$dir/tls/broker/cert.pem" ] && hay_broker=si
@@ -88,12 +90,3 @@ elif [ -z "$hay_app" ]; then
 else
   echo "  tls: ya existen los certificados, se conservan"
 fi
-# Los permisos se ajustan desde un contenedor y no con chmod: en Windows, un archivo creado por un
-# contenedor guarda sus permisos de Linux y el chmod del host no los cambia.
-en_la_imagen -c '
-import pathlib
-for carpeta in ("broker", "app"):
-    pathlib.Path("/salida", carpeta).chmod(0o755)
-    for archivo in pathlib.Path("/salida", carpeta).glob("*.pem"):
-        archivo.chmod(0o644)
-'

@@ -32,9 +32,20 @@ def main(argumentos: Sequence[str] | None = None) -> int:
     orden.add_argument(
         "--solo", choices=("servidor", "cliente"), help="renovar solo el broker o solo app"
     )
+    orden.add_argument(
+        "--legible",
+        action="store_true",
+        help="deja broker/ y app/ legibles por otro usuario (contenedores); ca.key no",
+    )
     opciones = analizador.parse_args(argumentos)
     try:
-        emitidos = emitir(opciones.salida, opciones.nombre, opciones.dias, opciones.solo)
+        emitidos = emitir(
+            opciones.salida,
+            opciones.nombre,
+            opciones.dias,
+            opciones.solo,
+            legible=opciones.legible,
+        )
     except ErrorEmision as error:
         print(error, file=sys.stderr)
         return 2
