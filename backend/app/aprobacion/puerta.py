@@ -41,6 +41,7 @@ MAX_VALOR = 2048  # cada parámetro mostrado al aprobador (E5)
 APROBACION_NO_VALIDA = "Aprobación no válida para esta acción"
 NO_DISPONIBLE = "Aprobación humana no disponible: la acción no se ejecuta"
 _FORMA_BOLETO = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
+_PREFIJO = re.compile(r"[A-Za-z0-9_-]{8}")  # SPEC-0018 RF-02: lo único del id que sale en el aviso
 
 # (id de la acción del broker, texto) → la ejecuta el broker (E13). Lo entrega `main`.
 Notificador = Callable[[str, str], Awaitable[None]]
@@ -324,7 +325,20 @@ class Puerta:
             f"{solicitud.destino} ({motivo}). Solicitud {solicitud.id[:8]}…: "
             "apruébala o niégala en /modulos/aprobacion."
         )
+        enlace = self._enlace(solicitud)
+        if enlace is not None:
+            # Sin punto final: muchos clientes lo incluirían en el vínculo (SPEC-0018 P-01).
+            texto += f" Ábrela: {enlace}"
         self._en_segundo_plano(self._enviar_aviso(self.notificador, self.config.notificar, texto))
+
+    def _enlace(self, solicitud: Solicitud) -> str | None:
+        """SPEC-0018 E1, E6: la dirección de la bandeja con solo el prefijo de 8 caracteres que el
+        aviso ya muestra, nunca el id completo. Sin `url_dashboard` no hay enlace."""
+        base = self.config.url_dashboard
+        prefijo = solicitud.id[:8]
+        if base is None or _PREFIJO.fullmatch(prefijo) is None:
+            return None
+        return f"{base}/modulos/aprobacion?solicitud={prefijo}"
 
     @staticmethod
     async def _enviar_aviso(notificador: Notificador, accion: str, texto: str) -> None:
