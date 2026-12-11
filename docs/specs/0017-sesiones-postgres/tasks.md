@@ -58,8 +58,12 @@
   (`test_spec0017_integracion.py`): dos arranques de la app completa comparten la base. Las
   suites que vacían `aprobaciones` no tocan sesiones (tablas independientes): no hace falta vaciar
   `sesiones_contencion` ahí. Depende de T11.
-- [ ] **T14** `despliegue/red-aislada/verificar.sh`: contaminar la implícita, reiniciar `app` y ver
-  que el efecto sigue pidiendo aprobación; sin Postgres, nada sale. Depende de T11.
+- [x] **T14** `despliegue/red-aislada/verificar.sh` (sección 13): abrir y contaminar una sesión
+  explícita y la implícita, comprobar en la base que la marca existe y que no guarda el id, reiniciar
+  `app` y ver que la misma sesión sigue conocida y con su marca original; con la base detenida, la
+  acción y la inspección dan `503` y `/health` sigue en `200`. El agente de demostración solo tiene una
+  acción de lectura: que una sesión contaminada pierda las acciones con efecto lo prueba
+  `test_spec0017_reinicio.py` (CE-1), no el script. Depende de T11.
 - [ ] **T15** README, `.claude/context.md`, hoja de ruta, `.claude/PROGRESS.md` y nota en SPEC-0005
   RF-04 y SPEC-0007 RF-05. Depende de T11, T12.
 

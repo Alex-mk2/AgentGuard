@@ -478,9 +478,93 @@ sys.exit(0 if anuncio == 201 and estado == 403 and cuerpo.get('motivo') == 'sin-
   sin_respuesta "agente ↛ página de firma (broker:8002)" "http://broker:8002/firmar" 6 7 28
 fi
 
+# 13. SPEC-0017: las sesiones de contención viven en la base y sobreviven a un reinicio de `app`;
+# sin la base, nada de lo que pasa por la contención se ejecuta. El agente de demostración solo tiene
+# una acción de lectura, así que lo que se comprueba aquí es la marca (que la base la guarda y `app`
+# la lee tras reiniciar); que una sesión contaminada pierda las acciones con efecto lo prueban las
+# pruebas de CE-1 con un agente que las tiene.
+agente_http() {  # agente_http <método> <ruta> [id de sesión] [cuerpo]: imprime «cuerpo\ncódigo»
+  dc exec -T agente sh -c '
+    metodo="$1"; ruta="$2"; sesion="${3:-}"; cuerpo="${4:-}"
+    {
+      printf "Authorization: Bearer %s\n" "$(cat /run/secrets/agente_demo)"
+      printf "Content-Type: application/json\n"
+      [ -n "$sesion" ] && printf "X-AgentGuard-Sesion: %s\n" "$sesion"
+      true
+    } | if [ -n "$cuerpo" ]; then
+      curl -s -m 20 -w "\n%{http_code}" -X "$metodo" -H @- -d "$cuerpo" "http://agentguard:8000/api/v1$ruta"
+    else
+      curl -s -m 20 -w "\n%{http_code}" -X "$metodo" -H @- "http://agentguard:8000/api/v1$ruta"
+    fi
+  ' sh "$@" || true
+}
+codigo_de() { local r="$1"; echo "${r##*$'\n'}"; }
+cuerpo_de() { local r="$1"; echo "${r%$'\n'*}"; }
+base_sql() { dc exec -T db psql -U agentguard -d agentguard -tAc "$1" | tr -d '[:space:]'; }
+esperar_app() {  # espera hasta 90 s a que `app` responda con la base al día
+  for _ in $(seq 1 45); do
+    [ "$(codigo_de "$(agente_http GET /secretos/herramientas)")" = "200" ] && return 0
+    sleep 2
+  done
+  return 1
+}
+
+INSPECCION='{"contenido": "nota de prueba", "origen": "web"}'
+abierta="$(agente_http POST /inyeccion/sesiones)"
+id_sesion="$(cuerpo_de "$abierta" | sed -n 's/.*"sesion" *: *"\([^"]*\)".*/\1/p')"
+if [ "$(codigo_de "$abierta")" != "201" ] || [ -z "$id_sesion" ]; then
+  resultado 1 "agente → abre una sesión explícita" "HTTP $(codigo_de "$abierta")"
+else
+  contaminada="$(agente_http POST /inyeccion/inspeccion "$id_sesion" "$INSPECCION")"
+  agente_http POST /inyeccion/inspeccion "" "$INSPECCION" > /dev/null  # la implícita
+  desde_antes="$(base_sql "SELECT contaminada_desde FROM sesiones_contencion WHERE NOT implicita AND corta LIKE '${id_sesion:0:8}%'")"
+  if [ "$(codigo_de "$contaminada")" = "200" ] && [ -n "$desde_antes" ]; then
+    resultado 0 "la base guarda la sesión contaminada (sin su id)"
+  else
+    resultado 1 "la base guarda la sesión contaminada (sin su id)" "HTTP $(codigo_de "$contaminada"), marca '$desde_antes'"
+  fi
+  if base_sql "SELECT count(*) FROM sesiones_contencion WHERE corta = '$id_sesion'" | grep -qx 0; then
+    resultado 0 "la base no guarda el id completo de la sesión"
+  else
+    resultado 1 "la base no guarda el id completo de la sesión"
+  fi
+
+  # Reinicio de `app`: la misma sesión sigue siendo conocida (antes del 17, un 409) y conserva su marca.
+  dc restart app > /dev/null 2>&1 || true
+  if esperar_app; then
+    reabierta="$(agente_http POST /inyeccion/inspeccion "$id_sesion" "$INSPECCION")"
+    desde_despues="$(base_sql "SELECT contaminada_desde FROM sesiones_contencion WHERE NOT implicita AND corta LIKE '${id_sesion:0:8}%'")"
+    if [ "$(codigo_de "$reabierta")" = "200" ] && [ "$desde_despues" = "$desde_antes" ]; then
+      resultado 0 "tras reiniciar app, la sesión sigue conocida y con su marca original"
+    else
+      resultado 1 "tras reiniciar app, la sesión sigue conocida y con su marca original" "HTTP $(codigo_de "$reabierta")"
+    fi
+  else
+    resultado 1 "app vuelve a responder tras reiniciar" "sin 200 en 90 s"
+  fi
+fi
+
+# Sin la base: 503 y la acción no sale. La base se restaura pase lo que pase.
+dc stop db > /dev/null 2>&1 || true
+sin_base="$(agente_http POST /secretos/acciones/demo.eco_cabeceras "" '{"parametros": {}}')"
+[ "$(codigo_de "$sin_base")" = "503" ] && r=0 || r=1
+resultado "$r" "sin la base: la acción responde 503 y no se ejecuta" "HTTP $(codigo_de "$sin_base")"
+sin_base="$(agente_http POST /inyeccion/inspeccion "" "$INSPECCION")"
+[ "$(codigo_de "$sin_base")" = "503" ] && r=0 || r=1
+resultado "$r" "sin la base: la inspección responde 503" "HTTP $(codigo_de "$sin_base")"
+read -r codigo salida <<< "$(desde_agente http://agentguard:8000/api/v1/health)"
+[ "$codigo" = "200" ] && r=0 || r=1
+resultado "$r" "sin la base: health sigue en 200 (no reinicia el contenedor)" "HTTP $codigo, curl $salida"
+dc start db > /dev/null 2>&1 || true
+if esperar_app; then
+  resultado 0 "con la base de vuelta, app responde de nuevo sin reiniciarse"
+else
+  resultado 1 "con la base de vuelta, app responde de nuevo sin reiniciarse" "sin 200 en 90 s"
+fi
+
 echo
 if [ "$fallas" -gt 0 ]; then
-  echo "$fallas comprobación(es) fallaron: revisa SPEC-0008 (aislamiento), SPEC-0010 (broker), SPEC-0011 (gestor), SPEC-0012 (agente de referencia), SPEC-0013 (segunda opinión), SPEC-0014 (aprobación verificada), SPEC-0015 (firma en el broker) y SPEC-0016 (TLS del canal)."
+  echo "$fallas comprobación(es) fallaron: revisa SPEC-0008 (aislamiento), SPEC-0010 (broker), SPEC-0011 (gestor), SPEC-0012 (agente de referencia), SPEC-0013 (segunda opinión), SPEC-0014 (aprobación verificada), SPEC-0015 (firma en el broker), SPEC-0016 (TLS del canal) y SPEC-0017 (sesiones en la base)."
   exit 1
 fi
 echo "Aislamiento y broker aparte verificados."
