@@ -26,7 +26,7 @@ RUN python3 -m venv /srv/venv \
 
 # Distroless (Debian 13, Python 3.13): sin shell ni apt. Fijada por digest; Dependabot la actualiza.
 # Sus paquetes están registrados, así que Trivy los ve (la capa `imagen`).
-FROM gcr.io/distroless/python3-debian13:nonroot@sha256:a776eb5b6be753e3b29c1c45ddb7c4f1c1f813c35089f9598686d2b3b2e984ec
+FROM gcr.io/distroless/python3-debian13:nonroot@sha256:ea9e345788506e3b546f48ac256f461ab4c98bd08360878ae27fb1ec500304f0
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
