@@ -40,12 +40,12 @@ async def almacen(request: pytest.FixtureRequest) -> AsyncIterator[AlmacenSesion
 
 
 def sesion(id_sesion: str = ID, agente: str = "soporte", **cambios: Any) -> Sesion:
-    base = Sesion(id_sesion, agente, False, None, None, 0.0, creada=AHORA)
+    base = Sesion(id_sesion, agente, False, None, None, creada=AHORA)
     return replace(base, **cambios)
 
 
 def implicita(agente: str = "soporte") -> Sesion:
-    return Sesion(f"implicita:{agente}", agente, True, None, None, 0.0, creada=AHORA)
+    return Sesion(f"implicita:{agente}", agente, True, None, None, creada=AHORA)
 
 
 # --- guardar y leer (RF-01)

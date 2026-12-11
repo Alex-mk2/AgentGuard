@@ -36,7 +36,6 @@ def _sesion(fila: dict[str, Any], id_sesion: str) -> Sesion:
         implicita=fila["implicita"],
         acciones=None if fila["acciones"] is None else frozenset(fila["acciones"]),
         hosts=None if fila["hosts"] is None else tuple(fila["hosts"]),
-        ultima=0.0,  # el vencimiento lo decide la base: este campo ya no se usa
         creada=fila["creada"],
         contaminacion=None
         if fila["contaminada_desde"] is None

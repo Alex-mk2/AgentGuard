@@ -22,7 +22,13 @@ from app.inyeccion.config import (
 )
 from app.inyeccion.inspector import Inspector, Resultado, Senal
 from app.inyeccion.reglas import REGLAS, Tipo
-from app.inyeccion.sesiones import DemasiadasSesiones, Sesion, SesionDesconocida, Sesiones
+from app.inyeccion.sesiones import (
+    AlmacenSesiones,
+    DemasiadasSesiones,
+    Sesion,
+    SesionDesconocida,
+    Sesiones,
+)
 from app.opinion import SegundaOpinion
 
 logger = logging.getLogger("agentguard.inyeccion")
@@ -59,16 +65,18 @@ class Contencion:
         error: str | None = None,
         sesiones: Sesiones | None = None,
         opinion: SegundaOpinion | None = None,
+        almacen: AlmacenSesiones | None = None,
     ) -> None:
         """`error`: la configuración era inválida. La contención sigue con los valores por
         defecto (lo seguro) y las rutas del módulo responden `503` hasta corregirla.
 
-        `opinion`: la segunda opinión (SPEC-0013); apagada si no viene."""
+        `opinion`: la segunda opinión (SPEC-0013); apagada si no viene. `almacen`: dónde viven las
+        sesiones (SPEC-0017); sin él, ninguna petición con sesión se ejecuta (`503`)."""
         self.config = config or ConfiguracionInyeccion()
         self.error = error
         self.opinion = opinion or SegundaOpinion()
         self.inspector = Inspector(self.config.modos, self.config.marcadores)
-        self.sesiones = sesiones or Sesiones(self.config.ttl_minutos * 60)
+        self.sesiones = sesiones or Sesiones(almacen, self.config.ttl_minutos * 60)
         self.contadores: Counter[str] = Counter()
 
     # --- sesiones
@@ -373,13 +381,17 @@ def _tamano(contenido: Any) -> int:
         return UMBRAL_HILO + 1
 
 
-def crear_contencion(ruta: Path | None, opinion: SegundaOpinion | None = None) -> Contencion:
+def crear_contencion(
+    ruta: Path | None,
+    opinion: SegundaOpinion | None = None,
+    almacen: AlmacenSesiones | None = None,
+) -> Contencion:
     """Sin archivo: valores por defecto (RF-01). Con uno inválido: valores por defecto para la
     contención y `503` en las rutas del módulo; el motivo va al log y a `/inyeccion/estado`."""
     if ruta is None:
-        return Contencion(opinion=opinion)
+        return Contencion(opinion=opinion, almacen=almacen)
     try:
-        return Contencion(cargar_configuracion(ruta), opinion=opinion)
+        return Contencion(cargar_configuracion(ruta), opinion=opinion, almacen=almacen)
     except ConfiguracionInyeccionInvalida as error:
         logger.error("Contención con valores por defecto, configuración inválida: %s", error)
-        return Contencion(error=str(error), opinion=opinion)
+        return Contencion(error=str(error), opinion=opinion, almacen=almacen)

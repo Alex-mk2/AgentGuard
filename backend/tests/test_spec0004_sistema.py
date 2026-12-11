@@ -18,7 +18,10 @@ SPEC-0014 suma `firma`: la usan `aprobacion`, `secretos` y el broker, y ella no 
 módulo (P-01). SPEC-0015 saca las passkeys del dashboard: `identidad → {base, firma}` pasa a
 `identidad → {base}`.
 
-SPEC-0016 suma `pki`: la usan `secretos` y el broker, y ella no importa ningún módulo (P-01)."""
+SPEC-0016 suma `pki`: la usan `secretos` y el broker, y ella no importa ningún módulo (P-01).
+
+SPEC-0017: `inyeccion` guarda las sesiones en Postgres, así que ahora usa `base` y `core`
+(`inyeccion → {agentes, base, core, opinion}`); sigue sin importar ningún módulo de dominio."""
 
 import ast
 from pathlib import Path

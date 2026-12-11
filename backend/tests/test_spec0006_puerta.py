@@ -32,7 +32,7 @@ class Reloj:
 
 
 def sesion(id_sesion: str = "a" * 32, agente: str = "soporte") -> Sesion:
-    return Sesion(id_sesion, agente, False, None, None, 0.0)
+    return Sesion(id_sesion, agente, False, None, None)
 
 
 @pytest.fixture
@@ -101,14 +101,13 @@ def test_spec0006_rf04_huella_canonica() -> None:
 
 
 def test_spec0006_e8_la_implicita_renacida_es_otra_sesion() -> None:
-    primera = Sesion("implicita:soporte", "soporte", True, None, None, 0.0)
+    primera = Sesion("implicita:soporte", "soporte", True, None, None)
     segunda = Sesion(
         "implicita:soporte",
         "soporte",
         True,
         None,
         None,
-        0.0,
         creada=primera.creada + timedelta(seconds=1),
     )
     assert huella_sesion(primera) != huella_sesion(segunda)

@@ -27,6 +27,7 @@ from app.core.salud import Dependencia
 from app.egresos import Resolutor, Transporte
 from app.main import crear_app as crear_app_real
 from app.opinion import SegundaOpinion
+from tests.dobles.sesiones import AlmacenSesionesMemoria
 from tests.opinion_util import FALLAS, ModeloFalso, opinion_de_prueba
 
 Modo = Literal["integrado", "aparte"]
@@ -89,6 +90,9 @@ def crear_app(
 ) -> FastAPI:
     if resto.get("opinion") is None:
         resto["opinion"] = opinion_del_entorno()
+    # SPEC-0017: las sesiones viven en la base; las pruebas unitarias usan el doble en memoria.
+    if resto.get("sesiones") is None:
+        resto["sesiones"] = AlmacenSesionesMemoria()
     # SPEC-0014: `APROBADORES_CONFIG` es del broker aparte; en modo integrado no aplica (E11).
     aprobadores: Path | None = resto.pop("aprobadores", None)
     if MODO == "integrado" or settings is None:

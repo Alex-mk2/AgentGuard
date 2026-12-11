@@ -18,6 +18,7 @@ from app.opinion import SegundaOpinion
 from tests.broker_util import crear_app
 from tests.dobles.aprobaciones import AlmacenMemoria
 from tests.dobles.dependencias import DobleDependencia
+from tests.dobles.sesiones import AlmacenSesionesMemoria
 from tests.egresos_util import ResolutorFalso, escribir_egresos
 from tests.identidad_util import identidad_de_prueba
 from tests.opinion_util import FALLAS, Falla, ModeloFalso, opinion_de_prueba
@@ -288,7 +289,7 @@ def test_spec0013_e6_solo_para_inyeccion(armado: Any, api: ApiFalsa) -> None:
 
 async def test_spec0013_borde_binario_y_vacio_no_consultan() -> None:
     modelo = ModeloFalso("inyeccion")
-    contencion = Contencion(opinion=opinion_de_prueba(modelo))
+    contencion = Contencion(opinion=opinion_de_prueba(modelo), almacen=AlmacenSesionesMemoria())
     agente = Agente(id="a", acciones=[])
     sesion = await contencion.abrir(agente, None, None)
     assert await contencion.ingerir(sesion, agente, "herramienta", None) is None

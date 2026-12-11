@@ -154,7 +154,7 @@ async def test_spec0006_rf02_tope(base: ConexionPostgres) -> None:
 
 async def test_spec0006_puerta_con_postgres(base: ConexionPostgres) -> None:
     puerta = Puerta(AlmacenPostgres(base))
-    sesion = Sesion("a" * 32, "soporte", False, None, None, 0.0)
+    sesion = Sesion("a" * 32, "soporte", False, None, None)
     datos = {"accion": "github.crear_issue", "metodo": "POST", "valores": {"titulo": "x"}}
     motivo = Motivo("sesion_contaminada", "web")
     with pytest.raises(Pendiente) as pendiente:

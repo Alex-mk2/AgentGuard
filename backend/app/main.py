@@ -31,7 +31,7 @@ from app.egresos import (
 from app.egresos import router as router_egresos
 from app.identidad import AlmacenPersonasPostgres, Identidad, SinCache, registrar
 from app.identidad import router as router_identidad
-from app.inyeccion import crear_contencion
+from app.inyeccion import AlmacenSesiones, AlmacenSesionesPostgres, crear_contencion
 from app.inyeccion import router as router_inyeccion
 from app.mcp import crear_servidor_mcp
 from app.mcp import router as router_mcp
@@ -59,6 +59,7 @@ def crear_app(
     identidad: Identidad | None = None,
     transporte_interno: TransporteInterno | None = None,
     opinion: SegundaOpinion | None = None,
+    sesiones: AlmacenSesiones | None = None,
 ) -> FastAPI:
     """Sin argumentos usa la configuración y la base reales; los tests pasan settings y dobles.
 
@@ -67,7 +68,8 @@ def crear_app(
     el DNS en las pruebas; `aprobaciones`, el almacén de solicitudes (por defecto, Postgres);
     `identidad`, las cuentas de personas (por defecto, en Postgres; SPEC-0009);
     `transporte_interno`, el canal al broker aparte en las pruebas (SPEC-0010); `opinion`, la
-    segunda opinión con un modelo falso (SPEC-0013).
+    segunda opinión con un modelo falso (SPEC-0013); `sesiones`, el almacén de las sesiones de
+    contención (por defecto, Postgres; SPEC-0017).
 
     Cada módulo nuevo agrega aquí su router bajo `PREFIJO_API`, antes del montaje del frontend.
     """
@@ -94,7 +96,9 @@ def crear_app(
     opinion = opinion or crear_segunda_opinion(settings.segunda_opinion_config, _canal_opinion)
     # La contención no conoce el registro de agentes: se crea antes y la comparten el broker y
     # el egreso web (SPEC-0005 RF-03).
-    contencion = crear_contencion(settings.inyeccion_config, opinion)
+    contencion = crear_contencion(
+        settings.inyeccion_config, opinion, sesiones or AlmacenSesionesPostgres(conexion)
+    )
     entorno_real = os.environ if entorno is None else entorno
     # SPEC-0010: con SECRETOS_BROKER_URL las credenciales viven solo en el broker aparte. Este
     # proceso le pide las acciones y le pregunta por los secretos (DLP y limpieza); sin la URL,

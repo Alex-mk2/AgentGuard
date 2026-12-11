@@ -8,11 +8,24 @@ verifican el mismo contrato contra Postgres (`test_spec0017_almacen.py`).
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 from app.core.errores import ServicioNoDisponible
 from app.inyeccion.almacen import clave
 from app.inyeccion.sesiones import Contaminacion, Sesion
+
+
+class RelojFalso:
+    """Hora de pared que solo avanza cuando la prueba lo pide."""
+
+    def __init__(self) -> None:
+        self.ahora = datetime(2030, 1, 1, tzinfo=UTC)
+
+    def __call__(self) -> datetime:
+        return self.ahora
+
+    def avanzar(self, segundos: float) -> None:
+        self.ahora += timedelta(seconds=segundos)
 
 
 @dataclass

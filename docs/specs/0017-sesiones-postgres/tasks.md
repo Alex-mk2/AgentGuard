@@ -28,10 +28,10 @@
   idéntica tras releer. Depende de T5.
 
 ## H1 — La contaminación sobrevive a un reinicio
-- [ ] **T7** Escribir primero `tests/test_spec0017_reinicio.py`: implícita, explícita y MCP,
+- [x] **T7** Escribir primero `tests/test_spec0017_reinicio.py`: implícita, explícita y MCP,
   contaminar, crear otra app con el mismo almacén y comprobar que el efecto no se ejecuta. Fallan.
   (E1–E3, CE-1) Depende de T6.
-- [ ] **T8** `sesiones.py` sobre el almacén, sin diccionarios; sin almacén, `ServicioNoDisponible`.
+- [x] **T8** `sesiones.py` sobre el almacén, sin diccionarios; sin almacén, `ServicioNoDisponible`.
   `main.py` conecta Postgres y `crear_app` recibe `sesiones=`. Las pruebas pasan el doble.
   `test_spec0004_sistema.py` suma `inyeccion → base` y `test_spec0005_rf04_reinicio_falla_cerrado`
   se reemplaza (la sesión ahora sobrevive). T7 pasa. (P-01, P-02, P-08, RF-03, RF-04, RF-07)

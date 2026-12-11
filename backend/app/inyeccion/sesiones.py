@@ -2,23 +2,29 @@
 
 Una sesión es un contexto del modelo: lo que entró en ella sigue ahí hasta que el runtime la
 descarta. Por eso la contaminación no se limpia desde el agente, y un id que no se encuentra
-(vencido, de otro agente o perdido en un reinicio) **falla cerrado** en vez de caer en otra sesión.
+(vencido, cerrado o de otro agente) **falla cerrado** en vez de caer en otra sesión.
+
+Las sesiones viven en un almacén (Postgres en producción, SPEC-0017): un reinicio no las limpia. Sin
+almacén o con la base caída, nada de lo que pasa por la contención se ejecuta (`503`, D-01).
 """
 
+import asyncio
 import hashlib
 import logging
 import re
 import secrets
-import time
 from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Protocol
+
+from app.core.errores import ServicioNoDisponible
 
 MAX_POR_AGENTE = 100
 MAX_TOTAL = 10_000
 PREFIJO_IMPLICITA = "implicita:"
+BARRIDO_CADA = timedelta(minutes=1)
 _FORMA_ID = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
 
 logger = logging.getLogger("agentguard.inyeccion")
@@ -45,7 +51,6 @@ class Sesion:
     implicita: bool
     acciones: frozenset[str] | None  # None: todas las del agente (E10)
     hosts: tuple[str, ...] | None  # None: todos los del agente (E11)
-    ultima: float
     creada: datetime = field(default_factory=lambda: datetime.now(UTC))
     contaminacion: Contaminacion | None = None
     # Señales de inyección vistas en la sesión (regla → conteo). Las muestra la aprobación
@@ -114,21 +119,44 @@ class AlmacenSesiones(Protocol):
     async def activas(self, limite: datetime) -> list[Sesion]: ...
 
 
+Reloj = Callable[[], datetime]
+
+
+def _ahora() -> datetime:
+    return datetime.now(UTC)
+
+
 class Sesiones:
+    """Abre, resuelve, contamina y cierra sobre un `AlmacenSesiones`.
+
+    No guarda nada en memoria: leer en cada petición es lo que impide que una copia dé por limpia
+    una sesión que la base tiene contaminada (SPEC-0017 RF-03). El vencimiento usa la hora de pared
+    (`reloj`), no un reloj monotónico: tiene que valer entre procesos y reinicios."""
+
     def __init__(
         self,
+        almacen: AlmacenSesiones | None,
         ttl_s: float,
-        reloj: Callable[[], float] = time.monotonic,
+        reloj: Reloj = _ahora,
         max_por_agente: int = MAX_POR_AGENTE,
         max_total: int = MAX_TOTAL,
     ) -> None:
-        self.ttl_s, self.reloj = ttl_s, reloj
+        self._almacen = almacen
+        self.ttl, self.reloj = timedelta(seconds=ttl_s), reloj
         self.max_por_agente, self.max_total = max_por_agente, max_total
-        self._explicitas: dict[str, Sesion] = {}
-        self._implicitas: dict[str, Sesion] = {}
         # Avisos al retirar una sesión (cerrada o vencida): SPEC-0006 E11 cancela sus solicitudes
         # de aprobación. Así este módulo no importa el de aprobación (RF-03).
         self.al_retirar: list[Callable[[Sesion], None]] = []
+        self._ultimo_barrido: datetime | None = None
+        # El tope se cuenta en la base; el candado evita pasarlo con peticiones del mismo proceso.
+        self._abriendo = asyncio.Lock()
+
+    @property
+    def almacen(self) -> AlmacenSesiones:
+        """Sin almacén no hay sesiones: se niega como con la base caída (SPEC-0017 P-01)."""
+        if self._almacen is None:
+            raise ServicioNoDisponible("postgres")
+        return self._almacen
 
     async def abrir(
         self,
@@ -137,81 +165,92 @@ class Sesiones:
         hosts: tuple[str, ...] | None,
         version_mcp: str | None = None,
     ) -> Sesion:
-        self._barrer()
-        if len(self._explicitas) >= self.max_total or (
-            sum(1 for s in self._explicitas.values() if s.agente == agente) >= self.max_por_agente
-        ):
-            raise DemasiadasSesiones
-        id_sesion = secrets.token_urlsafe(24)
-        sesion = Sesion(
-            id_sesion, agente, False, acciones, hosts, self.reloj(), version_mcp=version_mcp
-        )
-        self._explicitas[id_sesion] = sesion
-        return sesion
+        ahora = self.reloj()
+        limite = ahora - self.ttl
+        await self._barrer(ahora, limite)
+        async with self._abriendo:
+            del_agente, total = await self.almacen.contar(agente, limite)
+            if total >= self.max_total or del_agente >= self.max_por_agente:
+                raise DemasiadasSesiones
+            nueva = Sesion(
+                secrets.token_urlsafe(24),
+                agente,
+                False,
+                acciones,
+                hosts,
+                creada=ahora,
+                version_mcp=version_mcp,
+            )
+            return await self.almacen.crear(nueva, ahora)
 
     async def resolver(self, agente: str, id_sesion: str | None) -> Sesion:
         """Sin id, la implícita del agente. Con id, solo una explícita vigente del mismo agente."""
         ahora = self.reloj()
+        limite = ahora - self.ttl
+        await self._barrer(ahora, limite)
         if id_sesion is None:
-            sesion = self._implicitas.get(agente)
-            if sesion is not None and self._vencida(sesion, ahora):
-                self._avisar(sesion)
-                sesion = None
+            id_implicita = f"{PREFIJO_IMPLICITA}{agente}"
+            sesion = await self.almacen.tocar(id_implicita, agente, ahora, limite)
             if sesion is None:
+                self._avisar_si(await self.almacen.retirar_vencida(id_implicita, limite))
                 # La implícita no tiene un id que el runtime guarde: si venció, empieza limpia.
-                sesion = Sesion(f"{PREFIJO_IMPLICITA}{agente}", agente, True, None, None, ahora)
-                self._implicitas[agente] = sesion
-        else:
-            sesion = self._explicitas.get(id_sesion) if _FORMA_ID.match(id_sesion) else None
-            if sesion is None or sesion.agente != agente:
-                raise SesionDesconocida
-            if self._vencida(sesion, ahora):
-                del self._explicitas[id_sesion]
-                self._avisar(sesion)
-                raise SesionDesconocida
-        sesion.ultima = ahora
+                nueva = Sesion(id_implicita, agente, True, None, None, creada=ahora)
+                sesion = await self.almacen.crear(nueva, ahora)
+            return sesion
+        if not _FORMA_ID.match(id_sesion):
+            raise SesionDesconocida
+        sesion = await self.almacen.tocar(id_sesion, agente, ahora, limite)
+        if sesion is None:
+            self._avisar_si(await self.almacen.retirar_vencida(id_sesion, limite))
+            raise SesionDesconocida
         return sesion
 
     async def contaminar(self, sesion: Sesion, origen: str) -> bool:
-        """True si la sesión estaba limpia. La primera contaminación es la que se conserva."""
-        if sesion.contaminacion is not None:
-            return False
-        sesion.contaminacion = Contaminacion(origen, datetime.now(UTC))
-        return True
+        """True si la sesión estaba limpia en el almacén. La primera contaminación es la que se
+        conserva; la `sesion` en mano refleja la marca para lo que queda de la petición."""
+        ahora = self.reloj()
+        estaba_limpia = await self.almacen.contaminar(sesion, origen, ahora)
+        if sesion.contaminacion is None:
+            sesion.contaminacion = Contaminacion(origen, ahora)
+        return estaba_limpia
 
     async def anotar(self, sesion: Sesion, senales: Mapping[str, int]) -> None:
         """Suma las señales de inyección vistas (regla → conteo)."""
+        await self.almacen.anotar(sesion, senales)
         sesion.senales.update(senales)
 
     async def cerrar(self, id_sesion: str, agente: str | None = None) -> bool:
         """`agente`: solo cierra si es suya. Sin `agente` (administración) también la implícita."""
-        if id_sesion.startswith(PREFIJO_IMPLICITA):
-            dueno = id_sesion.removeprefix(PREFIJO_IMPLICITA)
-            implicita = self._implicitas.get(dueno) if agente is None else None
-            if implicita is None:
-                return False
-            del self._implicitas[dueno]
-            self._avisar(implicita)
-            return True
-        sesion = self._explicitas.get(id_sesion)
-        if sesion is None or (agente is not None and sesion.agente != agente):
+        implicita = id_sesion.startswith(PREFIJO_IMPLICITA)
+        if (implicita and agente is not None) or (not implicita and not _FORMA_ID.match(id_sesion)):
             return False
-        del self._explicitas[id_sesion]
-        self._avisar(sesion)
+        limite = self.reloj() - self.ttl
+        cerrada = await self.almacen.cerrar(id_sesion, agente, limite)
+        if cerrada is None:
+            # Si venció, ya no existe para quien la pide; pero su retiro sí se avisa.
+            self._avisar_si(await self.almacen.retirar_vencida(id_sesion, limite))
+            return False
+        self._avisar(cerrada)
         return True
 
     async def activas(self) -> list[Sesion]:
-        self._barrer()
-        return [*self._implicitas.values(), *self._explicitas.values()]
-
-    def _vencida(self, sesion: Sesion, ahora: float) -> bool:
-        return ahora - sesion.ultima > self.ttl_s
-
-    def _barrer(self) -> None:
         ahora = self.reloj()
-        for coleccion in (self._explicitas, self._implicitas):
-            for clave in [k for k, s in coleccion.items() if self._vencida(s, ahora)]:
-                self._avisar(coleccion.pop(clave))
+        limite = ahora - self.ttl
+        await self._barrer(ahora, limite)
+        return await self.almacen.activas(limite)
+
+    async def _barrer(self, ahora: datetime, limite: datetime) -> None:
+        """Retira las vencidas y avisa, a lo más una vez por minuto. La primera vez en este proceso
+        alcanza también a las que vencieron mientras estaba caído."""
+        if self._ultimo_barrido is not None and ahora - self._ultimo_barrido < BARRIDO_CADA:
+            return
+        for sesion in await self.almacen.barrer(limite):
+            self._avisar(sesion)
+        self._ultimo_barrido = ahora
+
+    def _avisar_si(self, sesion: Sesion | None) -> None:
+        if sesion is not None:
+            self._avisar(sesion)
 
     def _avisar(self, sesion: Sesion) -> None:
         for aviso in self.al_retirar:
