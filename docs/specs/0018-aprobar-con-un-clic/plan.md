@@ -67,10 +67,10 @@ La pantalla guarda el prefijo con `useState` al montar y lo **deriva** en cada r
 Así, tras decidir y recargar la lista, la tarjeta pasa sola a «ya decidida por …» sin estado extra.
 
 ### P-05. Resaltar, desplazar y enfocar una sola vez
-Al terminar la primera carga con una solicitud `pendiente`, un efecto la desplaza a la vista
+Cuando la tarjeta de una solicitud `pendiente` aparece resaltada, un efecto la desplaza a la vista
 (`scrollIntoView` con `block: "center"`) y le da el foco (`tabIndex={-1}`), para que lectores de pantalla
-la anuncien. Una referencia marca que ya se hizo: «Actualizar» o la recarga cada decisión no vuelven a
-mover la pantalla. La tarjeta lleva la clase `resaltada` (borde y fondo con las variables del tema; sin
+la anuncien. El efecto depende solo de `resaltada` y la tarjeta sigue montada entre cargas: «Actualizar»
+o recargar la lista tras una decisión no vuelven a mover la pantalla. La tarjeta lleva la clase `resaltada` (borde y fondo con las variables del tema; sin
 depender solo del color: también el rótulo «Es la del aviso»). Respeta `prefers-reduced-motion` (sin
 desplazamiento suave).
 - `cerrada` (E4): un `<p className="aviso" role="status">` sobre la bandeja con su estado, la hora y

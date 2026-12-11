@@ -42,7 +42,7 @@
   proyecto.
 
 ## Documentación
-- [ ] **T8** Documentar: `.claude/context.md` (§1 módulo 5: «aviso con enlace a la solicitud»),
+- [x] **T8** Documentar: `.claude/context.md` (§1 módulo 5: «aviso con enlace a la solicitud»),
   README (la clave `url_dashboard` y la nota de `max_largo` y de la ruta base), una nota en
   SPEC-0006 (E13 y D-03 apuntan a SPEC-0018), `docs/specs/hoja-de-ruta.md` y `.claude/PROGRESS.md`.
   Depende de T1–T7.

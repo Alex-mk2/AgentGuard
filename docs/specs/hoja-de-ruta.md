@@ -38,7 +38,7 @@ opcional y explícita, porque envía a un tercero el contenido que leyó el agen
 |---|---|---|
 | Sandbox de ejecución de código | Ejecutar código del agente en un servicio aparte, sin el socket de Docker en AgentGuard. Grande y de riesgo alto. | SPEC-0005 D-03 |
 | **[SPEC-0017 — Sesiones de contención en Postgres](0017-sesiones-postgres/spec.md)** · implementada, falta la validación manual | Que un reinicio no limpie sesiones contaminadas: hoy la implícita y la de un cliente MCP que reinicializa empiezan limpias. | SPEC-0005 RF-04 |
-| **[SPEC-0018 — Aprobar con un clic desde la notificación](0018-aprobar-con-un-clic/spec.md)** · en curso (borrador) | Callback firmado desde el canal de aviso. Conviene después de la identidad (3). | SPEC-0006 (fuera de alcance) |
+| **[SPEC-0018 — Aprobar con un clic desde la notificación](0018-aprobar-con-un-clic/spec.md)** · implementada, falta la validación manual | El aviso lleva un enlace que abre la solicitud lista para decidir. Aprobar desde el propio enlace se descartó (D-01): sería una credencial que circula por el canal. | SPEC-0006 (fuera de alcance) |
 | CD | Despliegue automático desde `main`, cuando el flujo de CI esté internalizado. | Fundación |
 | **[SPEC-0016 — TLS mutuo entre `app` y el broker](0016-canal-tls/spec.md)** · hecha (PR #43), validada a mano el 2026-12-11 | Que el token de servicio no viaje en claro dentro de la red interna y que el broker pueda vivir en otra máquina. Incluye la gestión de certificados (CA propia, rotación). | SPEC-0010 D-03 |
 | Credenciales dinámicas por petición | Que el broker pida al gestor una credencial distinta por acción (GitHub App, motores de bases), con vencimiento propio. Necesita un destino concreto. | SPEC-0011 D-02 |
