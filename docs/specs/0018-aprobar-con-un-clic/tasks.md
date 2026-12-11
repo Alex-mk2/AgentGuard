@@ -6,7 +6,7 @@
 > archivo van en secuencia.
 
 ## H1 — Del aviso a la solicitud (backend)
-- [ ] **T1** `app/aprobacion/config.py`: `url_dashboard` opcional en `ConfiguracionAprobacion`, con su
+- [x] **T1** `app/aprobacion/config.py`: `url_dashboard` opcional en `ConfiguracionAprobacion`, con su
   validación propia (https cualquiera; http solo `localhost`, IP privada o nombre sin puntos; sin
   usuario, query ni fragmento; ASCII imprimible sin espacios, hasta 200; sin barra final; errores
   que no repiten el valor). (RF-01, P-02)
