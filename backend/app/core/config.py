@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     # SPEC-0010: URL del broker aparte (`http://broker:8001`). Vacía = modo integrado (D-02): los
     # secretos viven en este proceso, como antes.
     secretos_broker_url: str = ""
+    # SPEC-0016: con una URL `https`, las tres rutas del TLS mutuo (la CA del canal y el certificado
+    # y la clave de cliente de este proceso). Vacías = no definidas.
+    secretos_broker_ca: str = ""
+    secretos_broker_cert: str = ""
+    secretos_broker_clave: str = ""
 
     # Control de egresos (SPEC-0004). Sin archivo, toda salida de red está bloqueada (D-01).
     egresos_config: Path | None = None

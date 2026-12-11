@@ -221,7 +221,7 @@ def test_spec0010_e6_broker_caido_503_sin_la_url(
         estado = cliente.get(ESTADO, headers=APROBADOR)
     assert accion.status_code == 503
     assert accion.json() == {"detail": "Secret Broker no disponible"}
-    assert "broker.prueba" not in accion.text
+    assert "broker-prueba" not in accion.text
     assert triada.status_code == 200  # el resto sigue
     assert vivo.status_code == 200  # E7: /health no consulta al broker
     assert dependencias.status_code == 503

@@ -29,13 +29,13 @@
   `broker → pki` y que `pki` no importa módulos (P-01). Depende de T4.
 
 ## El canal desde `app` (H1, H4)
-- [ ] **T7** `app/egresos/interno.py`: `ClienteInterno` acepta un `SSLContext`; `CanalCaido`
+- [x] **T7** `app/egresos/interno.py`: `ClienteInterno` acepta un `SSLContext`; `CanalCaido`
   distingue certificado de conexión, sin más datos; función de la regla de URL del broker, aparte
   de `validar_url` para no cambiar Vault ni el modelo (P-07).
   `tests/test_spec0016_url.py` con `fd00::1`, `2130706433`, FQDN, loopback y etiqueta. (E9, RF-08)
-- [ ] **T8** Pruebas existentes que usan `http://broker.prueba:8001` (`tests/broker_util.py`,
+- [x] **T8** Pruebas existentes que usan `http://broker.prueba:8001` (`tests/broker_util.py`,
   `test_spec0015_broker.py`) pasan a un nombre sin puntos (cambio intencional). Depende de T7.
-- [ ] **T9** `app/core/config.py` (`secretos_broker_ca`, `_cert`, `_clave`), `app/secretos/remoto.py`
+- [x] **T9** `app/core/config.py` (`secretos_broker_ca`, `_cert`, `_clave`), `app/secretos/remoto.py`
   (`crear_ejecutor_remoto`: configuración completa o nada, `http` con variables TLS es inválido) y
   `app/main.py` (se las pasa). `tests/test_spec0016_principal.py`: cada caso a medias da `503` con
   el motivo en `/estado`, sin rutas; nunca cae a `http`. (P-06, RF-02) Depende de T4, T7, T8.

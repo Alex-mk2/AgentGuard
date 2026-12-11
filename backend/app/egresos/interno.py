@@ -11,12 +11,17 @@ de 1 MB va en base64) y errores que nunca llevan la URL (`CanalCaido` no trae de
 SPEC-0011 P-02: el mismo canal llega al gestor de secretos (Vault u OpenBao), con su propio tope,
 cabeceras por petición (el token del gestor cambia al renovarse), `https` obligatorio salvo hacia
 `localhost` o con permiso explícito, y una CA propia opcional.
+
+SPEC-0016: hacia el broker va con TLS mutuo (el `SSLContext` lo arma quien llama, con `app.pki`) y
+en claro solo hacia `localhost` o un servicio sin puntos.
 """
 
+import ipaddress
 import json
+import re
 import ssl
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 import httpx
@@ -33,7 +38,13 @@ TransporteInterno = httpx.AsyncBaseTransport
 
 
 class CanalCaido(Exception):
-    """El broker no respondió, tardó demasiado o respondió algo que no es JSON. Sin la URL."""
+    """El broker no respondió, tardó demasiado o respondió algo que no es JSON. Sin la URL.
+
+    `motivo` distingue un fallo de certificado (SPEC-0016) de lo demás, sin más datos."""
+
+    def __init__(self, motivo: Literal["conexion", "certificado"] = "conexion") -> None:
+        super().__init__()  # sin texto: nada que pueda acabar en un log
+        self.motivo = motivo
 
 
 class UrlInvalida(ValueError):
@@ -84,6 +95,31 @@ def validar_url(
     return url.rstrip("/")
 
 
+# SPEC-0016 P-07: una etiqueta de servicio (compose). Empieza con letra, así no pasa una IP escrita
+# como número.
+_ETIQUETA = re.compile(r"^[a-z][a-z0-9_-]{0,62}$")
+
+
+def validar_url_broker(url: str) -> str:
+    """SPEC-0016 E9, RF-08: como `validar_url`, pero `http` solo hacia `localhost`, una IP de
+    loopback o un nombre sin puntos. Solo para el broker: Vault y el modelo tienen sus reglas."""
+    limpia = validar_url(url)
+    partes = urlsplit(limpia)
+    if partes.scheme == "https":
+        return limpia
+    host = partes.hostname or ""
+    try:
+        local = ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        local = _ETIQUETA.match(host) is not None
+    if not local:
+        raise UrlInvalida(
+            "SECRETOS_BROKER_URL inválida: http solo hacia localhost o un servicio sin puntos; "
+            "usa https"
+        )
+    return limpia
+
+
 class ClienteInterno:
     """Con `token`, el `Authorization: Bearer` del broker. `url` ya validada por el llamador si
     pasa `validada=True` (el gestor la valida con sus propias reglas)."""
@@ -97,6 +133,7 @@ class ClienteInterno:
         max_bytes: int = MAX_BYTES,
         ca: str | None = None,
         validada: bool = False,
+        contexto: ssl.SSLContext | None = None,
     ) -> None:
         cabeceras = {"User-Agent": f"AgentGuard/{VERSION}"}
         if token is not None:
@@ -107,7 +144,7 @@ class ClienteInterno:
             transport=transporte,
             follow_redirects=False,
             trust_env=False,
-            verify=ssl.create_default_context(cafile=ca) if ca is not None else True,
+            verify=contexto or (ssl.create_default_context(cafile=ca) if ca is not None else True),
             headers=cabeceras,
         )
 
@@ -130,8 +167,8 @@ class ClienteInterno:
                         raise CanalCaido()
                 estado = respuesta.status_code
                 cabeceras = {k.lower(): v for k, v in respuesta.headers.items()}
-        except httpx.HTTPError:
-            raise CanalCaido() from None
+        except httpx.HTTPError as error:
+            raise CanalCaido("certificado" if _es_de_certificado(error) else "conexion") from None
         try:
             contenido = json.loads(datos) if datos else None
         except ValueError:
@@ -143,3 +180,15 @@ class ClienteInterno:
 
     def __repr__(self) -> str:
         return "ClienteInterno()"
+
+
+def _es_de_certificado(error: BaseException) -> bool:
+    """httpx envuelve el error de `ssl` en el suyo: se busca en la cadena de causas."""
+    actual: BaseException | None = error
+    for _ in range(10):
+        if actual is None:
+            return False
+        if isinstance(actual, ssl.SSLError):
+            return True
+        actual = actual.__cause__ or actual.__context__
+    return False
