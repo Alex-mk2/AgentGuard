@@ -88,7 +88,7 @@
   hoja de ruta y `.claude/PROGRESS.md`. Depende de T18, T19.
 
 ## Validación
-- [ ] **T21** Las 5 capas en local: ruff, mypy (`--platform linux`), pip-audit, bandit, pytest
+- [x] **T21** Las 5 capas en local: ruff, mypy (`--platform linux`), pip-audit, bandit, pytest
   completo, integración, `npm test` y los dos builds, Trivy, `verificar.sh` con y sin
   `aprobadores.yml`, gitleaks.
 - [x] **T22** Latencia p50 de una acción en la red aislada con y sin TLS: menos de 5 ms de
