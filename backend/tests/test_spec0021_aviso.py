@@ -1,10 +1,12 @@
 """SPEC-0021: el aviso de una solicitud trae un enlace a ella (sin red ni base)."""
 
 import json
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
 from app.aprobacion import Motivo, Pendiente, Puerta
 from app.aprobacion.config import (
@@ -13,8 +15,20 @@ from app.aprobacion.config import (
     cargar_configuracion,
 )
 from app.aprobacion.modelos import Solicitud
+from app.core.config import Settings
 from app.inyeccion import Sesion
+from app.main import crear_app
 from tests.dobles.aprobaciones import AlmacenMemoria
+from tests.dobles.dependencias import DobleDependencia
+from tests.identidad_util import identidad_de_prueba
+from tests.secretos_util import ApiFalsa
+from tests.test_spec0006_api import (
+    ISSUE,
+    PARAMETROS_ISSUE,
+    armar,
+    contaminada,
+    esperar_tareas,
+)
 
 
 class Reloj:
@@ -215,3 +229,56 @@ async def test_spec0021_rf05_el_estado_dice_si_hay_enlace_pero_no_la_direccion(
     estado = await puerta.estado()
     assert estado["enlace_aviso"] is activo
     assert "ag.ejemplo.com" not in json.dumps(estado)
+
+
+# --- API de punta a punta y la ruta con query
+
+
+@pytest.mark.usefixtures("modo_broker")
+def test_spec0021_e1_un_202_real_avisa_con_el_enlace_de_esa_solicitud(
+    settings_prueba: Settings, postgres: DobleDependencia, tmp_path: Path
+) -> None:
+    api = ApiFalsa()
+    with armar(
+        settings_prueba,
+        postgres,
+        tmp_path,
+        api,
+        aprobacion={"notificar": "aviso.enviar", "url_dashboard": "https://ag.ejemplo.com"},
+        almacen=AlmacenMemoria(),
+    ) as cliente:
+        sesion = contaminada(cliente, api)
+        respuesta = cliente.post(ISSUE, json=PARAMETROS_ISSUE, headers=sesion)
+        assert respuesta.status_code == 202
+        id_solicitud = respuesta.json()["aprobacion"]["id"]
+        esperar_tareas(cliente)
+        avisos = [p for p in api.recibidas if p.url.path == "/aviso"]
+        assert len(avisos) == 1
+        texto = json.loads(avisos[0].content)["texto"]
+        assert texto.endswith(
+            f" Ábrela: https://ag.ejemplo.com/modulos/aprobacion?solicitud={id_solicitud[:8]}"
+        )
+        assert id_solicitud not in texto
+
+
+@pytest.fixture
+def cliente_web(
+    settings_prueba: Settings, postgres: DobleDependencia, tmp_path: Path
+) -> Iterator[TestClient]:
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<!doctype html><title>AgentGuard</title>", encoding="utf-8")
+    settings = settings_prueba.model_copy(update={"frontend_dist": dist})
+    with TestClient(
+        crear_app(settings, [postgres], identidad=identidad_de_prueba()),
+        raise_server_exceptions=False,
+    ) as cliente:
+        yield cliente
+
+
+def test_spec0021_e6_el_enlace_carga_la_misma_pagina_de_siempre(cliente_web: TestClient) -> None:
+    """Una vista previa del enlace (un GET) recibe el `index.html` de toda ruta: sin datos."""
+    sin_query = cliente_web.get("/modulos/aprobacion")
+    con_query = cliente_web.get("/modulos/aprobacion?solicitud=ab12CD34")
+    assert con_query.status_code == 200 and con_query.text == sin_query.text
+    assert "ab12CD34" not in con_query.text
