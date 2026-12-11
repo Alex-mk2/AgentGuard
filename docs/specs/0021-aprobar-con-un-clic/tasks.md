@@ -33,7 +33,7 @@
   Prueba: `aprobacion.test.ts` (`node --test`): sin parámetro, válido, largo de más o de menos, fuera
   del patrón, repetido, mayúsculas y minúsculas distintas; los cuatro resultados de la búsqueda
   (incluida la lista vacía); el texto de cada caso no contiene el valor recibido.
-- [ ] **T7** `frontend/src/paginas/Aprobacion.tsx` y `estilos.css`: leer el prefijo al montar, derivar
+- [x] **T7** `frontend/src/paginas/Aprobacion.tsx` y `estilos.css`: leer el prefijo al montar, derivar
   el resultado en cada render, resaltar la tarjeta (`resaltada` y el rótulo «Es la del aviso»),
   desplazar y enfocar una sola vez tras la primera carga (sin movimiento suave con
   `prefers-reduced-motion`), aviso de cerrada con estado, hora y quién decidió, avisos de ambigua e
