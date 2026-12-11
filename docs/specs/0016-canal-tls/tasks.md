@@ -93,9 +93,11 @@
   `aprobadores.yml`, gitleaks.
 - [x] **T22** Latencia p50 de una acción en la red aislada con y sin TLS: menos de 5 ms de
   diferencia. (CE-4) Depende de T18.
-- [ ] **T23** **Con Alex:** levantar con el override de ejemplo, ver la ficha del canal en
+- [x] **T23** **Con Alex:** levantar con el override de ejemplo, ver la ficha del canal en
   `/modulos/secretos`, rotar el certificado del broker con una solicitud pendiente y firmarla
-  después sin reiniciar.
+  después sin reiniciar. Hecha el 2026-12-11 con las líneas de TLS del ejemplo en el override local:
+  el broker pasó a servir el certificado nuevo sin reiniciar ningún contenedor, la solicitud
+  pendiente se firmó y aprobó después, y la acción salió con su boleto.
 
 ## Análisis
 - **Ruta crítica:** T1 → T3 → T4 → T10 → T11 → T13 → T17 → T18 → T21.
