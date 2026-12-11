@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { enviar, obtener } from "../api/cliente.ts";
 import { Actualizar, Cifras, Esqueleto, Ficha, TituloPagina, Vacio } from "../componentes.tsx";
@@ -13,17 +13,20 @@ import {
   interpretarDecision,
   interpretarEstado,
   interpretarSolicitudes,
+  leerEnlace,
   MAX_NOTA,
   nombreEstado,
   nombreMotivo,
   parametrosVisibles,
   pendientes,
   pideFirma,
+  resolverEnlace,
   resumenBandeja,
+  textoCerrada,
   tiempoRestante,
   tonoEstado,
 } from "../aprobacion.ts";
-import type { Decision, EstadoAprobacion, Solicitud } from "../aprobacion.ts";
+import type { Decision, EstadoAprobacion, ResultadoEnlace, Solicitud } from "../aprobacion.ts";
 import { puedeDecidir } from "../identidad.ts";
 import type { Persona } from "../identidad.ts";
 import { nombreRegla } from "../inyeccion.ts";
@@ -31,8 +34,13 @@ import { interpretarEstado as interpretarBroker, paginaDeFirma, verificacionDe }
 import type { EstadoVerificacion } from "../secretos.ts";
 import { TuPasskey } from "./TuPasskey.tsx";
 
-/** Bandeja de aprobación humana (SPEC-0006 E5–E7, E15). Carga con la sesión de la persona (SPEC-0009). */
+/** Bandeja de aprobación humana (SPEC-0006 E5–E7, E15). Carga con la sesión de la persona (SPEC-0009).
+ *
+ * SPEC-0018: el aviso trae `?solicitud=<prefijo>`. Se lee una vez al montar y se resuelve en cada render
+ * contra la lista, así tras decidir la tarjeta pasa sola a «ya no está pendiente». Abrir el enlace no
+ * decide nada: la decisión sigue siendo un botón de la tarjeta. */
 export function Aprobacion({ persona }: { persona: Persona }) {
+  const [enlace] = useState(() => leerEnlace(window.location.search));
   const [solicitudes, setSolicitudes] = useState<Solicitud[] | null>(null);
   const [estado, setEstado] = useState<EstadoAprobacion | null>(null);
   const [verificacion, setVerificacion] = useState<EstadoVerificacion | null>(null);
@@ -70,6 +78,7 @@ export function Aprobacion({ persona }: { persona: Persona }) {
   }
 
   const puerta = solicitudes ? estadoPuerta(estado) : null;
+  const delEnlace = solicitudes ? resolverEnlace(enlace, solicitudes) : null;
 
   return (
     <>
@@ -109,6 +118,7 @@ export function Aprobacion({ persona }: { persona: Persona }) {
           pagina={paginaDeFirma(verificacion)}
           decidir={decidir}
           decide={puedeDecidir(persona)}
+          delEnlace={delEnlace}
         />
       ) : consultando ? (
         <Esqueleto filas={4} />
@@ -131,9 +141,10 @@ interface PropsBandeja {
   pagina: string | null; // SPEC-0015: el origen de la página de firma del broker
   decidir: (id: string, decision: Decision, nota: string) => Promise<string | null>;
   decide: boolean;
+  delEnlace: ResultadoEnlace | null; // SPEC-0018
 }
 
-function Bandeja({ solicitudes, estado, pagina, decidir, decide }: PropsBandeja) {
+function Bandeja({ solicitudes, estado, pagina, decidir, decide, delEnlace }: PropsBandeja) {
   const abiertas = pendientes(solicitudes);
   const cerradas = decididas(solicitudes);
   return (
@@ -146,6 +157,17 @@ function Bandeja({ solicitudes, estado, pagina, decidir, decide }: PropsBandeja)
         </p>
       ))}
 
+      {delEnlace?.tipo === "aviso" && (
+        <p className="aviso" role="status">
+          {delEnlace.texto}
+        </p>
+      )}
+      {delEnlace?.tipo === "cerrada" && (
+        <p className="aviso" role="status">
+          {textoCerrada(delEnlace.solicitud)}
+        </p>
+      )}
+
       <div className="seccion-cabecera">
         <h2 role="status">{resumenBandeja(solicitudes)}</h2>
         {estado && (
@@ -155,6 +177,7 @@ function Bandeja({ solicitudes, estado, pagina, decidir, decide }: PropsBandeja)
             {estado.notificar ? (
               <>
                 avisos por <code>{estado.notificar}</code>
+                {estado.enlace_aviso === true && " con enlace a la solicitud"}
               </>
             ) : (
               "sin aviso por webhook"
@@ -165,7 +188,14 @@ function Bandeja({ solicitudes, estado, pagina, decidir, decide }: PropsBandeja)
 
       {abiertas.length > 0 ? (
         abiertas.map((solicitud) => (
-          <TarjetaPendiente key={solicitud.id} solicitud={solicitud} pagina={pagina} decidir={decidir} decide={decide} />
+          <TarjetaPendiente
+            key={solicitud.id}
+            solicitud={solicitud}
+            pagina={pagina}
+            decidir={decidir}
+            decide={decide}
+            resaltada={delEnlace?.tipo === "pendiente" && delEnlace.id === solicitud.id}
+          />
         ))
       ) : (
         <Vacio icono="escudo" titulo="Nada espera tu decisión">
@@ -219,12 +249,24 @@ function TarjetaPendiente({
   pagina,
   decidir,
   decide,
+  resaltada,
 }: {
   solicitud: Solicitud;
   pagina: string | null;
   decidir: PropsBandeja["decidir"];
   decide: boolean;
+  resaltada: boolean;
 }) {
+  // SPEC-0018 E3: la del aviso se lleva a la vista y recibe el foco al aparecer (los lectores de pantalla
+  // la anuncian). Una recarga de la lista no la vuelve a mover: la tarjeta sigue montada.
+  const tarjeta = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!resaltada || tarjeta.current === null) return;
+    const sinMovimiento = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    tarjeta.current.scrollIntoView({ block: "center", behavior: sinMovimiento ? "auto" : "smooth" });
+    tarjeta.current.focus({ preventScroll: true });
+  }, [resaltada]);
+
   const [nota, setNota] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -245,7 +287,12 @@ function TarjetaPendiente({
   }
 
   return (
-    <section className="tarjeta pendiente" aria-label={`Solicitud de ${solicitud.agente}`}>
+    <section
+      ref={tarjeta}
+      className={`tarjeta pendiente${resaltada ? " resaltada" : ""}`}
+      aria-label={`Solicitud de ${solicitud.agente}`}
+      tabIndex={resaltada ? -1 : undefined}
+    >
       <div className="pendiente-cabecera">
         <h3>
           <span className="agente">{solicitud.agente}</span>
@@ -256,6 +303,7 @@ function TarjetaPendiente({
       </div>
 
       <p className="fichas">
+        {resaltada && <Ficha tono="marca">Es la del aviso</Ficha>}
         <Ficha tono="alerta">{nombreMotivo(solicitud)}</Ficha>
         <Ficha tono="neutro">
           sesión <span className="mono">{solicitud.sesion}</span>

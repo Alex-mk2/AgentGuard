@@ -813,6 +813,14 @@ button.principal:hover:not(:disabled) {
   border-left: 3px solid var(--alerta);
 }
 
+/* SPEC-0018: la solicitud a la que llevó el enlace del aviso. Además del color lleva un rótulo. */
+.pendiente.resaltada {
+  border-left-color: var(--marca);
+  background: var(--marca-suave);
+  box-shadow: 0 0 0 1px var(--marca);
+  scroll-margin: 1rem;
+}
+
 .pendiente-cabecera {
   display: flex;
   flex-wrap: wrap;
