@@ -5,6 +5,7 @@ descarta. Por eso la contaminación no se limpia desde el agente, y un id que no
 (vencido, de otro agente o perdido en un reinicio) **falla cerrado** en vez de caer en otra sesión.
 """
 
+import hashlib
 import logging
 import re
 import secrets
@@ -49,6 +50,16 @@ class Sesion:
     # Señales de inyección vistas en la sesión (regla → conteo). Las muestra la aprobación
     # humana para explicar por qué se pide (SPEC-0006 E5); nunca el contenido.
     senales: Counter[str] = field(default_factory=Counter)
+    # Versión de MCP negociada: una sesión MCP es una de contención con esta marca (SPEC-0017 P-07).
+    version_mcp: str | None = None
+    # Lo que ata un boleto de aprobación a esta sesión (SPEC-0006 E8). Lleva la hora de creación
+    # porque la implícita reusa su id al vencer: un boleto de la anterior no sirve en la nueva.
+    huella: bytes = b""
+
+    def __post_init__(self) -> None:
+        if not self.huella:
+            texto = f"{self.id}\n{self.creada.isoformat()}"
+            self.huella = hashlib.sha256(texto.encode("utf-8")).digest()
 
     @property
     def contaminada(self) -> bool:
@@ -77,7 +88,11 @@ class Sesiones:
         self.al_retirar: list[Callable[[Sesion], None]] = []
 
     async def abrir(
-        self, agente: str, acciones: frozenset[str] | None, hosts: tuple[str, ...] | None
+        self,
+        agente: str,
+        acciones: frozenset[str] | None,
+        hosts: tuple[str, ...] | None,
+        version_mcp: str | None = None,
     ) -> Sesion:
         self._barrer()
         if len(self._explicitas) >= self.max_total or (
@@ -85,7 +100,9 @@ class Sesiones:
         ):
             raise DemasiadasSesiones
         id_sesion = secrets.token_urlsafe(24)
-        sesion = Sesion(id_sesion, agente, False, acciones, hosts, self.reloj())
+        sesion = Sesion(
+            id_sesion, agente, False, acciones, hosts, self.reloj(), version_mcp=version_mcp
+        )
         self._explicitas[id_sesion] = sesion
         return sesion
 

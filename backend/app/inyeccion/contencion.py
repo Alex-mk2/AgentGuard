@@ -81,7 +81,11 @@ class Contencion:
             raise SESION_DESCONOCIDA from None
 
     async def abrir(
-        self, agente: Agente, acciones: Sequence[str] | None, hosts: Sequence[str] | None
+        self,
+        agente: Agente,
+        acciones: Sequence[str] | None,
+        hosts: Sequence[str] | None,
+        version_mcp: str | None = None,
     ) -> Sesion:
         if acciones is not None and not set(acciones) <= set(agente.acciones):
             raise Contenida(403, "La sesión pide acciones que el agente no tiene")
@@ -92,6 +96,7 @@ class Contencion:
                 agente.id,
                 None if acciones is None else frozenset(acciones),
                 None if hosts is None else tuple(dict.fromkeys(hosts)),
+                version_mcp,
             )
         except DemasiadasSesiones:
             self._auditar(agente.id, None, "429-sesiones")

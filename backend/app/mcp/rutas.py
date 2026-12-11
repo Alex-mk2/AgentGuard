@@ -147,4 +147,4 @@ async def cerrar(
 @router.get("/estado", responses={401: {}})
 async def estado(request: Request, _: Annotated[Persona, Depends(lector)]) -> JSONResponse:
     """E18, para una persona con sesión (SPEC-0009)."""
-    return JSONResponse(content=_servidor(request).estado())
+    return JSONResponse(content=await _servidor(request).estado())

@@ -13,9 +13,9 @@
   `contencion.py` y `rutas.py`; `await` en `app/secretos/broker.py` y `rutas.py`,
   `app/egresos/web.py` y `app/mcp/servidor.py` y `rutas.py`. Se ajustan
   `test_spec0005_sesiones.py`, `test_spec0006_base.py`, `test_spec0013_*` y `test_spec0003_config.py`.
-- [ ] **T3** MCP sin diccionario propio: la versión negociada pasa a `Sesion.version_mcp`; el estado
+- [x] **T3** MCP sin diccionario propio: la versión negociada pasa a `Sesion.version_mcp`; el estado
   de MCP cuenta desde las sesiones. (P-07) Depende de T2.
-- [ ] **T4** `Sesion.huella` como campo; `app/aprobacion/huella.py` la lee. Prueba de que el valor
+- [x] **T4** `Sesion.huella` como campo; `app/aprobacion/huella.py` la lee. Prueba de que el valor
   no cambia respecto de hoy. (P-03) Depende de T2.
 
 ## Almacén (nada lo usa todavía)

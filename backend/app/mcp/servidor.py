@@ -8,7 +8,6 @@ Una sesión MCP es una sesión de contención (D-02) y el boleto se busca por hu
 import json
 import logging
 from collections import Counter
-from dataclasses import dataclass
 from typing import Any
 
 from app.agentes import Agente, RegistroAgentes
@@ -48,12 +47,6 @@ class NoDisponible(Exception):
     """Sin Secret Broker no hay agentes ni herramientas (RF-03): `503`."""
 
 
-@dataclass(frozen=True)
-class SesionMcp:
-    agente: str
-    version: str
-
-
 class ServidorMcp:
     def __init__(
         self,
@@ -66,10 +59,7 @@ class ServidorMcp:
         self.broker, self.egreso_web = broker, egreso_web
         self.contencion, self.registro = contencion, registro
         self.origenes = frozenset(origenes or ())
-        self.sesiones: dict[str, SesionMcp] = {}
         self.llamadas: Counter[str] = Counter()
-        # Cerrar o vencer la sesión de contención cierra la sesión MCP (E17).
-        contencion.al_cerrar(self._olvidar)
 
     # --- transporte
 
@@ -81,15 +71,15 @@ class ServidorMcp:
         """El token de administración no es un agente: `None` (E2)."""
         return self.registro.identificar(token)
 
-    async def sesion(self, agente: Agente, id_sesion: str) -> SesionMcp:
-        actual = self.sesiones.get(id_sesion)
-        if actual is None or actual.agente != agente.id:
-            raise SesionMcpDesconocida
+    async def sesion(self, agente: Agente, id_sesion: str) -> Sesion:
+        """Una sesión de contención del agente con la marca de MCP (SPEC-0017 P-07). Vencida,
+        cerrada, de otro agente o abierta fuera de `initialize`: desconocida."""
         try:
-            await self.contencion.sesion(agente, id_sesion)  # vencida → desconocida
+            actual = await self.contencion.sesion(agente, id_sesion)
         except Contenida:
-            self.sesiones.pop(id_sesion, None)
             raise SesionMcpDesconocida from None
+        if actual.version_mcp is None:
+            raise SesionMcpDesconocida
         return actual
 
     # --- métodos
@@ -100,8 +90,7 @@ class ServidorMcp:
         if self.broker.config is None:
             raise NoDisponible
         negociada = negociar(peticion.params.get("protocolVersion"))
-        sesion = await self.contencion.abrir(agente, None, None)
-        self.sesiones[sesion.id] = SesionMcp(agente.id, negociada)
+        sesion = await self.contencion.abrir(agente, None, None, negociada)
         _auditar(agente.id, sesion.id, "initialize", "ok")
         return {
             "protocolVersion": negociada,
@@ -124,16 +113,18 @@ class ServidorMcp:
 
     async def cerrar(self, agente: Agente, id_sesion: str) -> bool:
         """E17: cierra la sesión de contención, que cancela sus solicitudes pendientes."""
-        if id_sesion not in self.sesiones or self.sesiones[id_sesion].agente != agente.id:
+        try:
+            await self.sesion(agente, id_sesion)
+        except SesionMcpDesconocida:
             return False
         cerrada = await self.contencion.cerrar(id_sesion, agente)
-        self.sesiones.pop(id_sesion, None)
         _auditar(agente.id, id_sesion, "cerrar", "ok" if cerrada else "no-estaba")
         return cerrada
 
-    def estado(self) -> dict[str, Any]:
+    async def estado(self) -> dict[str, Any]:
         """E18: nunca ids de sesión ni argumentos."""
-        por_agente = Counter(sesion.agente for sesion in self.sesiones.values())
+        activas = await self.contencion.sesiones.activas()
+        por_agente = Counter(s.agente for s in activas if s.version_mcp is not None)
         return {
             "activo": self.broker.config is not None,
             "versiones": list(VERSIONES),
@@ -206,9 +197,6 @@ class ServidorMcp:
         self.llamadas[resultado.split("-")[0]] += 1
         _auditar(agente.id, id_sesion, "tools/call", resultado, herramienta=herramienta)
         return contenido
-
-    def _olvidar(self, sesion: Sesion) -> None:
-        self.sesiones.pop(sesion.id, None)
 
 
 def _auditar(agente: str, id_sesion: str, metodo: str, resultado: str, **extra: str) -> None:
