@@ -5,26 +5,26 @@
 > `backend/`.
 
 ## Certificados y contextos TLS (`app/pki`, sin dependencias de otros módulos)
-- [ ] **T1** `app/pki/emitir.py`: CA EC P-256 (5 años, `pathlen:0`) y certificados de servidor y de
+- [x] **T1** `app/pki/emitir.py`: CA EC P-256 (5 años, `pathlen:0`) y certificados de servidor y de
   cliente (90 días), con las extensiones que pide `VERIFY_X509_STRICT` (SKI, AKI, `KeyUsage`) y su
   uso extendido. Valida nombres DNS e IP sin reflejar el valor. Reutiliza la CA que haya. Archivo
   nuevo `0600`; existente, sobrescrito en el mismo archivo sin cambiar permisos (P-08).
   `tests/test_spec0016_emitir.py`. (E4, RF-05)
-- [ ] **T2** `app/pki/__main__.py`: `emitir --salida --nombre --dias --solo`, árbol `ca/`,
+- [x] **T2** `app/pki/__main__.py`: `emitir --salida --nombre --dias --solo`, árbol `ca/`,
   `broker/`, `app/`. No imprime claves ni contenido. Pruebas en el mismo archivo. Depende de T1.
-- [ ] **T3** `app/pki/contexto.py`: contexto rotativo (delega `wrap_bio`, revisa los archivos como
+- [x] **T3** `app/pki/contexto.py`: contexto rotativo (delega `wrap_bio`, revisa los archivos como
   mucho cada 30 s con reloj inyectable, solo asigna uno completo y vigente), `sslobject_class` que
   exige el uso extendido, TLS 1.2 mínimo, `VERIFY_X509_STRICT`, solo la CA dada. Tres formas:
   cliente de `app`, servidor del canal y servidor de la página. Errores que nombran la variable,
   nunca la ruta (P-02, P-03). Depende de T1.
-- [ ] **T4** `app/pki/estado.py` (vencimientos de cert y CA, aviso a 14 días, vencido, último error
+- [x] **T4** `app/pki/estado.py` (vencimientos de cert y CA, aviso a 14 días, vencido, último error
   de recarga) y `app/pki/__init__.py` con lo público. Depende de T3.
-- [ ] **T5** `tests/tls_util.py` (certificados de prueba y un servidor TLS en `127.0.0.1`) y
+- [x] **T5** `tests/tls_util.py` (certificados de prueba y un servidor TLS en `127.0.0.1`) y
   `tests/test_spec0016_contexto.py`: sin certificado, de otra CA, vencido, sin uso extendido, con
   el uso cambiado y nombre que no calza, **sin que se lea la petición**; rotación válida, a medio
   escribir, con clave que no calza y vencida; cambio de CA en vivo. (E1, E2, E7, CE-2) Depende de
   T4.
-- [ ] **T6** Arquitectura: `test_spec0014_firma.py` permite `cryptography` en `{firma, pki}`
+- [x] **T6** Arquitectura: `test_spec0014_firma.py` permite `cryptography` en `{firma, pki}`
   (cambio intencional, con comentario) y `test_spec0004_sistema.py` suma `secretos → pki`,
   `broker → pki` y que `pki` no importa módulos (P-01). Depende de T4.
 

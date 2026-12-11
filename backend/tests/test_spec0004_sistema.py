@@ -16,7 +16,9 @@ SPEC-0013 suma `opinion`: la usan `triada` e `inyeccion`, y ella no importa ning
 
 SPEC-0014 suma `firma`: la usan `aprobacion`, `secretos` y el broker, y ella no importa ningún
 módulo (P-01). SPEC-0015 saca las passkeys del dashboard: `identidad → {base, firma}` pasa a
-`identidad → {base}`."""
+`identidad → {base}`.
+
+SPEC-0016 suma `pki`: la usan `secretos` y el broker, y ella no importa ningún módulo (P-01)."""
 
 import ast
 from pathlib import Path
@@ -31,6 +33,7 @@ MODULOS = (
     "inyeccion",
     "mcp",
     "opinion",
+    "pki",
     "secretos",
     "triada",
 )
@@ -76,6 +79,7 @@ def test_spec0004_dependencias_en_un_sentido() -> None:
         "triada": {"agentes", "aprobacion", "egresos", "identidad", "inyeccion", "mcp", "secretos"},
         "opinion": set(MODULOS) - {"opinion"},
         "firma": set(MODULOS) - {"firma"},
+        "pki": set(MODULOS) - {"pki"},
     }
     infractores = []
     for modulo, vetados in prohibido.items():
