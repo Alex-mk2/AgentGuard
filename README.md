@@ -110,7 +110,7 @@ flowchart LR
 
 | Endpoint | Qué responde |
 |---|---|
-| `GET /api/v1/health` | `200` mientras el proceso viva, aunque la base esté caída (liveness). Con ella caída, la contención y las acciones responden `503`. |
+| `GET /api/v1/health` | `200` mientras el proceso viva, aunque la base esté caída (liveness). |
 | `GET /api/v1/health/dependencias` | `200` si PostgreSQL responde, `503` si no responde en 2 s (readiness). |
 | `GET /api/v1/version` | Versión de la app. |
 | `POST /api/v1/triada/analisis` | Reporte del Detector de la Tríada Letal. |
@@ -369,13 +369,10 @@ flowchart LR
   `X-AgentGuard-Sesion`; sin cabecera, el agente entero es una sola sesión. Un id desconocido,
   vencido o de otro agente responde `409`. Al abrirla puede acotarse a las acciones y hosts de la
   tarea.
-- **Las sesiones viven en Postgres** (SPEC-0017): un reinicio de AgentGuard no limpia una sesión
-  contaminada, sea la implícita, una explícita o la de un cliente MCP. La base guarda el SHA-256 del
-  id, nunca el id. Con la base caída, todo lo que pasa por la contención (acciones, egreso web,
-  inspección, abrir y cerrar sesiones, MCP) responde `503` y nada se ejecuta; si la base falla justo
-  *después* de enviar una acción, la respuesta no se entrega (`424`, ya se ejecutó: no la repitas
-  sin revisarlo). La implícita contaminada se limpia a propósito con el botón «Cerrar» de
-  `/modulos/inyeccion` (persona `aprobador`); las demás las cierra su runtime.
+- **Las sesiones viven en Postgres** (SPEC-0017): un reinicio no limpia una sesión contaminada
+  (implícita, explícita o MCP). Con la base caída, la contención responde `503` y nada se ejecuta; si
+  falla justo tras enviar una acción, la respuesta no se entrega (`424`). La implícita se limpia a
+  propósito con «Cerrar» en `/modulos/inyeccion` (persona `aprobador`).
 - **Inspección determinista**, sin IA ([ejemplo de configuración](config/inyeccion.ejemplo.json)):
   quita siempre los caracteres invisibles (incluido el texto escondido en etiquetas Unicode) y marca
   frases de secuestro, marcas de rol, llamadas a herramienta imitadas, imágenes que filtran datos por

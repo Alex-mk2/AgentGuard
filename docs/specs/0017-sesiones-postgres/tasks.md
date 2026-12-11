@@ -68,7 +68,7 @@
   RF-04 y SPEC-0007 RF-05. Depende de T11, T12.
 
 ## Validación
-- [ ] **T16** Las 5 capas en local. Depende de T13, T14, T15.
+- [x] **T16** Las 5 capas en local. Depende de T13, T14, T15.
 - [ ] **T17** Latencia p50 contra la de T1: menos de 5 ms más. (CE-3) Depende de T16.
 - [ ] **T18** **Con Alex:** contaminar una sesión, reiniciar el stack local, verla en
   `/modulos/inyeccion` y cerrarla desde ahí. Depende de T16.
