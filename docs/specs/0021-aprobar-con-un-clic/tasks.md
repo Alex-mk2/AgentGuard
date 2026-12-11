@@ -27,7 +27,7 @@
   ejemplo sigue en verde. Depende de T1.
 
 ## H1 — Del aviso a la solicitud (frontend)
-- [ ] **T6** `frontend/src/aprobacion.ts`: `leerEnlace(search)`, `buscarSolicitud(solicitudes,
+- [x] **T6** `frontend/src/aprobacion.ts`: `leerEnlace(search)`, `buscarSolicitud(solicitudes,
   prefijo)` (pendiente, cerrada, ambigua, ninguna) y los textos de cada caso sin eco del valor;
   `EstadoAprobacion.enlace_aviso?: boolean` aceptado por `esEstado`. (E3–E5, RF-04, P-03, P-04, P-06)
   Prueba: `aprobacion.test.ts` (`node --test`): sin parámetro, válido, largo de más o de menos, fuera
