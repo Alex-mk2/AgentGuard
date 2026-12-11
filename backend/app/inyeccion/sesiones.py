@@ -77,6 +77,13 @@ class Sesion:
         return self.id if self.implicita else f"{self.id[:8]}…"
 
 
+def renovar_desde(ahora: datetime, limite: datetime) -> datetime:
+    """Una lectura no escribe mientras `ultima` sea reciente: cada escritura espera el fsync de la
+    base y costaba más de lo que vale la precisión. Se renueva cuando pasó 1/30 del TTL (un minuto
+    con 30), así que una sesión vence hasta ese margen antes que «TTL desde el último uso»."""
+    return ahora - (ahora - limite) / 30
+
+
 class AlmacenSesiones(Protocol):
     """Dónde viven las sesiones (SPEC-0017). Todas las lecturas y escrituras son atómicas.
 
@@ -87,7 +94,8 @@ class AlmacenSesiones(Protocol):
     async def tocar(
         self, id_sesion: str, agente: str, ahora: datetime, limite: datetime
     ) -> Sesion | None:
-        """Renueva y devuelve la sesión del agente; `None` si no está, venció o es de otro."""
+        """Devuelve la sesión del agente y renueva su `ultima` si ya es vieja (`renovar_desde`);
+        `None` si no está, venció o es de otro."""
         ...
 
     async def crear(self, sesion: Sesion, ahora: datetime) -> Sesion:

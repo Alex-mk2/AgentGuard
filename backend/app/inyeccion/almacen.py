@@ -14,7 +14,7 @@ from datetime import datetime
 from typing import Any
 
 from app.base import ConexionPostgres
-from app.inyeccion.sesiones import Contaminacion, Sesion
+from app.inyeccion.sesiones import Contaminacion, Sesion, renovar_desde
 
 _COLUMNAS = (
     "huella, agente, implicita, corta, acciones, hosts, origen, contaminada_desde, senales,"
@@ -59,14 +59,24 @@ class AlmacenSesionesPostgres:
         self, id_sesion: str, agente: str, ahora: datetime, limite: datetime
     ) -> Sesion | None:
         fila = await self.base.fetchrow(
-            "UPDATE sesiones_contencion SET ultima = $3"  # nosec B608
-            f" WHERE clave = $1 AND agente = $2 AND ultima >= $4{_RETURNING}",
+            f"SELECT {_COLUMNAS}, ultima FROM sesiones_contencion"  # nosec B608
+            " WHERE clave = $1 AND agente = $2 AND ultima >= $3",
             clave(id_sesion),
             agente,
-            ahora,
             limite,
         )
-        return None if fila is None else _sesion(fila, id_sesion)
+        if fila is None:
+            return None
+        if fila["ultima"] < renovar_desde(ahora, limite):
+            renovadas = await self.base.execute(
+                "UPDATE sesiones_contencion SET ultima = $2 WHERE clave = $1 AND ultima >= $3",
+                clave(id_sesion),
+                ahora,
+                limite,
+            )
+            if _filas(renovadas) == 0:
+                return None  # la cerraron o venció entre la lectura y la renovación
+        return _sesion(fila, id_sesion)
 
     async def crear(self, sesion: Sesion, ahora: datetime) -> Sesion:
         contaminacion = sesion.contaminacion

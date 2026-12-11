@@ -222,3 +222,21 @@ async def test_spec0017_rf02_la_base_no_guarda_el_id_ni_contenido() -> None:
         assert bytes(columnas["clave"]) == clave(ID)
     finally:
         await conexion.cerrar()
+
+
+async def test_spec0017_ce3_una_lectura_reciente_no_escribe_y_una_vieja_renueva(
+    almacen: AlmacenSesiones,
+) -> None:
+    """Cada escritura espera el fsync de la base: `tocar` renueva solo pasado 1/30 del TTL."""
+    await almacen.crear(sesion(), AHORA)
+    pronto = AHORA + timedelta(seconds=30)  # menos de un minuto: no renueva
+    assert await almacen.tocar(ID, "soporte", pronto, pronto - TTL) is not None
+    # Sin renovación, a los 30 min y 30 s de la creación ya venció (con ella seguiría viva).
+    casi = AHORA + TTL + timedelta(seconds=30)
+    assert await almacen.tocar(ID, "soporte", casi, casi - TTL) is None
+
+    await almacen.crear(sesion(OTRO_ID), AHORA)
+    un_rato = AHORA + timedelta(minutes=2)  # más de un minuto: renueva
+    assert await almacen.tocar(OTRO_ID, "soporte", un_rato, un_rato - TTL) is not None
+    despues = AHORA + TTL + timedelta(seconds=30)
+    assert await almacen.tocar(OTRO_ID, "soporte", despues, despues - TTL) is not None

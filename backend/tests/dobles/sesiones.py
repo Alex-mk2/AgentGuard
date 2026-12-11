@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 
 from app.core.errores import ServicioNoDisponible
 from app.inyeccion.almacen import clave
-from app.inyeccion.sesiones import Contaminacion, Sesion
+from app.inyeccion.sesiones import Contaminacion, Sesion, renovar_desde
 
 
 class RelojFalso:
@@ -61,7 +61,8 @@ class AlmacenSesionesMemoria:
         fila = self.filas.get(clave(id_sesion))
         if fila is None or fila.sesion.agente != agente or fila.ultima < limite:
             return None
-        fila.ultima = ahora
+        if fila.ultima < renovar_desde(ahora, limite):
+            fila.ultima = ahora
         return _leer(fila, id_sesion)
 
     async def crear(self, sesion: Sesion, ahora: datetime) -> Sesion:
