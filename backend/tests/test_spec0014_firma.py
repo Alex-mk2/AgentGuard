@@ -253,13 +253,16 @@ def test_spec0014_asercion_es_la_forma_comun(es256: Autenticador) -> None:
 
 
 def test_spec0014_cryptography_solo_en_firma() -> None:
-    """P-09: la dependencia nueva la importa solo `app/firma` (como `httpx` en la salida)."""
+    """P-09: la dependencia nueva la importa solo `app/firma` (como `httpx` en la salida).
+
+    SPEC-0016 P-01 suma `app/pki`, que la usa para los certificados del canal (cambio
+    intencional)."""
     import ast
 
     app = Path(__file__).resolve().parents[1] / "app"
     infractores = []
     for archivo in app.rglob("*.py"):
-        if archivo.relative_to(app).parts[0] == "firma":
+        if archivo.relative_to(app).parts[0] in ("firma", "pki"):
             continue
         for nodo in ast.walk(ast.parse(archivo.read_text(encoding="utf-8"))):
             nombres = (

@@ -7,6 +7,9 @@
   respuestas web (E13, E13b).
 
 Si el broker no responde: `BrokerNoDisponible` o `ErrorExterno(503)`, sin su dirección (E6).
+
+SPEC-0016: con una URL `https` el canal va con TLS mutuo. La configuración va completa o no va:
+a medias, las acciones responden 503 y nunca se cae a `http`.
 """
 
 import base64
@@ -15,7 +18,9 @@ import logging
 import time
 from collections.abc import Mapping, Sequence
 from datetime import datetime
+from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from pydantic import ValidationError
 
@@ -29,11 +34,14 @@ from app.egresos import (
     TransporteInterno,
     UrlInvalida,
     Valor,
+    validar_url_broker,
 )
 from app.firma import EstadoVerificacion, instante
+from app.pki import ArchivoTls, ConfiguracionTlsInvalida, ContextoRotativo
 from app.secretos.canal import (
     PREFIJO,
     EstadoAnuncio,
+    EstadoCanal,
     InformeBroker,
     RespuestaEjecucion,
     RespuestaLimpieza,
@@ -61,15 +69,24 @@ NO_DISPONIBLE = "Secret Broker no disponible"
 CACHE_ESTADO_S = 30.0
 # Lo que tarda la acción, más el salto al broker.
 MARGEN_S = 5.0
+# SPEC-0016: sin detalles, que podrían describir el certificado del otro lado.
+ERROR_CERTIFICADO = "No se pudo verificar un certificado del canal con el broker"
 
 
 class EjecutorRemoto:
     remoto = True
     nombre = "broker"
 
-    def __init__(self, cliente: ClienteInterno | None, error: str | None = None) -> None:
-        """Sin cliente (URL o token inválidos), todo responde 503 y `error` va a `/estado`."""
-        self.cliente, self.error = cliente, error
+    def __init__(
+        self,
+        cliente: ClienteInterno | None,
+        error: str | None = None,
+        tls: ContextoRotativo | None = None,
+    ) -> None:
+        """Sin cliente (URL, token o TLS inválidos), todo responde 503 y `error` va a `/estado`.
+        `tls`: el de este proceso; `None` si el canal va en claro."""
+        self.cliente, self.error, self.tls = cliente, error, tls
+        self.fallo_certificado = False
         self._informe: InformeBroker | None = None
         self._vence = 0.0
 
@@ -84,11 +101,19 @@ class EjecutorRemoto:
         canal = self._canal()
         try:
             if timeout_s is None:
-                return await canal.pedir(metodo, ruta, cuerpo)
-            return await canal.pedir(metodo, ruta, cuerpo, timeout_s)
-        except CanalCaido:
-            logger.warning("El broker aparte no respondió")
+                respuesta = await canal.pedir(metodo, ruta, cuerpo)
+            else:
+                respuesta = await canal.pedir(metodo, ruta, cuerpo, timeout_s)
+        except CanalCaido as error:
+            self.fallo_certificado = error.motivo == "certificado"
+            logger.warning(
+                "El canal con el broker falló al verificar un certificado"
+                if self.fallo_certificado
+                else "El broker aparte no respondió"
+            )
             raise BrokerNoDisponible() from None
+        self.fallo_certificado = False
+        return respuesta
 
     async def informe(self, fresco: bool = False) -> InformeBroker:
         """`fresco`: sin la caché (la pantalla del Secret Broker, SPEC-0015 E11: los contadores de
@@ -185,6 +210,7 @@ class EjecutorRemoto:
                 "error": self.error,
                 "fuente": None,
                 "aprobacion": None,
+                "canal": None,
             }
         try:
             informe = await self.informe(fresco=True)
@@ -195,6 +221,7 @@ class EjecutorRemoto:
                 "error": NO_DISPONIBLE,
                 "fuente": None,
                 "aprobacion": None,
+                "canal": self._estado_canal(None),
             }
         return {
             "secretos": informe.secretos,
@@ -202,7 +229,28 @@ class EjecutorRemoto:
             "error": informe.error,
             "fuente": informe.fuente.model_dump() if informe.fuente else None,
             "aprobacion": informe.aprobacion.model_dump() if informe.aprobacion else None,
+            "canal": self._estado_canal(informe.canal),
         }
+
+    def _estado_canal(self, del_broker: EstadoCanal | None) -> EstadoCanal:
+        """SPEC-0016 E8: lo del broker más lo de este proceso. Es TLS mutuo solo si los dos lo
+        dicen: si algo termina el TLS en el camino, el broker sirve en claro."""
+        broker = del_broker or EstadoCanal(modo="en_claro" if self.tls is None else "tls_mutuo")
+        app_vence = ca_app = error = None
+        if self.tls is not None:
+            app_vence, ca_app = self.tls.cert_vence, self.tls.ca_vence
+            error = self.tls.error
+        if error is None and self.fallo_certificado:
+            error = ERROR_CERTIFICADO
+        cas = [vence for vence in (ca_app, broker.ca_vence) if vence is not None]
+        return broker.model_copy(
+            update={
+                "modo": "en_claro" if self.tls is None else broker.modo,
+                "app_vence": app_vence,
+                "ca_vence": min(cas, default=None),
+                "error": error or broker.error,
+            }
+        )
 
     # Dependencia (SPEC-0001 D-01): `/health/dependencias`, nunca `/health`.
     async def abrir(self) -> None:
@@ -296,13 +344,50 @@ class FiltroRemoto:
 
 
 def crear_ejecutor_remoto(
-    url: str, entorno: Mapping[str, str], transporte: TransporteInterno | None = None
+    url: str,
+    entorno: Mapping[str, str],
+    transporte: TransporteInterno | None = None,
+    ca: str = "",
+    cert: str = "",
+    clave: str = "",
 ) -> EjecutorRemoto:
-    """Con URL o token inválidos AgentGuard arranca igual, pero las acciones responden 503 y el
-    motivo va al log y a `/estado` (caso borde: falla cerrado). Sin valores en el mensaje."""
+    """Con URL, token o TLS inválidos AgentGuard arranca igual, pero las acciones responden 503 y
+    el motivo va al log y a `/estado` (caso borde: falla cerrado). Sin valores en el mensaje."""
     try:
         token = leer_token(entorno)
-        return EjecutorRemoto(ClienteInterno(url, token, transporte))
-    except (TokenServicioInvalido, UrlInvalida) as error:
+        url = validar_url_broker(url)
+        tls = _tls_de_app(url, ca, cert, clave)
+        cliente = ClienteInterno(
+            url, token, transporte, contexto=None if tls is None else tls.contexto
+        )
+        return EjecutorRemoto(cliente, tls=tls)
+    except (TokenServicioInvalido, UrlInvalida, ConfiguracionTlsInvalida) as error:
         logger.error("Broker aparte sin configurar: %s", error)
         return EjecutorRemoto(None, str(error))
+
+
+def _tls_de_app(url: str, ca: str, cert: str, clave: str) -> ContextoRotativo | None:
+    """SPEC-0016 P-06: `https` exige las tres rutas; con `http` no va ninguna (sería creer que el
+    canal está cifrado cuando no lo está)."""
+    rutas = {
+        "SECRETOS_BROKER_CA": ca,
+        "SECRETOS_BROKER_CERT": cert,
+        "SECRETOS_BROKER_CLAVE": clave,
+    }
+    if urlsplit(url).scheme == "http":
+        sobran = [variable for variable, ruta in rutas.items() if ruta]
+        if sobran:
+            raise ConfiguracionTlsInvalida(
+                f"{', '.join(sobran)} con SECRETOS_BROKER_URL en http: usa https o quítalas"
+            )
+        return None
+    faltan = [variable for variable, ruta in rutas.items() if not ruta]
+    if faltan:
+        raise ConfiguracionTlsInvalida(f"SECRETOS_BROKER_URL en https: falta {', '.join(faltan)}")
+    archivos = {variable: ArchivoTls(variable, Path(ruta)) for variable, ruta in rutas.items()}
+    return ContextoRotativo(
+        "cliente",
+        archivos["SECRETOS_BROKER_CERT"],
+        archivos["SECRETOS_BROKER_CLAVE"],
+        archivos["SECRETOS_BROKER_CA"],
+    )

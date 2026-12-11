@@ -4,6 +4,15 @@
 # (AGENTGUARD_SECRETO_<NOMBRE>, SPEC-0010); AGENTGUARD_BROKER_TOKEN en los dos. O, para que no
 # aparezcan en `docker inspect`, como secrets de Compose con <VARIABLE>_FILE (ejemplo comentado
 # abajo; los archivos de secrets/ no se versionan).
+#
+# SPEC-0016: `app` y `broker` se hablan con TLS mutuo. Antes del primer `up`, emitir los certificados
+# en secrets/tls/ (duran 90 días; el mismo comando los renueva, sin reiniciar nada):
+#   docker build -t agentguard .
+#   mkdir -p secrets/tls && chmod 700 secrets      # en PowerShell: mkdir secrets/tls
+#   docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/secrets/tls:/salida" agentguard \
+#     python -m app.pki emitir --salida /salida --nombre broker --legible
+#   # PowerShell, en una línea y sin --user: -v "${PWD}/secrets/tls:/salida"
+# secrets/tls/ca/ca.key firma certificados válidos: no se monta en ningún contenedor.
 services:
   app:
     environment:
@@ -11,7 +20,13 @@ services:
       EGRESOS_CONFIG: /srv/config/egresos.json        # sin este archivo no sale nada (SPEC-0004)
       INYECCION_CONFIG: /srv/config/inyeccion.json    # opcional (SPEC-0005)
       APROBACION_CONFIG: /srv/config/aprobacion.json  # opcional (SPEC-0006)
+      # SPEC-0016: la CA con que se verifica al broker y el certificado de cliente de `app`.
+      SECRETOS_BROKER_URL: https://broker:8001
+      SECRETOS_BROKER_CA: /srv/tls/ca.pem
+      SECRETOS_BROKER_CERT: /srv/tls/cert.pem
+      SECRETOS_BROKER_CLAVE: /srv/tls/clave.pem
     volumes:
+      - "./secrets/tls/app:/srv/tls:ro"
       - "./config/acciones.json:/srv/config/acciones.json:ro"
       - "./config/egresos.json:/srv/config/egresos.json:ro"
       - "./config/inyeccion.json:/srv/config/inyeccion.json:ro"
@@ -21,6 +36,14 @@ services:
     environment:
       SECRETOS_CONFIG: /srv/config/acciones.json
       EGRESOS_CONFIG: /srv/config/egresos.json
+      # SPEC-0016: el canal exige el certificado de cliente de `app`.
+      BROKER_TLS_CERT: /srv/tls/cert.pem
+      BROKER_TLS_CLAVE: /srv/tls/clave.pem
+      BROKER_TLS_CA_CLIENTES: /srv/tls/ca.pem
+      # Página de firma con HTTPS (opcional): solo si se abre desde otra máquina, con un certificado
+      # que el navegador acepte; y `origenes_pagina` en https.
+      # FIRMA_TLS_CERT: /srv/tls-pagina/cert.pem
+      # FIRMA_TLS_CLAVE: /srv/tls-pagina/clave.pem
       # SPEC-0011: secretos desde el gestor (OpenBao de desarrollo, abajo). Descomentar estas
       # líneas, `secrets` y el volumen de vault.json (copiado de config/vault.ejemplo.json).
       # SECRETOS_FUENTE: vault
@@ -30,6 +53,7 @@ services:
       # AGENTGUARD_VAULT_SECRET_ID_FILE: /run/secrets/vault_secret_id
     # secrets: [vault_role_id, vault_secret_id]
     volumes:
+      - "./secrets/tls/broker:/srv/tls:ro"
       - "./config/acciones.json:/srv/config/acciones.json:ro"
       - "./config/egresos.json:/srv/config/egresos.json:ro"
       # - "./config/vault.json:/srv/config/vault.json:ro"

@@ -118,6 +118,18 @@ class EstadoFuente(_Estricto):
     ignorados: list[str] = Field(default_factory=list, max_length=500)
 
 
+class EstadoCanal(_Estricto):
+    """SPEC-0016 E8, E10: cómo va el canal y cuándo vencen sus certificados. Nunca rutas, claves ni
+    números de serie."""
+
+    modo: Literal["tls_mutuo", "en_claro"]
+    app_vence: AwareDatetime | None = None  # lo completa `app`; el broker no lo conoce
+    broker_vence: AwareDatetime | None = None
+    ca_vence: AwareDatetime | None = None
+    pagina_https: bool = False  # SPEC-0016 D-03: la página de firma se sirve con TLS
+    error: str | None = Field(default=None, max_length=300)
+
+
 class InformeBroker(_Estricto):
     """`GET /estado`: nombres, nunca valores (E3)."""
 
@@ -127,3 +139,4 @@ class InformeBroker(_Estricto):
     error: str | None = None
     fuente: EstadoFuente | None = None  # SPEC-0011: opcional, un broker anterior no lo trae
     aprobacion: EstadoVerificacion | None = None  # SPEC-0014 E12: ídem
+    canal: EstadoCanal | None = None  # SPEC-0016: ídem

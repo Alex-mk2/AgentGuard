@@ -12,6 +12,7 @@ from app.egresos.interno import (
     TransporteInterno,
     UrlInvalida,
     validar_url,
+    validar_url_broker,
 )
 from app.egresos.limpieza import decodificar_cuerpo, limpiar, limpiar_cabeceras, variantes
 from app.egresos.modelos import (
@@ -53,5 +54,6 @@ __all__ = [
     "limpiar_cabeceras",
     "router",
     "validar_url",
+    "validar_url_broker",
     "variantes",
 ]

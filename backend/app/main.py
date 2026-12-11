@@ -102,7 +102,12 @@ def crear_app(
     ejecutor = None
     if settings.secretos_broker_url:
         ejecutor = crear_ejecutor_remoto(
-            settings.secretos_broker_url, entorno_real, transporte_interno
+            settings.secretos_broker_url,
+            entorno_real,
+            transporte_interno,
+            ca=settings.secretos_broker_ca,
+            cert=settings.secretos_broker_cert,
+            clave=settings.secretos_broker_clave,
         )
         salida.filtro = FiltroRemoto(ejecutor)
         dependencias = [*dependencias, ejecutor]  # E7: en /health/dependencias, no en /health

@@ -34,7 +34,8 @@ MODO: Modo = "integrado"
 
 TOKEN_SERVICIO = "token-de-servicio-de-prueba-0123456789abcdef"  # gitleaks:allow
 # SPEC-0015 P-01: el broker reparte por puerto; el canal es el 8001 (la página, el 8002).
-URL_BROKER = "http://broker.prueba:8001"
+# SPEC-0016 E9: en claro solo vale un nombre sin puntos (cambio intencional).
+URL_BROKER = "http://broker-prueba:8001"
 URL_CANAL = "http://testserver:8001"  # para un `TestClient` sobre el broker
 URL_PAGINA = "http://localhost:8002"  # el origen de la página en las pruebas (firma_util)
 PREFIJO_SECRETO = "AGENTGUARD_SECRETO_"

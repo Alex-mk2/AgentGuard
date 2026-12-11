@@ -67,6 +67,7 @@ export interface EstadoBroker {
   error: string | null;
   modo?: Modo; // ausente en una API anterior a SPEC-0010
   broker?: CanalBroker | null;
+  canal?: unknown; // SPEC-0016 E8; se lee con `leerCanal`
   fuente?: EstadoFuente | null; // ausente en una API anterior a SPEC-0011
   aprobacion?: unknown; // SPEC-0014 E12, SPEC-0015 P-13; se lee con `leerVerificacion`
   acciones: AccionEstado[];
@@ -145,6 +146,60 @@ export function fichaModo(estado: EstadoBroker): FichaModo | null {
     tono: "bloquear",
     detalle: estado.broker?.error ?? "El broker aparte no responde: las acciones devuelven 503.",
   };
+}
+
+export interface EstadoCanal {
+  modo: "tls_mutuo" | "en_claro";
+  app_vence: string | null; // ISO 8601 UTC
+  broker_vence: string | null;
+  ca_vence: string | null;
+  error: string | null;
+}
+
+const DIAS_DE_AVISO = 14;
+
+/** SPEC-0016 E8, E10: cómo va el canal con el broker y cuándo vencen sus certificados. `null` en
+ * modo integrado (no hay canal) o si la API no lo informa. */
+export function fichaCanal(estado: EstadoBroker, ahora: Date = new Date()): FichaModo | null {
+  const canal = estado.modo === "aparte" ? leerCanal(estado.canal) : null;
+  if (!canal) return null;
+  if (canal.modo === "en_claro") {
+    return {
+      texto: "Canal en claro",
+      tono: "alerta",
+      detalle: "El token y las respuestas viajan sin cifrar entre AgentGuard y el broker (SPEC-0016).",
+    };
+  }
+  const fechas = [
+    ["AgentGuard", canal.app_vence],
+    ["broker", canal.broker_vence],
+    ["CA", canal.ca_vence],
+  ].flatMap(([de, iso]) => (iso && /^\d{4}-\d{2}-\d{2}T/.test(iso) ? [{ de, iso }] : []));
+  const vencen = fechas.length
+    ? `Vencen: ${fechas.map(({ de, iso }) => `${de} ${iso.slice(0, 10)}`).join(" · ")}.`
+    : "Sin fechas de vencimiento.";
+  const resta = Math.min(...fechas.map(({ iso }) => Date.parse(iso) - ahora.getTime()));
+  let tono: Tono = "permitir";
+  if (resta <= 0) tono = "bloquear";
+  else if (canal.error) tono = estado.broker?.alcanzable ? "alerta" : "bloquear";
+  else if (resta <= DIAS_DE_AVISO * 86_400_000) tono = "alerta";
+  else if (!estado.broker?.alcanzable) tono = "neutro"; // sin respuesta no se sabe si funciona
+  return {
+    texto: "Canal con TLS mutuo",
+    tono,
+    detalle: canal.error ? `${canal.error}. ${vencen}` : vencen,
+  };
+}
+
+/** El bloque `canal` de `/secretos/estado`, o `null` si no viene o no tiene la forma. */
+function leerCanal(valor: unknown): EstadoCanal | null {
+  if (typeof valor !== "object" || valor === null) return null;
+  const canal = valor as Record<string, unknown>;
+  const textoONulo = (campo: string) => canal[campo] === null || typeof canal[campo] === "string";
+  const modo = canal.modo === "tls_mutuo" || canal.modo === "en_claro";
+  return modo && ["app_vence", "broker_vence", "ca_vence", "error"].every(textoONulo)
+    ? (valor as EstadoCanal)
+    : null;
 }
 
 /** SPEC-0011 E11: la fuente de los secretos y si el gestor responde. `null` si no se informa. */

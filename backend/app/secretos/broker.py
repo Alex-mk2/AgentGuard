@@ -16,7 +16,7 @@ import math
 import time
 from collections import Counter
 from collections.abc import Mapping
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -28,6 +28,8 @@ from app.aprobacion import Motivo, Pendiente, Puerta, Rechazada, Solicitud
 from app.egresos import Bloqueado, ErrorExterno, Salida, Valor, decodificar_cuerpo
 from app.firma import EstadoVerificacion
 from app.inyeccion import Contencion, Contenida, Sesion
+from app.pki import aviso_vencimiento
+from app.secretos.canal import EstadoCanal
 from app.secretos.config import (
     Accion,
     ConfiguracionBroker,
@@ -63,6 +65,33 @@ NO_DISPONIBLE = "Secret Broker no disponible"
 APROBACION_NO_VERIFICADA = "Aprobación no válida para esta acción"
 # SPEC-0010 E4: permanente en modo integrado; no se puede apagar.
 AVISO_INTEGRADO = "Credenciales en el proceso principal: usa el broker aparte (SPEC-0010)."
+# SPEC-0016 E10: permanente mientras el canal vaya en claro.
+AVISO_CANAL_EN_CLARO = (
+    "El canal con el broker va en claro: quien lea esa red ve el token y las respuestas. "
+    "Usa TLS mutuo (SPEC-0016)."
+)
+AVISO_ORIGEN_PAGINA = (
+    "La página de firma se sirve con HTTPS y el primer origen de `origenes_pagina` es http://: "
+    "las firmas no van a coincidir. Pon el origen https en APROBADORES_CONFIG."
+)
+
+
+def _avisos_canal(canal: EstadoCanal, aprobacion: Mapping[str, Any] | None) -> list[str]:
+    """SPEC-0016 E8, E10: canal en claro, vencimientos y la página con HTTPS mal declarada."""
+    ahora = datetime.now(UTC)
+    avisos = [AVISO_CANAL_EN_CLARO] if canal.modo == "en_claro" else []
+    for que, vence in (
+        ("El certificado de AgentGuard para el canal", canal.app_vence),
+        ("El certificado del broker", canal.broker_vence),
+        ("La CA del canal", canal.ca_vence),
+    ):
+        aviso = None if vence is None else aviso_vencimiento(que, vence, ahora)
+        if aviso is not None:
+            avisos.append(aviso)
+    pagina = (aprobacion or {}).get("pagina")
+    if canal.pagina_https and isinstance(pagina, str) and pagina.startswith("http://"):
+        avisos.append(AVISO_ORIGEN_PAGINA)
+    return avisos
 
 
 class ErrorBroker(Exception):
@@ -397,6 +426,10 @@ class SecretBroker:
                 "Hay secretos en el proceso principal: van solo en el broker "
                 f"({', '.join(sorted(self.descartados))}). Se ignoraron."
             )
+        canal: EstadoCanal | None = informe.get("canal")
+        if canal is not None:
+            avisos.extend(_avisos_canal(canal, informe.get("aprobacion")))
+        canal_json = None if canal is None else canal.model_dump(mode="json")
         fuente = informe.get("fuente")
         if fuente and fuente.get("ignorados"):
             avisos.append(
@@ -409,6 +442,7 @@ class SecretBroker:
                 "error": self.error,
                 "modo": modo,
                 "broker": broker,
+                "canal": canal_json,
                 "fuente": fuente,
                 "aprobacion": informe.get("aprobacion"),
                 "acciones": [],
@@ -447,6 +481,7 @@ class SecretBroker:
             "error": None,
             "modo": modo,
             "broker": broker,
+            "canal": canal_json,
             "fuente": fuente,
             # SPEC-0014 E12: si el broker aparte verifica las aprobaciones; nunca claves.
             "aprobacion": informe.get("aprobacion"),

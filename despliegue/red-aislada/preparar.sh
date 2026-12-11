@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Genera al azar los secretos del despliegue con red aislada (SPEC-0008 D-05).
+# Genera al azar los secretos del despliegue con red aislada (SPEC-0008 D-05) y los certificados del
+# canal entre `app` y `broker` (SPEC-0016).
 #
 #   despliegue/red-aislada/preparar.sh
+#   despliegue/red-aislada/preparar.sh --renovar     # certificados nuevos, con la misma CA
 #
 # Crea secretos/ (700) con un archivo por secreto. Si un archivo ya existe no lo toca: el token
 # que ya se le entregó a un agente no cambia al volver a correrlo. Para rotar uno, se borra su
@@ -9,8 +11,14 @@
 #
 # Los archivos quedan en 644 dentro de un directorio 700: los leen los contenedores, que corren con
 # otros usuarios (Postgres 999, AgentGuard y su broker 65532, curl 100), y el 700 impide que los lea otro
-# usuario del host.
+# usuario del host. La clave de la CA (secretos/tls/ca/ca.key) se queda en 600 y no se monta en
+# ningún contenedor.
 set -euo pipefail
+renovar="${1:-}"
+if [ -n "$renovar" ] && [ "$renovar" != "--renovar" ]; then
+  echo "Uso: preparar.sh [--renovar]" >&2
+  exit 2
+fi
 
 dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/secretos"
 umask 077
@@ -50,3 +58,35 @@ case "$(head -n 1 "$dir/database_url")" in
 esac
 # Postgres guarda la contraseña al crear el volumen: si se rota db_password con el volumen ya
 # creado, hay que bajar con `down -v` (borra los datos) o cambiarla también dentro de la base.
+
+# SPEC-0016: TLS mutuo entre `app` y `broker`. Los certificados los emite la propia imagen, sin red y
+# con el usuario del host, que es el dueño de este directorio. Duran 90 días. `--renovar` los
+# reescribe sobre los mismos archivos: así los contenedores los toman sin reiniciar. No borrarlos
+# para renovar: un archivo nuevo no se ve a través del que ya está montado.
+# `--legible`: las claves quedan en 644 (protegidas por el directorio 700), porque las leen los
+# contenedores. Lo hace el comando y no un chmod: en Windows, un archivo creado por un contenedor
+# guarda sus permisos de Linux y el chmod del host no los cambia.
+emitir() {  # emitir <opciones extra de app.pki…>
+  local montaje="$dir/tls"
+  command -v cygpath > /dev/null && montaje="$(cygpath -m "$montaje")"  # Git Bash en Windows
+  MSYS_NO_PATHCONV=1 docker run --rm --network none --read-only --cap-drop ALL \
+    --security-opt no-new-privileges --user "$(id -u):$(id -g)" -v "$montaje:/salida" \
+    agentguard python -m app.pki emitir --salida /salida --nombre broker --legible "$@"
+}
+mkdir -p "$dir/tls"
+# La imagen tiene que saber emitir: una anterior a SPEC-0016 se vuelve a construir.
+if ! docker run --rm --network none agentguard python -m app.pki emitir --help 2> /dev/null |
+  grep -q -- --legible; then
+  (cd "$dir/../../.." && docker build -t agentguard .)
+fi
+hay_broker=""; [ -s "$dir/tls/broker/cert.pem" ] && hay_broker=si
+hay_app=""; [ -s "$dir/tls/app/cert.pem" ] && hay_app=si
+if [ -n "$renovar" ] || [ -z "$hay_broker$hay_app" ]; then
+  emitir
+elif [ -z "$hay_broker" ]; then
+  emitir --solo servidor
+elif [ -z "$hay_app" ]; then
+  emitir --solo cliente
+else
+  echo "  tls: ya existen los certificados, se conservan"
+fi

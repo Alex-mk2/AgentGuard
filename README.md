@@ -250,6 +250,9 @@ sequenceDiagram
   configuradas, pero no leer las credenciales. Sin `SECRETOS_BROKER_URL` funciona el **modo
   integrado**, pensado para desarrollo: los secretos viven en el proceso principal y la pantalla lo
   avisa siempre.
+- **El canal con el broker va con TLS mutuo**
+  ([SPEC-0016](docs/specs/0016-canal-tls/spec.md)). Cada lado prueba quién es con un certificado, y
+  además sigue el token de servicio. Ver [Certificados del canal](#certificados-del-canal).
 - **Las credenciales pueden vivir en un gestor de secretos**
   ([SPEC-0011](docs/specs/0011-gestor-secretos/spec.md)). Con `SECRETOS_FUENTE=vault`, el broker
   las lee de HashiCorp Vault u OpenBao (KV v2) en vez de su entorno:
@@ -264,6 +267,45 @@ sequenceDiagram
   configura AppRole y la política de solo lectura. No es para producción.
 
 Pantalla de estado en `/modulos/secretos` (con la sesión de una persona; nunca muestra valores).
+
+### Certificados del canal
+
+`app` verifica al broker y le presenta su certificado de cliente; sin él, el broker corta antes de
+leer la petición. Los despliegues de `despliegue/red-aislada/` y del override de ejemplo ya lo traen.
+El `docker compose up` de desarrollo va en claro, y la pantalla lo avisa siempre.
+
+| Quién | Variables (rutas a archivos PEM) |
+|---|---|
+| `app` | `SECRETOS_BROKER_URL` en `https`, `SECRETOS_BROKER_CA`, `SECRETOS_BROKER_CERT`, `SECRETOS_BROKER_CLAVE` |
+| broker | `BROKER_TLS_CERT`, `BROKER_TLS_CLAVE`, `BROKER_TLS_CA_CLIENTES` |
+| página de firma (opcional) | `FIRMA_TLS_CERT`, `FIRMA_TLS_CLAVE`, y `origenes_pagina` en `https` |
+
+Van completas o no van: a medias, el broker no arranca y `app` responde `503`. Sin TLS, `http` solo
+vale hacia `localhost` o un nombre sin puntos (un servicio de compose).
+
+- **Emitir** una CA propia y los dos certificados (90 días; `--nombre` es el host con el que `app`
+  llama al broker):
+
+  ```bash
+  python -m app.pki emitir --salida DIR --nombre broker [--dias 90] [--solo servidor|cliente] [--legible]
+  ```
+
+  Con la imagen, ver el comienzo de
+  [docker-compose.override.ejemplo.yml](docker-compose.override.ejemplo.yml). `--legible` deja
+  `broker/` y `app/` en `644`, para contenedores que corren con otro usuario: protege `DIR` con el
+  directorio que lo contiene.
+- **Renovar:** el mismo comando (en la red aislada, `preparar.sh --renovar`). `app` y el broker toman
+  el archivo nuevo en menos de un minuto, sin reiniciar ni perder anuncios o firmas. Un archivo que
+  no sirve no reemplaza al vigente. La pantalla avisa desde 14 días antes del vencimiento.
+- **No borres un certificado para renovarlo.** Un *secret* de compose es el archivo, no su nombre:
+  hay que reescribirlo. Si otra herramienta lo rota por renombrado (certbot, un agente de Vault),
+  monta el directorio.
+- **Guarda `DIR/ca/ca.key` fuera del despliegue.** Quien la tenga firma certificados que valen. No se
+  monta en ningún contenedor.
+- **Si se filtra una clave, cambia la CA.** No hay lista de revocación: renovar un certificado no
+  invalida el anterior, que vale hasta que venza. Borra `DIR/ca/` y vuelve a emitir.
+- **Con otra CA:** usa las mismas variables. El certificado del broker necesita `serverAuth` y el
+  host de la URL entre sus nombres; el de `app`, `clientAuth`.
 
 ## Módulo 3: Sealed Tools y control de egresos
 
@@ -563,6 +605,8 @@ Si el puerto 8000 o el 5434 están ocupados, cambia `APP_PUERTO` o `POSTGRES_PUE
 Compose levanta `app`, `broker` y `db`. Los secretos de terceros (`AGENTGUARD_SECRETO_*`) van en
 `.env.broker` y **no** en `.env`. `AGENTGUARD_BROKER_TOKEN` va en los dos, con el mismo valor. Con
 `uvicorn` en desarrollo no hay broker: es el modo integrado, y los secretos siguen en `.env`.
+El override de ejemplo pone TLS mutuo en ese canal (SPEC-0016): antes del primer `up` hay que
+[emitir los certificados](#certificados-del-canal).
 Para leerlos de un gestor (SPEC-0011), descomenta el servicio `openbao` y las líneas del broker en
 el override, y corre `despliegue/openbao/iniciar.sh`.
 
@@ -635,7 +679,7 @@ flowchart LR
 ```bash
 cp config/acciones.ejemplo.json config/acciones.json
 cp config/egresos.ejemplo.json config/egresos.json
-despliegue/red-aislada/preparar.sh       # secretos al azar en despliegue/red-aislada/secretos/
+despliegue/red-aislada/preparar.sh       # secretos al azar y certificados, en despliegue/red-aislada/secretos/
 docker compose -f despliegue/red-aislada/compose.yml up --build --wait
 despliegue/red-aislada/verificar.sh      # comprueba el aislamiento desde el propio agente
 ```
@@ -654,7 +698,8 @@ Compose no logra construir. Los guiones sí corren en Git Bash.
   - el token del agente `demo`;
   - la contraseña de Postgres y la `DATABASE_URL`;
   - el token de servicio del broker;
-  - el secreto de la acción de demostración, que solo recibe el broker.
+  - el secreto de la acción de demostración, que solo recibe el broker;
+  - la CA y los certificados del canal entre AgentGuard y el broker (SPEC-0016), en `tls/`.
 
   Se entregan como *secrets* de Compose y se leen con `<VARIABLE>_FILE`, así que no aparecen en el
   compose ni en `docker inspect`. Si un archivo ya existe, no lo pisa; para rotar un secreto, borra
@@ -684,6 +729,11 @@ Compose no logra construir. Los guiones sí corren en Git Bash.
   Con SPEC-0015, además: que anunciar y ejecutar sin firmar dé `403`, que la página se publique
   solo en `127.0.0.1` con su CSP, que el canal (8001) no se publique ni responda en el puerto de la
   página, y que el agente no alcance la página.
+
+  Del canal (SPEC-0016): que AgentGuard llegue con su certificado, que el broker no responda en claro
+  ni sin certificado de cliente, que ningún contenedor monte la clave de la CA y que un certificado
+  renovado se tome sin reiniciar (el guion renueva los de `preparar.sh`; si pusiste los tuyos, no los
+  toca).
 - **Qué no cubre.** Es Docker en un solo host: en Kubernetes, el equivalente es una
   `NetworkPolicy` de egreso; en la nube, los grupos de seguridad. Tampoco aísla lo que el agente
   ejecute dentro de su contenedor (sandbox, SPEC-0005 D-03) ni limita la salida del propio
@@ -721,6 +771,7 @@ backend/
     agentes/         identidad de los agentes y límite por minuto, compartidos por los módulos
     secretos/        módulo 2: config · fuentes · petición · broker · ejecutor local y remoto · catálogo
     broker/          el broker aparte (python -m app.broker): credenciales, revalidación, límite
+    pki/             certificados del canal: emitirlos y recargarlos sin reiniciar (SPEC-0016)
     egresos/         módulo 3: única salida de red · allowlist · DNS · DLP · limpieza · egreso web
     inyeccion/       módulo 4: sesiones · contaminación · reglas de inspección · envoltorio
     aprobacion/      módulo 5: solicitudes · huella · boleto de un solo uso · aviso por webhook

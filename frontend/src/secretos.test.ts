@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   estadoAccion,
   fichaAprobacion,
+  fichaCanal,
   fichaFuente,
   fichaModo,
   interpretarEstado,
@@ -231,4 +232,52 @@ test("spec0015_e10_si_tu_usuario_esta_en_el_broker", () => {
   assert.equal(usuarioEnBroker("carla", VERIFICADA), false);
   assert.equal(usuarioEnBroker("ana", { ...VERIFICADA, verificada: false }), null);
   assert.equal(usuarioEnBroker("ana", null), null);
+});
+
+const AHORA = new Date("2026-12-10T12:00:00Z");
+const CANAL = {
+  modo: "tls_mutuo",
+  app_vence: "2027-03-10T00:00:00Z",
+  broker_vence: "2027-03-09T00:00:00Z",
+  ca_vence: "2031-12-10T00:00:00Z",
+  pagina_https: false,
+  error: null,
+};
+
+test("spec0016_e8_ficha_del_canal_con_sus_vencimientos", () => {
+  const ficha = fichaCanal({ ...APARTE, canal: CANAL }, AHORA);
+  assert.equal(ficha?.texto, "Canal con TLS mutuo");
+  assert.equal(ficha?.tono, "permitir");
+  assert.equal(ficha?.detalle, "Vencen: AgentGuard 2027-03-10 · broker 2027-03-09 · CA 2031-12-10.");
+});
+
+test("spec0016_e8_ambar_desde_14_dias_y_rojo_si_ya_vencio", () => {
+  const tono = (broker_vence: string) => fichaCanal({ ...APARTE, canal: { ...CANAL, broker_vence } }, AHORA)?.tono;
+  assert.equal(tono("2026-12-25T00:00:00Z"), "permitir");
+  assert.equal(tono("2026-12-24T00:00:00Z"), "alerta");
+  assert.equal(tono("2026-12-10T11:00:00Z"), "bloquear");
+});
+
+test("spec0016_e7_un_error_se_muestra_y_es_rojo_solo_si_el_broker_no_responde", () => {
+  const canal = { ...CANAL, error: "BROKER_TLS_CERT: no es un certificado PEM" };
+  const arriba = fichaCanal({ ...APARTE, canal }, AHORA);
+  assert.equal(arriba?.tono, "alerta");
+  assert.match(arriba?.detalle ?? "", /^BROKER_TLS_CERT: no es un certificado PEM\. Vencen:/);
+  const caido = { ...APARTE, broker: { alcanzable: false, error: "Secret Broker no disponible" } };
+  assert.equal(fichaCanal({ ...caido, canal }, AHORA)?.tono, "bloquear");
+  assert.equal(fichaCanal({ ...caido, canal: CANAL }, AHORA)?.tono, "neutro");
+});
+
+test("spec0016_e10_canal_en_claro", () => {
+  const canal = { ...CANAL, modo: "en_claro", app_vence: null, broker_vence: null, ca_vence: null };
+  const ficha = fichaCanal({ ...APARTE, canal }, AHORA);
+  assert.equal(ficha?.texto, "Canal en claro");
+  assert.equal(ficha?.tono, "alerta");
+});
+
+test("spec0016_sin_ficha_si_no_hay_canal_o_no_tiene_la_forma", () => {
+  assert.equal(fichaCanal(APARTE, AHORA), null);
+  assert.equal(fichaCanal({ ...ESTADO, modo: "integrado", canal: CANAL }, AHORA), null);
+  assert.equal(fichaCanal({ ...APARTE, canal: { modo: "otro" } }, AHORA), null);
+  assert.equal(fichaCanal({ ...APARTE, canal: { ...CANAL, app_vence: 5 } }, AHORA), null);
 });

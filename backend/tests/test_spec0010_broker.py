@@ -276,6 +276,15 @@ def test_spec0010_e3_estado_solo_nombres(broker: TestClient) -> None:
             "no_leidos": [],
             "ignorados": [],
         },
+        # SPEC-0016 RF-07 (cambio intencional): cómo va el canal; aquí, sin certificados.
+        "canal": {
+            "modo": "en_claro",
+            "app_vence": None,
+            "broker_vence": None,
+            "ca_vence": None,
+            "pagina_https": False,
+            "error": None,
+        },
         # SPEC-0014 E12: la verificación de la aprobación; sin APROBADORES_CONFIG, apagada.
         # SPEC-0015 P-13 (cambio intencional): `origenes` se fue; la página va en `pagina`.
         "aprobacion": {

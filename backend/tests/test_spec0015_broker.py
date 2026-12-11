@@ -29,7 +29,7 @@ from tests.firma_util import ORIGEN, ORIGEN_PAGINA, Autenticador, escribir_confi
 from tests.secretos_util import ECO_KEY, SECRETO, ApiFalsa, escribir
 from tests.test_spec0014_broker import _config as config_spec0014
 
-CANAL = "http://broker.prueba:8001"
+CANAL = "http://broker-prueba:8001"
 PAGINA = ORIGEN_PAGINA  # http://localhost:8002
 CON_TOKEN = {"Authorization": f"Bearer {TOKEN_SERVICIO}"}
 DESDE_LA_PAGINA = {"Origin": ORIGEN_PAGINA}
