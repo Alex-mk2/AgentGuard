@@ -54,8 +54,10 @@
   (E9) Independiente del backend.
 
 ## Despliegue y documentación
-- [ ] **T13** Pruebas de integración: las que vacían `aprobaciones` vacían también las sesiones, y
-  una de punta a punta con Postgres real (`test_spec0017_integracion.py`). Depende de T11.
+- [x] **T13** Prueba de integración de punta a punta con Postgres real
+  (`test_spec0017_integracion.py`): dos arranques de la app completa comparten la base. Las
+  suites que vacían `aprobaciones` no tocan sesiones (tablas independientes): no hace falta vaciar
+  `sesiones_contencion` ahí. Depende de T11.
 - [ ] **T14** `despliegue/red-aislada/verificar.sh`: contaminar la implícita, reiniciar `app` y ver
   que el efecto sigue pidiendo aprobación; sin Postgres, nada sale. Depende de T11.
 - [ ] **T15** README, `.claude/context.md`, hoja de ruta, `.claude/PROGRESS.md` y nota en SPEC-0005
