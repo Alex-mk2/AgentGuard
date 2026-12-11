@@ -1,6 +1,6 @@
 # SPEC-0018 — Plan
 
-> Estado: **borrador** · Autor: Alex · Fecha: 2026-12-11 · [Spec](spec.md)
+> Estado: **aprobado** (2026-12-11) · Autor: Alex · Fecha: 2026-12-11 · [Spec](spec.md)
 
 ## Contexto técnico
 - El aviso (SPEC-0006 E13) lo arma `Puerta._notificar` en `app/aprobacion/puerta.py` y lo manda la
