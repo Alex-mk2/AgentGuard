@@ -40,7 +40,7 @@ opcional y explícita, porque envía a un tercero el contenido que leyó el agen
 | Sesiones en Postgres | Que las sesiones sobrevivan a un reinicio; hoy viven en memoria y lo desconocido falla cerrado. | SPEC-0005 RF-04 |
 | Aprobar con un clic desde la notificación | Callback firmado desde el canal de aviso. Conviene después de la identidad (3). | SPEC-0006 (fuera de alcance) |
 | CD | Despliegue automático desde `main`, cuando el flujo de CI esté internalizado. | Fundación |
-| HTTPS o mTLS entre `app` y el broker | Que el token de servicio no viaje en claro dentro de la red interna y que el broker pueda vivir en otra máquina. La URL ya acepta `https://`; falta la gestión de certificados (CA propia, rotación). | SPEC-0010 D-03 |
+| **[SPEC-0016 — TLS mutuo entre `app` y el broker](0016-canal-tls/spec.md)** · en plan | Que el token de servicio no viaje en claro dentro de la red interna y que el broker pueda vivir en otra máquina. La URL ya acepta `https://`; falta la gestión de certificados (CA propia, rotación). | SPEC-0010 D-03 |
 | Credenciales dinámicas por petición | Que el broker pida al gestor una credencial distinta por acción (GitHub App, motores de bases), con vencimiento propio. Necesita un destino concreto. | SPEC-0011 D-02 |
 | AWS o GCP Secret Manager | Otra `FuenteSecretos` con la identidad de la nube en vez de AppRole. | SPEC-0011 (fuera de alcance) |
 | Resumen del modelo para quien aprueba | La opinión del modelo, rotulada como tal, en la solicitud de aprobación. Después de medir la segunda opinión en la corrida real. | SPEC-0013 D-02 |
