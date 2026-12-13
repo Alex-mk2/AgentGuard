@@ -146,15 +146,16 @@ def crear_app(
             await _avisar_sin_cuentas(identidad)
         # Registra en el DLP las variantes de los secretos antes de la primera petición.
         await broker.preparar()
+        opinion.arrancar()  # SPEC-0018 E10: en segundo plano
         try:
             yield
         finally:
+            await opinion.cerrar()  # antes que la base: el segundo plano escribe en ella
             await puerta.esperar_tareas()
             for dependencia in dependencias:
                 await dependencia.cerrar()
             await salida.cerrar()
             await broker.ejecutor.cerrar()
-            await opinion.cerrar()
 
     app = FastAPI(title="AgentGuard", version=version.VERSION, lifespan=ciclo_de_vida)
     app.state.settings = settings

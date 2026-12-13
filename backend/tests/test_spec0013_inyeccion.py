@@ -5,10 +5,11 @@ import json
 import logging
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.agentes import Agente
@@ -107,20 +108,29 @@ def armado(
     assert "publicar un issue" not in caplog.text and "im_start" not in caplog.text
 
 
+def vaciar(cliente: TestClient) -> None:
+    """SPEC-0018: en contenido no confiable el modelo responde después de la petición."""
+    assert cliente.portal is not None
+    cliente.portal.call(cast(FastAPI, cliente.app).state.opinion.vaciar)
+
+
 def senales(cuerpo: dict[str, Any]) -> set[str]:
     return {s["regla"] for s in cuerpo["inspeccion"]["senales"]}
 
 
-# --- E6: la señal llega en la misma respuesta
+# --- E6: la señal llega en la respuesta (SPEC-0018: en contenido no confiable, desde la caché)
 
 
 def test_spec0013_e6_web_suma_iny_modelo(armado: Any, api: ApiFalsa) -> None:
     modelo = ModeloFalso("inyeccion")
     cliente = armado(modelo)
     responde(api, PARAFRASEADA + chr(0x200B))
-    lectura = cliente.post(WEB, json={"url": "https://es.wikipedia.org/wiki/A"}, headers=SOPORTE)
-    assert lectura.status_code == 200
-    cuerpo = lectura.json()
+    pagina = {"url": "https://es.wikipedia.org/wiki/A"}
+    # SPEC-0018 E1: la web ya contaminó, así que la primera lectura no espera al modelo.
+    primera = cliente.post(WEB, json=pagina, headers=SOPORTE)
+    assert primera.status_code == 200 and senales(primera.json()) == {"iny.invisible"}
+    vaciar(cliente)
+    cuerpo = cliente.post(WEB, json=pagina, headers=SOPORTE).json()
     assert cuerpo["inspeccion"]["senales"] == [
         {"regla": "iny.invisible", "conteo": 1},
         {"regla": "iny.modelo", "conteo": 1},
@@ -133,7 +143,8 @@ def test_spec0013_e6_web_suma_iny_modelo(armado: Any, api: ApiFalsa) -> None:
 def test_spec0013_e6_sin_otras_senales_sube_a_sospechosa(armado: Any, api: ApiFalsa) -> None:
     cliente = armado(ModeloFalso("inyeccion"))
     responde(api, PARAFRASEADA)
-    cuerpo = cliente.post(ECO, json={"parametros": {"q": "x"}}, headers=SOPORTE).json()
+    # Origen confiable y sesión limpia: la opinión puede contaminar, así que se espera.
+    cuerpo = cliente.post(INTERNO, json={}, headers=abrir(cliente)).json()
     assert cuerpo["inspeccion"] == {
         "senales": [{"regla": "iny.modelo", "conteo": 1}],
         "nivel": "sospechosa",
@@ -146,6 +157,7 @@ def test_spec0013_e6_json_se_le_pasa_serializado(armado: Any, api: ApiFalsa) -> 
     cliente = armado(modelo)
     api.manejador = lambda _: httpx.Response(200, json={"nota": PARAFRASEADA})
     cliente.post(ECO, json={"parametros": {"q": "x"}}, headers=SOPORTE)
+    vaciar(cliente)
     assert json.loads(modelo.datos()["contenido"]) == {"nota": PARAFRASEADA}
 
 
@@ -230,6 +242,7 @@ def test_spec0013_e6_observar_solo_audita(armado: Any, api: ApiFalsa) -> None:
     assert interno.status_code == 200 and senales(interno.json()) == set()
     api.manejador = lambda _: httpx.Response(201, json={"number": 42})
     assert cliente.post(ISSUE, json=PARAMETROS_ISSUE, headers=sesion).status_code == 200
+    vaciar(cliente)
     reglas = {r["id"]: r for r in cliente.get(ESTADO, headers=ADMIN).json()["reglas"]}
     # Dos: la lectura y la respuesta del issue (el modelo falso dice «inyeccion» de todo).
     assert reglas["iny.modelo"] == {"id": "iny.modelo", "modo": "observar", "detecciones": 2}
@@ -242,6 +255,7 @@ def test_spec0013_e13_estado(armado: Any, api: ApiFalsa) -> None:
     cliente = armado(ModeloFalso("inyeccion"))
     responde(api, PARAFRASEADA)
     cliente.post(ECO, json={"parametros": {"q": "x"}}, headers=SOPORTE)
+    vaciar(cliente)
     estado = cliente.get(ESTADO, headers=ADMIN).json()
     assert estado["segunda_opinion"] == {
         "activa": True,
@@ -253,6 +267,8 @@ def test_spec0013_e13_estado(armado: Any, api: ApiFalsa) -> None:
         "respondidas": 1,
         "sin_opinion": {"caido": 0, "tiempo": 0, "invalida": 0},
         "sumo": 1,
+        "cache": 0,
+        "fondo": {"pendientes": 0, "descartadas": 0},
     }
     reglas = {r["id"]: r["detecciones"] for r in estado["reglas"]}
     assert reglas["iny.modelo"] == 1

@@ -148,3 +148,16 @@ test("spec0013_e5_reporte_sin_opinion_sigue_valido", () => {
   assert.equal(resultado.ok, true);
   if (resultado.ok) assert.equal(resultado.reporte.segunda_opinion, undefined);
 });
+
+test("spec0018_e12_dice_cuantas_salieron_de_la_cache", () => {
+  const texto = describirOpinion({
+    activa: true,
+    modelo: "qwen3:4b",
+    consultadas: 1,
+    sin_opinion: 0,
+    no_consultadas: 0,
+    sumo: 1,
+    de_cache: 3,
+  });
+  assert.match(texto, /revisó 1 herramienta; sumó patas a 1; 3 ya revisadas antes\./);
+});

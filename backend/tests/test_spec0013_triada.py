@@ -120,6 +120,7 @@ async def test_spec0013_rf05_orden_y_tope_de_cantidad() -> None:
         "sin_opinion": 0,
         "no_consultadas": 1,
         "sumo": 0,
+        "de_cache": 0,
     }
 
 
@@ -195,3 +196,31 @@ def test_spec0013_e4_e5_api(settings_prueba: Settings, postgres: DobleDependenci
         "patas"
     ]["salida_externa"]
     assert modelo.cerrado  # el ciclo de vida cierra el canal
+
+
+# --- SPEC-0018 E9: lo cacheado no gasta cupo
+
+
+async def test_spec0018_e9_repetir_el_analisis_no_consulta() -> None:
+    modelo = ModeloFalso(patas={"zorblax": SOLO_SALIDA})
+    opinion = opinion_de_prueba(modelo)
+    primero = await analizar_con_opinion(MANIFIESTO, opinion)
+    segundo = await analizar_con_opinion(MANIFIESTO, opinion)
+    assert len(modelo.recibidas) == 3
+    assert primero.segunda_opinion is not None and segundo.segunda_opinion is not None
+    resumen = segundo.segunda_opinion
+    assert (resumen.consultadas, resumen.de_cache, resumen.no_consultadas) == (0, 3, 0)
+    assert segundo.patas == primero.patas and segundo.severidad == primero.severidad
+
+
+async def test_spec0018_e9_cada_vez_llega_mas_lejos() -> None:
+    manifiesto = propio(*(h(f"cosa{i}", descripcion="Hace algo") for i in range(5)))
+    modelo = ModeloFalso(patas={"cosa4": TODAS})
+    opinion = opinion_de_prueba(modelo, max_herramientas=2)
+    resumenes = []
+    for _ in range(3):
+        reporte = await analizar_con_opinion(manifiesto, opinion)
+        r = reporte.segunda_opinion
+        assert r is not None
+        resumenes.append((r.consultadas, r.de_cache, r.no_consultadas, r.sumo))
+    assert resumenes == [(2, 0, 3, 0), (2, 2, 1, 0), (1, 4, 0, 1)]

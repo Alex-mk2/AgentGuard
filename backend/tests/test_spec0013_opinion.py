@@ -256,6 +256,8 @@ async def test_spec0013_e13_estado_y_cierre() -> None:
         "respondidas": 1,
         "sin_opinion": {"caido": 0, "tiempo": 0, "invalida": 0},
         "sumo": 1,
+        "cache": 0,
+        "fondo": {"pendientes": 0, "descartadas": 0},
     }
     assert "url" not in estado
     await opinion.cerrar()

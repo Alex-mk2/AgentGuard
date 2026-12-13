@@ -6,6 +6,9 @@ opinión»** (`None`), y quien llama decide como si no hubiera modelo. Nunca se 
 hacia afuera por culpa del modelo, nunca se rescata JSON de texto libre y nunca se registra el
 contenido ni la URL.
 
+SPEC-0018: una respuesta válida se guarda por la huella de lo que se mandó, y lo que no puede
+cambiar una decisión se consulta en segundo plano, detrás de lo que sí.
+
 No importa `httpx` ni ningún módulo: el `Canal` lo arma `main.py` con `ClienteInterno` (la red
 solo sale por `egresos`) y las pruebas con un modelo falso.
 """
@@ -15,18 +18,20 @@ import json
 import logging
 import time
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.opinion import instrucciones
+from app.opinion.cache import Cache, huella
 from app.opinion.config import (
     ConfiguracionOpinion,
     ConfiguracionOpinionInvalida,
     cargar_configuracion,
 )
+from app.opinion.fondo import Fondo, Trabajo
 
 logger = logging.getLogger("agentguard.opinion")
 
@@ -99,6 +104,8 @@ class SegundaOpinion:
         self.contadores: Counter[str] = Counter()
         concurrencia = self.config.concurrencia if self.config is not None else 1
         self._semaforo = asyncio.Semaphore(concurrencia)
+        self._cache = Cache(self.config.cache if self.config is not None else 0)
+        self.fondo = Fondo()
 
     @property
     def activa(self) -> bool:
@@ -115,6 +122,15 @@ class SegundaOpinion:
 
     # --- las dos preguntas
 
+    def patas_en_cache(
+        self, nombre: str, descripcion: str, parametros: Sequence[str]
+    ) -> PatasModelo | None:
+        """Lo que ya respondió sobre esta herramienta, sin consultarlo (SPEC-0018 E6)."""
+        if self.para_triada is None:
+            return None
+        datos = _datos_herramienta(nombre, descripcion, parametros)
+        return self._en_cache("triada", instrucciones.TRIADA, datos, PatasModelo)
+
     async def patas(
         self,
         nombre: str,
@@ -126,15 +142,21 @@ class SegundaOpinion:
         config = self.para_triada
         if config is None:
             return None
-        datos = {
-            "herramienta": {
-                "nombre": nombre,
-                "descripcion": descripcion[:MAX_DESCRIPCION],
-                "parametros": list(parametros[:MAX_PARAMETROS]),
-            }
-        }
-        respuesta = await self._consultar("triada", instrucciones.TRIADA, datos, tope_s)
-        return None if respuesta is None else self._validar(PatasModelo, respuesta, "triada")
+        datos = _datos_herramienta(nombre, descripcion, parametros)
+        tope = config.tope_s if tope_s is None else min(tope_s, config.tope_s)
+        async with self.fondo.delante():
+            return await self._preguntar(
+                "triada", instrucciones.TRIADA, datos, PatasModelo, tope, cupo=True
+            )
+
+    def inyeccion_en_cache(self, texto: str) -> bool | None:
+        """Como `inyeccion`, solo si ya lo respondió (SPEC-0018 E6)."""
+        config = self.para_inyeccion
+        if config is None:
+            return None
+        datos = {"contenido": texto[: config.tope_texto]}
+        veredicto = self._en_cache("inyeccion", instrucciones.INYECCION, datos, VeredictoModelo)
+        return None if veredicto is None else veredicto.veredicto == "inyeccion"
 
     async def inyeccion(self, texto: str) -> bool | None:
         """E6: `True` = inyección, `False` = limpio (E8: no quita nada), `None` = sin opinión."""
@@ -142,11 +164,62 @@ class SegundaOpinion:
         if config is None or not texto.strip():
             return None
         datos = {"contenido": texto[: config.tope_texto]}
-        respuesta = await self._consultar("inyeccion", instrucciones.INYECCION, datos, None)
-        if respuesta is None:
-            return None
-        veredicto = self._validar(VeredictoModelo, respuesta, "inyeccion")
+        async with self.fondo.delante():
+            veredicto = await self._preguntar(
+                "inyeccion",
+                instrucciones.INYECCION,
+                datos,
+                VeredictoModelo,
+                config.tope_s,
+                cupo=True,
+            )
         return None if veredicto is None else veredicto.veredicto == "inyeccion"
+
+    # --- en segundo plano (SPEC-0018 H1)
+
+    def en_fondo(self, texto: str, al_sumar: Callable[[], Awaitable[None]]) -> None:
+        """Como `inyeccion`, sin hacer esperar a nadie: `al_sumar` corre si dice «inyeccion»."""
+        config = self.para_inyeccion
+        if config is None or not texto.strip():
+            return
+        datos = {"contenido": texto[: config.tope_texto]}
+
+        async def consultar() -> object:
+            return await self._preguntar(
+                "inyeccion",
+                instrucciones.INYECCION,
+                datos,
+                VeredictoModelo,
+                config.tope_fondo_s,
+                cupo=False,
+            )
+
+        async def terminar(veredicto: object) -> None:
+            if isinstance(veredicto, VeredictoModelo) and veredicto.veredicto == "inyeccion":
+                await al_sumar()
+
+        if not self.fondo.encolar(Trabajo(consultar, terminar)):
+            logger.warning("Cola de la segunda opinión llena: consulta descartada")
+
+    def arrancar(self) -> None:
+        """E10: que el modelo cargue antes de que alguien lo necesite. No demora el arranque."""
+        config, canal = self.config, self.canal
+        if config is None or canal is None or not config.calentar:
+            return
+        cuerpo = self._cuerpo(config, instrucciones.INYECCION, {"contenido": "hola"})
+
+        async def consultar() -> object:
+            try:
+                tope = config.tope_fondo_s
+                await asyncio.wait_for(self._pedir(canal, cuerpo, tope), tope)
+            except Exception as error:
+                logger.warning("El modelo no respondió al calentarlo: %s", type(error).__name__)
+            return None
+
+        async def terminar(_: object) -> None:
+            return None
+
+        self.fondo.encolar(Trabajo(consultar, terminar))
 
     def anotar_suma(self) -> None:
         """Quien llama avisa cuando la opinión sumó algo (una señal o una pata)."""
@@ -154,14 +227,47 @@ class SegundaOpinion:
 
     # --- el pedido
 
-    async def _consultar(
-        self, uso: Uso, sistema: str, datos: dict[str, Any], tope_s: float | None
-    ) -> str | None:
+    def _en_cache[T: BaseModel](
+        self, uso: Uso, sistema: str, datos: dict[str, Any], esquema: type[T]
+    ) -> T | None:
+        if self.config is None:
+            return None
+        valor = self._cache.leer(huella(uso, self.config.modelo, sistema, datos))
+        if not isinstance(valor, esquema):
+            return None
+        self.contadores["cache"] += 1
+        return valor
+
+    async def _preguntar[T: BaseModel](
+        self,
+        uso: Uso,
+        sistema: str,
+        datos: dict[str, Any],
+        esquema: type[T],
+        tope: float,
+        cupo: bool,
+    ) -> T | None:
+        """De la caché o del modelo; solo una respuesta válida se guarda (E7)."""
         config, canal = self.config, self.canal
         if config is None or canal is None:
             return None
-        tope = config.tope_s if tope_s is None else min(tope_s, config.tope_s)
-        cuerpo = {
+        guardada = self._en_cache(uso, sistema, datos, esquema)
+        if guardada is not None:
+            return guardada
+        cuerpo = self._cuerpo(config, sistema, datos)
+        contenido = await self._consultar(uso, canal, cuerpo, tope, cupo)
+        if contenido is None:
+            return None
+        valor = self._validar(esquema, contenido, uso)
+        if valor is not None:
+            self._cache.guardar(huella(uso, config.modelo, sistema, datos), valor)
+        return valor
+
+    @staticmethod
+    def _cuerpo(
+        config: ConfiguracionOpinion, sistema: str, datos: dict[str, Any]
+    ) -> dict[str, Any]:
+        return {
             "model": config.modelo,
             "temperature": 0,
             "stream": False,
@@ -171,11 +277,21 @@ class SegundaOpinion:
                 {"role": "user", "content": json.dumps(datos, ensure_ascii=False)},
             ],
         }
+
+    async def _consultar(
+        self, uso: Uso, canal: Canal, cuerpo: dict[str, Any], tope: float, cupo: bool
+    ) -> str | None:
+        """`cupo`: las que deciden esperan el semáforo; el segundo plano va de a una por su
+        cuenta (SPEC-0018 P-02)."""
         self.contadores["consultas"] += 1
         inicio = self.reloj()
+        pedido = self._con_cupo if cupo else self._pedir
         try:
             # El tope incluye la espera del semáforo (P-03): con cola larga, «tiempo» y se sigue.
-            return await asyncio.wait_for(self._pedir(canal, cuerpo, tope), tope)
+            return await asyncio.wait_for(pedido(canal, cuerpo, tope), tope)
+        except asyncio.CancelledError:
+            self.contadores["consultas"] -= 1  # cedió el paso: no es una consulta hecha
+            raise
         except SinOpinion as error:
             self._sin_opinion(uso, error.motivo, inicio)
         except TimeoutError:
@@ -184,9 +300,12 @@ class SegundaOpinion:
             self._sin_opinion(uso, "caido", inicio)
         return None
 
-    async def _pedir(self, canal: Canal, cuerpo: dict[str, Any], tope: float) -> str:
+    async def _con_cupo(self, canal: Canal, cuerpo: dict[str, Any], tope: float) -> str:
         async with self._semaforo:
-            respuesta = await canal.pedir("POST", RUTA, cuerpo, tope)
+            return await self._pedir(canal, cuerpo, tope)
+
+    async def _pedir(self, canal: Canal, cuerpo: dict[str, Any], tope: float) -> str:
+        respuesta = await canal.pedir("POST", RUTA, cuerpo, tope)
         if respuesta.estado != 200:
             raise SinOpinion("caido")
         try:
@@ -226,14 +345,31 @@ class SegundaOpinion:
             "respondidas": self.contadores["respondidas"],
             "sin_opinion": {m: self.contadores[f"sin_opinion.{m}"] for m in MOTIVOS},
             "sumo": self.contadores["sumo"],
+            "cache": self.contadores["cache"],  # SPEC-0018 E12
+            "fondo": {"pendientes": self.fondo.pendientes, "descartadas": self.fondo.descartadas},
         }
 
+    async def vaciar(self) -> None:
+        """Espera a que el segundo plano no tenga nada pendiente."""
+        await self.fondo.vaciar()
+
     async def cerrar(self) -> None:
+        await self.fondo.cerrar()
         if self.canal is not None:
             await self.canal.cerrar()
 
     def __repr__(self) -> str:
         return f"SegundaOpinion(activa={self.activa})"
+
+
+def _datos_herramienta(nombre: str, descripcion: str, parametros: Sequence[str]) -> dict[str, Any]:
+    return {
+        "herramienta": {
+            "nombre": nombre,
+            "descripcion": descripcion[:MAX_DESCRIPCION],
+            "parametros": list(parametros[:MAX_PARAMETROS]),
+        }
+    }
 
 
 def crear_segunda_opinion(

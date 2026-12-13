@@ -33,6 +33,9 @@ export interface EstadoOpinion {
   respondidas: number;
   sin_opinion: { caido: number; tiempo: number; invalida: number };
   sumo: number;
+  /** SPEC-0018 E12: respuestas sin consultar al modelo, y lo que espera en segundo plano. */
+  cache: number;
+  fondo: { pendientes: number; descartadas: number };
 }
 
 export interface EstadoInyeccion {
@@ -243,7 +246,9 @@ export function describirSegundaOpinion(opinion: EstadoOpinion | undefined): str
     `Activa con «${opinion.modelo}» en ${usos || "ningún uso"}: ${plural(opinion.consultas, "consulta", "consultas")}, ` +
     `${opinion.respondidas} ${opinion.respondidas === 1 ? "respondida" : "respondidas"}, ${sin} sin opinión ` +
     `(${opinion.sin_opinion.caido} caído, ${opinion.sin_opinion.tiempo} por tiempo, ${opinion.sin_opinion.invalida} inválidas); ` +
-    `sumó ${plural(opinion.sumo, "vez", "veces")}.`
+    `sumó ${plural(opinion.sumo, "vez", "veces")}. ` +
+    `Desde la caché: ${opinion.cache}. En segundo plano: ${plural(opinion.fondo.pendientes, "pendiente", "pendientes")}, ` +
+    `${plural(opinion.fondo.descartadas, "descartada", "descartadas")}.`
   );
 }
 

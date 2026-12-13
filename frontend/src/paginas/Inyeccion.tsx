@@ -127,7 +127,8 @@ function VistaInyeccion({ estado, persona, cerrar }: PropsVista) {
         <p>{describirSegundaOpinion(estado.segunda_opinion)}</p>
         <p className="ayuda nota-pie">
           Un modelo local revisa el contenido que las reglas dejan pasar. Solo puede sumar la señal{" "}
-          <code>iny.modelo</code>: nunca limpia una sesión ni quita una señal, y si falla o tarda, decide la regla sola.
+          <code>iny.modelo</code>: nunca limpia una sesión ni quita una señal, y si falla o tarda, decide la regla sola. Si su respuesta ya no puede
+          cambiar qué se permite, no se la espera: la señal se anota después en la sesión.
         </p>
       </section>
 

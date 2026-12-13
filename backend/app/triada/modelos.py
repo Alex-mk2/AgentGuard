@@ -115,6 +115,7 @@ class ResumenOpinion(BaseModel):
     sin_opinion: int  # de esas, las que no respondió a tiempo o con un JSON válido
     no_consultadas: int  # candidatas que quedaron fuera por el tope de cantidad o de tiempo
     sumo: int  # herramientas a las que el modelo les sumó al menos una pata
+    de_cache: int = 0  # respondidas sin consultarlo, por un análisis anterior (SPEC-0018)
 
 
 class Reporte(BaseModel):
