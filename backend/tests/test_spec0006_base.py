@@ -72,5 +72,5 @@ async def test_spec0006_e11_un_aviso_que_falla_no_impide_cerrar() -> None:
 
     sesiones.al_retirar.append(roto)
     sesion = await sesiones.abrir("a", None, None)
-    assert await sesiones.cerrar(sesion.id, "a") is True
+    assert await sesiones.cerrar(sesion.id, "a") is not None
     assert await sesiones.activas() == []

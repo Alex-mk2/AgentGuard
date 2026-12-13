@@ -94,7 +94,7 @@ async def test_spec0017_e5_cerrar_una_vencida_avisa_pero_no_la_da_por_cerrada(
     abierta = await servicio.abrir("a", None, None)
     reloj.avanzar(61)
     servicio._ultimo_barrido = reloj()
-    assert await servicio.cerrar(abierta.id, "a") is False
+    assert await servicio.cerrar(abierta.id, "a") is None
     assert [s.huella for s in retiradas] == [abierta.huella]
 
 
@@ -169,7 +169,7 @@ async def test_spec0017_p04_la_implicita_cerrada_a_mitad_de_la_peticion_renace_c
 ) -> None:
     servicio = sesiones(almacen, reloj)
     en_vuelo = await servicio.resolver("a", None)  # la petición ya la resolvió
-    assert await servicio.cerrar("implicita:a", None) is True  # la cierra quien opera
+    assert await servicio.cerrar("implicita:a", None) is not None  # la cierra quien opera
     assert await servicio.contaminar(en_vuelo, "web") is True  # y llega el contenido no confiable
     # La siguiente petición no recibe una implícita limpia: la marca no se pierde.
     siguiente = await servicio.resolver("a", None)
@@ -181,7 +181,7 @@ async def test_spec0017_p04_la_explicita_cerrada_a_mitad_de_la_peticion_queda_ce
 ) -> None:
     servicio = sesiones(almacen, reloj)
     abierta = await servicio.abrir("a", None, None)
-    assert await servicio.cerrar(abierta.id, "a") is True
+    assert await servicio.cerrar(abierta.id, "a") is not None
     assert await servicio.contaminar(abierta, "web") is False
     assert abierta.contaminada  # para lo que le queda a esta petición
     with pytest.raises(SesionDesconocida):
@@ -214,4 +214,4 @@ async def test_spec0017_un_id_con_mala_forma_no_llega_al_almacen(
     almacen.fallar_en = {"tocar", "cerrar", "retirar_vencida"}  # si llegara, daría 503
     with pytest.raises(SesionDesconocida):
         await servicio.resolver("a", id_sesion)
-    assert await servicio.cerrar(id_sesion, "a") is False
+    assert await servicio.cerrar(id_sesion, "a") is None

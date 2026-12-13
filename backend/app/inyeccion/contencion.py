@@ -128,10 +128,12 @@ class Contencion:
         """`agente`: solo la suya. Sin `agente`, cualquiera; `por` es quien la cierra (el usuario
         de la persona, SPEC-0009 E7)."""
         cerrada = await self.sesiones.cerrar(id_sesion, None if agente is None else agente.id)
-        if cerrada:
-            quien = por or (agente.id if agente is not None else "-")
-            self._auditar(quien, None, "cerrada")
-        return cerrada
+        if cerrada is None:
+            return False
+        # `agente` es el dueño de la sesión; `por` solo va cuando la cierra una persona.
+        extra: dict[str, Any] = {} if por is None else {"por": por}
+        self._auditar(cerrada.agente, cerrada, "cerrada", **extra)
+        return True
 
     # --- autorizar (antes de enviar)
 

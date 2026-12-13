@@ -62,7 +62,7 @@
 - [x] La página `/registro` entrega solo el bloque del aprobador, y es fácil pegarlo reemplazando todo `APROBADORES_CONFIG` (pasó en la validación; falla cerrado). Resuelto en `fix/registro-bloque`. — Alex, 2026-12-11
 - [ ] Revocar en GitHub el token fine-grained de la corrida real de SPEC-0012 (el archivo local ya no está) (Alex).
 - [x] Una segunda opinión más rentable: resuelta en SPEC-0018 (#46) con caché y segundo plano; un modelo más chico se descartó porque un 4B ya no detecta paráfrasis. — pedido de Alex, 2026-12-03
-- [ ] La auditoría de cierre de sesión (`Contencion.cerrar`) escribe a la persona en `agente` y no nombra la sesión cerrada (visto en T18 de SPEC-0017). Va en un `fix/`. — Alex, 2026-12-13
+- [x] La auditoría de cierre de sesión ponía a la persona en `agente` y no nombraba la sesión (visto en T18 de SPEC-0017). Resuelto en `fix/auditoria-cierre`: `agente` es el dueño de la sesión, `sesion` va abreviada y `por` solo cuando cierra una persona. — Alex, 2026-12-13
 - [ ] El `docker-compose.override.yml` local de Alex es anterior a SPEC-0010: monta la configuración solo en `app`, así que el broker no tiene acciones ni egresos. — Alex, 2026-12-13
 
 ## Trampas conocidas
