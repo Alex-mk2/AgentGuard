@@ -4,6 +4,8 @@
 > código → `graphify query`. Esta bitácora → en qué vamos y por qué.
 
 ## Estado actual
+- Sin trabajo en curso: las SPEC-0001 a SPEC-0018 están hechas e integradas. Siguiente: spec de aprobación de a dos para las acciones más delicadas. — Alex, 2026-12-13
+- `fix/auditoria-cierre` mergeada (#48, integrada por Alex) — la auditoría del cierre de sesión dice qué sesión y quién la cerró. — Alex, 2026-12-13
 - `feat/opinion-rapida` mergeada (#46, integrada por Alex) — [SPEC-0018](../docs/specs/0018-opinion-rapida/spec.md), segunda opinión más rápida: se espera al modelo solo si puede cambiar una decisión, caché por huella, segundo plano que cede y calentamiento. T13 hecha con el modelo real (2026-12-13): caché 0,01 s, lectura web sin espera, Ollama corta la consulta cancelada; tiempos en [tasks.md](../docs/specs/0018-opinion-rapida/tasks.md). Con esto queda cerrada. — Alex, 2026-12-13
 - `feat/sesiones-postgres` mergeada (#45, integrada por Alex) — [SPEC-0017](../docs/specs/0017-sesiones-postgres/spec.md), sesiones de contención en Postgres: implementada (T1–T17), 5 capas en verde en local. T18 hecha (2026-12-13): la sesión contaminada sobrevivió al reinicio de `app` y se cerró con el botón. Motivo: un reinicio limpiaba la sesión implícita contaminada y dejaba a un cliente MCP abrir una limpia. — Alex, 2026-12-11
 - `fix/registro-bloque` mergeada (#44, integrada por Alex) — el bloque de `/registro` se pegaba como si fuera todo `APROBADORES_CONFIG` ([SPEC-0015](../docs/specs/0015-firma-en-el-broker/spec.md) E9): la página muestra dónde va dentro de `aprobadores` y el broker, si lo encuentra fuera de la lista, lo dice en vez de enumerar campos. Se descartó que la página entregue el archivo completo: no pide sesión (mostraría quiénes aprueban) y podría devolver a un aprobador ya quitado. — Alex, 2026-12-11
@@ -59,13 +61,15 @@
 - 2026-11-25 — La prueba de rendimiento de SPEC-0002 (500 herramientas < 200 ms) solo exige el tiempo en el CI. Por qué: en local con Docker y CondorForge corriendo varió entre 190 y 380 ms en corridas seguidas; una prueba que falla al azar es peor que no tenerla. — Alex
 
 ## Pendientes
+- [x] En `/modulos/secretos`, el stack local muestra 6 de 6 acciones disponibles, sus 4 secretos cargados y los 3 agentes con token. «Cargado» no prueba que el token sirva contra la API. — Alex, 2026-12-13
 - [x] La página `/registro` entrega solo el bloque del aprobador, y es fácil pegarlo reemplazando todo `APROBADORES_CONFIG` (pasó en la validación; falla cerrado). Resuelto en `fix/registro-bloque`. — Alex, 2026-12-11
 - [ ] Revocar en GitHub el token fine-grained de la corrida real de SPEC-0012 (el archivo local ya no está) (Alex).
 - [x] Una segunda opinión más rentable: resuelta en SPEC-0018 (#46) con caché y segundo plano; un modelo más chico se descartó porque un 4B ya no detecta paráfrasis. — pedido de Alex, 2026-12-03
 - [x] La auditoría de cierre de sesión ponía a la persona en `agente` y no nombraba la sesión (visto en T18 de SPEC-0017). Resuelto en `fix/auditoria-cierre`: `agente` es el dueño de la sesión, `sesion` va abreviada y `por` solo cuando cierra una persona. — Alex, 2026-12-13
-- [ ] El `docker-compose.override.yml` local de Alex es anterior a SPEC-0010: monta la configuración solo en `app`, así que el broker no tiene acciones ni egresos. — Alex, 2026-12-13
+- [x] El `docker-compose.override.yml` local era anterior a SPEC-0010 (configuración solo en `app`). Actualizado al ejemplo, con TLS mutuo; `app` y `broker` arrancan sanos. — Alex, 2026-12-13
 
 ## Trampas conocidas
+- El stack local usa TLS mutuo con certificados en `secrets/tls/` (ignorada por git) que vencen el 2027-03-13; se renuevan con `python -m app.pki emitir` (comando en `docker-compose.override.ejemplo.yml`), sin reiniciar. — Alex, 2026-12-13
 - Si `app` arranca sin poder leer sus certificados, queda sin canal hasta reiniciarla (falla cerrado), aunque los archivos se arreglen después; `/health` sigue en 200 y `/health/dependencias` da 503. — Alex, 2026-12-11
 - Para probar la red aislada sin tocar el volumen ni los secretos propios: copiar los archivos versionados a una carpeta aparte y cambiar ahí `name:` en `compose.yml` y `proyecto=` en `verificar.sh`. — Alex, 2026-12-11
 - `docker compose restart` no vuelve a leer los `env_file`: tras editar `.env` o `.env.broker`, `docker compose up -d`. Para levantar el broker con acciones y aprobadores en local basta `docker-compose.override.yml`; no hace falta tocar `docker-compose.yml`. — Alex, 2026-12-10
