@@ -33,8 +33,23 @@
   limpios; pytest 1735; integración 49; frontend 120, build y npm audit 0; Trivy 0;
   `verificar.sh` en verde con `aprobadores.yml` (sin `opinion.yml`, que es T13); gitleaks sin
   fugas en el historial ni en los archivos cambiados. Se sumó `test_spec0018_integracion.py`.
-- [ ] **T13** **Con Alex:** corrida manual (guía de validación del plan), junto con T18 de
-  SPEC-0017.
+- [x] **T13** **Con Alex:** corrida manual (guía de validación del plan), junto con T18 de
+  SPEC-0017. **Resultado** (`qwen3:4b-instruct` en CPU, red aislada, 2026-12-13), con un script
+  dentro de `app` y una acción marcada `confiable` por un override temporal:
+
+  | Medición | SPEC-0013 T17 | Ahora |
+  |---|---|---|
+  | Primera inspección tras arrancar | 25,7 s, sin opinión | 5,6 s, con opinión |
+  | La misma inspección | 2,8 s | 0,01 s (caché) |
+  | Lectura web | 2,4 s extra | 0,33 s en total, sin esperar |
+  | Acción confiable en sesión limpia (espera) | — | 8,9 s con la red |
+  | Tríada de 3 herramientas | ~12 s por herramienta | 44,4 s; repetida, 0,00 s y 0 consultas |
+
+  La cancelación funciona: Ollama corta la consulta de fondo (`500` a los 307 ms), la que decide
+  responde en 4,4 s y la de fondo se reintenta después; no hace falta `OLLAMA_NUM_PARALLEL`.
+  0 consultas sin opinión. El calentamiento tardó 59 s en este equipo: una consulta que decida
+  antes puede quedarse sin opinión y decide la regla sola. El modelo en caliente fue más lento
+  que en T17 (4 a 8 s frente a 2,8 s), sin causa medida.
 
 ## Análisis
 - **Ruta crítica:** T1 → T2 → T5 → T6 → T12.

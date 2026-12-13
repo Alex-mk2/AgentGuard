@@ -73,8 +73,11 @@
   8,48 ms (+5,9 ms): cada `UPDATE` de `tocar` esperaba el fsync. Corregido: `tocar` lee y renueva solo
   pasado 1/30 del TTL. Final (p50, antes → ahora): leer sin cabecera 2,14 → 1,74 ms; leer con sesión
   2,08 → 2,70 ms (+0,6); leer y escribir 2,61 → 5,97 ms (+3,4). Cumple.
-- [ ] **T18** *(pendiente: se hace después de integrar el PR)* **Con Alex:** contaminar una sesión, reiniciar el stack local, verla en
-  `/modulos/inyeccion` y cerrarla desde ahí. Depende de T16.
+- [x] **T18** **Con Alex:** contaminar una sesión, reiniciar el stack local, verla en
+  `/modulos/inyeccion` y cerrarla desde ahí. Depende de T16. **Resultado** (2026-12-13): la
+  implícita contaminada por contenido web siguió igual tras reiniciar `app`, y se cerró con el
+  botón (`204`). Detalle visto: la auditoría del cierre pone a la persona en `agente` y no nombra
+  la sesión.
 
 ## Análisis
 - **Ruta crítica:** T2 → T3 → T5 → T6 → T7 → T8 → T9 → T10 → T11 → T13 → T16.
