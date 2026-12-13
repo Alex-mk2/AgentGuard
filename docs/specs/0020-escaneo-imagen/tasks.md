@@ -16,6 +16,6 @@
 ## Cierre
 - [x] T6. `backend/tests/test_spec0020_escaneo.py`.
 - [x] T7. `README.md` (RF-05) y `.claude/context.md`.
-- [ ] T8. Suite del backend, lint, tipos y auditoría en local; escaneo real en local y en el PR.
+- [x] T8. Suite del backend, lint, tipos y auditoría en local; escaneo real en local y en el PR.
 - [ ] T9. Pasos manuales del [plan](plan.md#validación-manual-alex-tras-integrar), tras integrar
   (Alex).
