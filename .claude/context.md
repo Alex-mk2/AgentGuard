@@ -183,6 +183,12 @@ usar los productos de Google Cloud.
   solo local, sin DNS (`localhost`, IP privada o nombre sin puntos). Pruebas con
   `tests/opinion_util.ModeloFalso`; la regla de oro corre SPEC-0005 y la batería otra vez con
   `AGENTGUARD_PRUEBA_OPINION`.
+- **Espera, caché y segundo plano (SPEC-0018):** la contención solo espera al modelo si puede
+  cambiar una decisión (`bloquear`, `marcar` con la sesión limpia, o `/inspeccion`); si no,
+  `en_fondo` y la señal se anota después, sin tocar la contaminación (`anotar` exige la `huella`).
+  `app/opinion/fondo.py`: un trabajador que cede (cancela su consulta) ante cualquiera que decide,
+  cola de 100 en memoria. `cache.py`: LRU por SHA-256 de lo enviado, solo respuestas válidas; en la
+  Tríada lo cacheado no gasta cupo.
 
 ## 3. Estructura y comandos
 ```
