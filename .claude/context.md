@@ -201,6 +201,7 @@ backend/
 frontend/         # React + Vite + TypeScript; cliente REST único en src/api/cliente.ts
 Dockerfile        # imagen única del monolito
 docker-compose.yml
+despliegue/publicar/     # publicar la imagen en GHCR (SPEC-0019); trivy.sh, al lado
 despliegue/red-aislada/  # compose con el agente sin más salida que AgentGuard (SPEC-0008)
 agente/           # agente de referencia y batería de ataques (SPEC-0012): cliente MCP aparte
 ```
@@ -257,6 +258,13 @@ un commit nuevo cancela la corrida anterior del mismo PR: los minutos de Actions
 Mientras una parte no exista, su job pasa con un aviso (`::notice::`); se activa sola cuando llega
 el archivo que la dispara (`backend/requirements-dev.txt`, `frontend/package-lock.json`, una prueba
 marcada `integracion`, el `Dockerfile`).
+
+**Publicación (SPEC-0019), no es un check:** `publicar.yml` corre tras el merge y deja la imagen en
+`ghcr.io/alex-mk2/agentguard` (`sha-<commit>` y `main`) con atestación de origen. `comprobar`
+construye con solo lectura y entrega la imagen como artefacto; `publicar`, el único con permiso de
+escritura, no construye. El criterio de Trivy vive en `despliegue/trivy.sh` y lo usan ambos flujos.
+La lógica va en `despliegue/publicar/publicar.sh`, probado con dobles. En un PR que la toca corre
+solo `comprobar`. `docker-compose.imagen.yml` levanta el stack con la imagen publicada.
 
 ## 8. Flujo de trabajo
 - **Nada se integra directo a `main`:** una rama por funcionalidad o bug, nacida de `main`

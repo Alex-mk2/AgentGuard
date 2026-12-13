@@ -1,0 +1,16 @@
+# SPEC-0019: levantar AgentGuard con la imagen publicada en GHCR, sin construirla.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.imagen.yml up -d --no-build
+#
+# Con -f, compose no suma solo el docker-compose.override.yml: si usas uno, va en medio:
+#   docker compose -f docker-compose.yml -f docker-compose.override.yml \
+#     -f docker-compose.imagen.yml up -d --no-build
+#
+# AGENTGUARD_ETIQUETA elige la versión: `main` (por defecto) o `sha-<commit>`.
+services:
+  app:
+    image: ghcr.io/alex-mk2/agentguard:${AGENTGUARD_ETIQUETA:-main}
+    pull_policy: always
+  broker:
+    image: ghcr.io/alex-mk2/agentguard:${AGENTGUARD_ETIQUETA:-main}
+    pull_policy: always
