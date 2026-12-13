@@ -209,17 +209,9 @@ jobs:
         run: docker build -t agentguard-agente agente
 
       - name: Vulnerabilidades de la imagen
-        # La primera pasada lista HIGH y CRITICAL sin fallar; la segunda falla solo con las que
-        # tienen arreglo publicado.
+        # El criterio vive en el guion: la publicación usa el mismo (SPEC-0019).
         if: steps.check.outputs.exists == 'true'
-        run: |
-          trivy() {
-            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.76.2 "$@"
-          }
-          for imagen in agentguard agentguard-agente; do
-            trivy image --quiet --severity HIGH,CRITICAL --exit-code 0 "$imagen"
-            trivy image --quiet --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$imagen"
-          done
+        run: despliegue/trivy.sh agentguard agentguard-agente
 
       - name: Levantar sin base
         # Abrir no conecta: con valores falsos la API arranca igual.

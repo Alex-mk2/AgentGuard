@@ -670,6 +670,31 @@ Cambiar la clave, el rol o desactivar una cuenta cierra sus sesiones en ese mome
 - **Navegador:** la cookie es `Secure`. Chrome y Firefox la aceptan en `http://localhost`; en otro
   host, sirve el dashboard por HTTPS.
 
+## Imagen publicada
+
+Cada cambio integrado en `main` publica la imagen en `ghcr.io/alex-mk2/agentguard`
+([SPEC-0019](docs/specs/0019-publicar-imagen/spec.md)), así que se puede correr sin construirla.
+Lleva dos etiquetas: `sha-<commit>`, que no cambia, y `main`, la más reciente. Es solo `linux/amd64`.
+
+**Comprobar de dónde salió** antes de correrla (con [GitHub CLI](https://cli.github.com)):
+
+```bash
+gh attestation verify oci://ghcr.io/alex-mk2/agentguard:main -R Alex-mk2/AgentGuard
+```
+
+Si la acepta, la construyó el flujo de este repo, y la salida dice desde qué commit. Prueba el
+origen, no que el código sea seguro.
+
+**Levantarla** con la misma configuración de [Puesta en marcha](#puesta-en-marcha):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.imagen.yml up -d --no-build
+```
+
+Con `-f`, compose no suma solo el `docker-compose.override.yml`: si lo usas, agrégalo con
+`-f docker-compose.override.yml` antes del de la imagen. Para fijar una versión,
+`AGENTGUARD_ETIQUETA=sha-<commit>`.
+
 ## Despliegue con red aislada
 
 Los 5 módulos protegen lo que pasa **por** AgentGuard. Si el runtime del agente tuviera salida
@@ -765,6 +790,8 @@ flowchart LR
     PR --> C5["gitleaks<br/>historial completo"]
     C1 & C2 & C3 & C4 & C5 --> M["main protegida"]
 ```
+
+Al integrar en `main`, otro flujo publica la [imagen](#imagen-publicada).
 
 Cada funcionalidad parte de una especificación con historias, criterios de aceptación y decisiones:
 ver [`docs/specs/`](docs/specs/). Las pruebas se nombran por el criterio que cubren
