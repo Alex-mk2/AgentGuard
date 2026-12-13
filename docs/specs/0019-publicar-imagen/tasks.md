@@ -17,5 +17,14 @@
 
 ## Validación
 - [x] T8. Suite del backend, lint, tipos y auditoría en local; `comprobar` en el PR.
-- [ ] T9. Primera publicación y pasos manuales del [plan](plan.md#validación-manual-alex), tras
-  integrar (Alex).
+- [x] T9. Primera publicación y pasos manuales del [plan](plan.md#validación-manual-alex), tras
+  integrar (Alex, 2026-12-13).
+
+### Resultado de T9 (commit `cf637a1`, digest `sha256:5cbc2e1f…`)
+- El primer intento de `publicar` subió las capas y falló con `denied` al escribir el manifiesto.
+  Relanzar solo ese job, sin cambios, publicó, atestó y movió `main`. Causa sin comprobar.
+- El paquete quedó público sin tocar nada: el paso 2 del plan no hizo falta.
+- `docker pull` sin sesión y `gh attestation verify` pasan; para una imagen construida en local la
+  API de atestaciones responde `404`.
+- El stack levantó con la imagen publicada (`app` y `broker` `healthy`) y el dashboard muestra las
+  6 acciones disponibles.
