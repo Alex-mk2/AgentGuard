@@ -16,6 +16,6 @@
 - [x] T7. `README.md` y `.claude/context.md`.
 
 ## Validación
-- [ ] T8. Suite del backend, lint, tipos y auditoría en local; `comprobar` en el PR.
+- [x] T8. Suite del backend, lint, tipos y auditoría en local; `comprobar` en el PR.
 - [ ] T9. Primera publicación y pasos manuales del [plan](plan.md#validación-manual-alex), tras
   integrar (Alex).
