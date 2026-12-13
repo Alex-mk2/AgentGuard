@@ -56,6 +56,7 @@ concreto, para no confiar solo en el nombre.
   imagen.
 - Un PR que solo cambia documentación también publica: no se filtra por archivos.
 - La primera publicación deja el paquete privado: hacerlo público es un paso manual, una vez.
+  (En la práctica quedó público sin ese paso; ver [T9](tasks.md#resultado-de-t9-commit-cf637a1-digest-sha2565cbc2e1f).)
 
 ## Criterios de éxito
 - Tras integrar un PR, la imagen está publicada con sus dos etiquetas en menos de 10 minutos.
