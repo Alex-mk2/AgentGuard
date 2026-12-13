@@ -4,7 +4,7 @@
 > código → `graphify query`. Esta bitácora → en qué vamos y por qué.
 
 ## Estado actual
-- Sin trabajo en curso: las SPEC-0001 a SPEC-0019 están hechas e integradas. Sin siguiente spec decidida (la aprobación de a dos se dejó para más adelante). — Alex, 2026-12-13
+- `feat/escaneo-imagen` (Alex) — [SPEC-0020](../docs/specs/0020-escaneo-imagen/spec.md), escaneo diario de la imagen publicada con aviso por issue: spec y plan aprobados (D-01 issue, D-02 diario), T1–T7 hechas. Falta T9, la prueba del aviso, que solo se puede hacer con el flujo en `main`. SPEC-0001 a SPEC-0019 integradas. — Alex, 2026-12-13
 - `feat/publicar-imagen` mergeada (#50, integrada por Alex) — [SPEC-0019](../docs/specs/0019-publicar-imagen/spec.md): al integrar en `main` se publica `ghcr.io/alex-mk2/agentguard` (`sha-<commit>` y `main`) con atestación. T9 hecha: pull sin sesión, `attestation verify` y stack con la imagen publicada. Solo entrega; desplegar espera un servidor. — Alex, 2026-12-13
 - `fix/auditoria-cierre` mergeada (#48, integrada por Alex) — la auditoría del cierre de sesión dice qué sesión y quién la cerró. — Alex, 2026-12-13
 - `feat/opinion-rapida` mergeada (#46, integrada por Alex) — [SPEC-0018](../docs/specs/0018-opinion-rapida/spec.md), segunda opinión más rápida: se espera al modelo solo si puede cambiar una decisión, caché por huella, segundo plano que cede y calentamiento. T13 hecha con el modelo real (2026-12-13): caché 0,01 s, lectura web sin espera, Ollama corta la consulta cancelada; tiempos en [tasks.md](../docs/specs/0018-opinion-rapida/tasks.md). Con esto queda cerrada. — Alex, 2026-12-13
@@ -70,7 +70,7 @@
 - [x] El `docker-compose.override.yml` local era anterior a SPEC-0010 (configuración solo en `app`). Actualizado al ejemplo, con TLS mutuo; `app` y `broker` arrancan sanos. — Alex, 2026-12-13
 
 ## Trampas conocidas
-- La primera publicación en GHCR falló con `denied` al escribir el manifiesto, con las capas ya subidas y `packages: write`; relanzar solo el job fallido (`gh run rerun <id> --failed`) la sacó sin cambios. Se supone propio del paquete recién creado, sin comprobar: si reaparece, investigarlo. — Alex, 2026-12-13
+- La primera publicación en GHCR falló con `denied` al escribir el manifiesto, con las capas ya subidas y `packages: write`; relanzar solo el job fallido (`gh run rerun <id> --failed`) la sacó sin cambios. Se supone propio del paquete recién creado, sin comprobar: la segunda publicación (`54a6546`) salió al primer intento; si reaparece, investigarlo. — Alex, 2026-12-13
 - El stack local usa TLS mutuo con certificados en `secrets/tls/` (ignorada por git) que vencen el 2027-03-13; se renuevan con `python -m app.pki emitir` (comando en `docker-compose.override.ejemplo.yml`), sin reiniciar. — Alex, 2026-12-13
 - Si `app` arranca sin poder leer sus certificados, queda sin canal hasta reiniciarla (falla cerrado), aunque los archivos se arreglen después; `/health` sigue en 200 y `/health/dependencias` da 503. — Alex, 2026-12-11
 - Para probar la red aislada sin tocar el volumen ni los secretos propios: copiar los archivos versionados a una carpeta aparte y cambiar ahí `name:` en `compose.yml` y `proyecto=` en `verificar.sh`. — Alex, 2026-12-11

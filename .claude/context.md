@@ -202,6 +202,7 @@ frontend/         # React + Vite + TypeScript; cliente REST único en src/api/cl
 Dockerfile        # imagen única del monolito
 docker-compose.yml
 despliegue/publicar/     # publicar la imagen en GHCR (SPEC-0019); trivy.sh, al lado
+despliegue/escaneo/      # escaneo diario de la imagen publicada (SPEC-0020)
 despliegue/red-aislada/  # compose con el agente sin más salida que AgentGuard (SPEC-0008)
 agente/           # agente de referencia y batería de ataques (SPEC-0012): cliente MCP aparte
 ```
@@ -265,6 +266,12 @@ construye con solo lectura y entrega la imagen como artefacto; `publicar`, el ú
 escritura, no construye. El criterio de Trivy vive en `despliegue/trivy.sh` y lo usan ambos flujos.
 La lógica va en `despliegue/publicar/publicar.sh`, probado con dobles. En un PR que la toca corre
 solo `comprobar`. `docker-compose.imagen.yml` levanta el stack con la imagen publicada.
+
+**Escaneo programado (SPEC-0020), tampoco es un check:** `escanear.yml` revisa cada día la imagen
+`main` publicada y avisa con un issue (etiqueta `escaneo-imagen`). `trivy.sh` sale con 3 si hay
+hallazgos y con 1 si no pudo escanear: lo segundo no abre ni cierra nada. `escanear` monta el socket
+de Docker y solo lee; `avisar` escribe issues y no usa Docker. En un PR que lo toca corre solo
+`escanear`.
 
 ## 8. Flujo de trabajo
 - **Nada se integra directo a `main`:** una rama por funcionalidad o bug, nacida de `main`

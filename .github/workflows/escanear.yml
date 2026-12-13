@@ -1,0 +1,89 @@
+name: Escanear
+
+# SPEC-0020: revisa cada día la imagen publicada, que puede quedar vulnerable sin que nadie toque el
+# repo. No construye ni publica. En un PR que toca el escaneo corre solo `escanear`.
+on:
+  schedule:
+    # Fuera del inicio de la hora, que es cuando GitHub más atrasa las tareas programadas.
+    - cron: "23 11 * * *"
+  workflow_dispatch:
+    inputs:
+      imagen:
+        description: Imagen a escanear (una distinta de la publicada sirve para probar el aviso)
+        type: string
+        default: ghcr.io/alex-mk2/agentguard:main
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/escanear.yml
+      - despliegue/escaneo/**
+      - despliegue/trivy.sh
+
+# El permiso de escritura se da solo en el trabajo `avisar`.
+permissions:
+  contents: read
+
+env:
+  IMAGEN_PUBLICADA: ghcr.io/alex-mk2/agentguard:main
+
+jobs:
+  escanear:
+    # Trivy recibe el socket de Docker: este trabajo no puede escribir.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      resultado: ${{ steps.escanear.outputs.resultado }}
+      imagen: ${{ steps.escanear.outputs.imagen }}
+      digest: ${{ steps.escanear.outputs.digest }}
+      commit: ${{ steps.escanear.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Escanear
+        id: escanear
+        env:
+          IMAGEN: ${{ inputs.imagen || env.IMAGEN_PUBLICADA }}
+        run: despliegue/escaneo/escanear.sh "$IMAGEN" informe.txt
+
+      - name: Entregar el informe
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: informe
+          path: informe.txt
+          retention-days: 1
+          if-no-files-found: error
+
+  avisar:
+    needs: escanear
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write # abrir y cerrar el aviso
+    # En fila y sin cancelar: dos corridas a la vez abrirían dos issues.
+    concurrency:
+      group: escaneo-imagen
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Recibir el informe
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: informe
+
+      - name: Avisar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULTADO: ${{ needs.escanear.outputs.resultado }}
+          IMAGEN: ${{ needs.escanear.outputs.imagen }}
+          DIGEST: ${{ needs.escanear.outputs.digest }}
+          COMMIT: ${{ needs.escanear.outputs.commit }}
+          URL_CORRIDA: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: despliegue/escaneo/avisar.sh informe.txt
