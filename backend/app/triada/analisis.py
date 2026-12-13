@@ -48,18 +48,23 @@ async def analizar_con_opinion(cuerpo: Any, opinion: SegundaOpinion) -> Reporte:
         c for c in clasificadas if c.clasificacion == "inferida"
     ]
     del_modelo: dict[str, frozenset[Pata]] = {}
-    consultadas = sin_opinion = 0
+    consultadas = sin_opinion = de_cache = 0
     limite = opinion.reloj() + config.tope_triada_s
-    for c in candidatas[: config.max_herramientas]:
-        restante = limite - opinion.reloj()
-        if restante <= 0:
-            break
+    for c in candidatas:
         h = c.herramienta
-        consultadas += 1
-        respuesta = await opinion.patas(h.nombre, h.descripcion, h.parametros, restante)
+        # SPEC-0018 E9: lo que ya se respondió no gasta el cupo ni el tiempo del análisis.
+        respuesta = opinion.patas_en_cache(h.nombre, h.descripcion, h.parametros)
         if respuesta is None:
-            sin_opinion += 1
-            continue
+            restante = limite - opinion.reloj()
+            if consultadas >= config.max_herramientas or restante <= 0:
+                continue  # las que siguen todavía pueden estar en la caché
+            consultadas += 1
+            respuesta = await opinion.patas(h.nombre, h.descripcion, h.parametros, restante)
+            if respuesta is None:
+                sin_opinion += 1
+                continue
+        else:
+            de_cache += 1
         nuevas = frozenset(p for p in PATAS if getattr(respuesta, p)) - c.patas
         if nuevas:
             del_modelo[h.nombre] = nuevas
@@ -69,8 +74,9 @@ async def analizar_con_opinion(cuerpo: Any, opinion: SegundaOpinion) -> Reporte:
         modelo=config.modelo,
         consultadas=consultadas,
         sin_opinion=sin_opinion,
-        no_consultadas=len(candidatas) - consultadas,
+        no_consultadas=len(candidatas) - consultadas - de_cache,
         sumo=len(del_modelo),
+        de_cache=de_cache,
     )
     return _reporte(formato, clasificadas, del_modelo, resumen)
 

@@ -70,6 +70,9 @@ class ConfiguracionOpinion(BaseModel):
     max_herramientas: int = Field(default=20, ge=1, le=100)  # RF-05
     tope_triada_s: float = Field(default=60, ge=1, le=600)  # total de un análisis
     concurrencia: int = Field(default=2, ge=1, le=16)
+    tope_fondo_s: float = Field(default=120, ge=1, le=600)  # SPEC-0018: nadie está esperando
+    cache: int = Field(default=1024, ge=0, le=10_000)  # entradas; 0 la apaga
+    calentar: bool = True  # una consulta mínima al arrancar (SPEC-0018 E10)
     inyeccion: bool = True
     triada: bool = True
 

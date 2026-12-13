@@ -80,7 +80,8 @@ async def inspeccion(
     if tipo not in TIPOS:
         return _invalido(f"Uno de: {', '.join(sorted(TIPOS))}.", "tipo")
     try:
-        resultado = await contencion.ingerir(actual, agente, origen, contenido, tipo)
+        # Quien pide una inspección quiere el veredicto en la respuesta (SPEC-0018 E3).
+        resultado = await contencion.ingerir(actual, agente, origen, contenido, tipo, esperar=True)
     except Contenida as error:
         return _error(error.codigo, error.detalle)
     if resultado is None:  # no pasa: el contenido es texto y siempre se inspecciona

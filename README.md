@@ -403,6 +403,13 @@ por defecto) o responde algo que no es exactamente el JSON esperado, la decisió
 reglas solas. La URL solo puede ser local (`localhost`, una IP privada o un nombre de servicio sin
 puntos): el contenido que leyó el agente no sale a un tercero.
 
+**Cuánto hace esperar** ([SPEC-0018](docs/specs/0018-opinion-rapida/spec.md)). Solo se espera al
+modelo cuando puede cambiar algo: `iny.modelo` en `bloquear`, un origen confiable con la sesión
+limpia, o `POST /inyeccion/inspeccion`. En contenido no confiable la sesión ya quedó contaminada,
+así que se entrega al momento y la señal se anota después en la sesión y en la auditoría. Lo ya
+respondido sale de una caché por huella, sin consultar de nuevo, y al arrancar se calienta el
+modelo.
+
 ```json
 {"url": "http://modelo:11434", "modelo": "qwen3:4b-instruct", "tope_s": 10}
 ```

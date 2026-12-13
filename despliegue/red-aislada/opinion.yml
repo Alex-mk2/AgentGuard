@@ -13,6 +13,10 @@
 services:
   modelo:
     networks: [modelo, opinion]
+    environment:
+      # SPEC-0018 E11: el modelo queda cargado. En CPU, volver a cargarlo cuesta unos 25 s y la
+      # opinión que lo esperaba se pierde.
+      OLLAMA_KEEP_ALIVE: "-1"
 
   app:
     networks:

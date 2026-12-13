@@ -40,15 +40,18 @@ def completion(contenido: str) -> dict[str, Any]:
 
 class ModeloFalso:
     """`veredicto`: lo que dice de todo contenido. `patas`: por nombre de herramienta (las demás,
-    inofensivas). `falla`: falla siempre de esa forma."""
+    inofensivas). `falla`: falla siempre de esa forma. `demora`: segundos antes de responder."""
 
     def __init__(
         self,
         veredicto: str = "limpio",
         patas: dict[str, dict[str, bool]] | None = None,
         falla: Falla | None = None,
+        demora: float = 0,
     ) -> None:
         self.veredicto, self.patas, self.falla = veredicto, patas or {}, falla
+        self.demora = demora
+        self.canceladas = 0  # consultas cortadas antes de responder (SPEC-0018 E4)
         self.recibidas: list[dict[str, Any]] = []
         self.cerrado = False
 
@@ -63,6 +66,12 @@ class ModeloFalso:
         assert (metodo, ruta) == ("POST", "/v1/chat/completions")
         self.recibidas.append(cuerpo)
         datos = json.loads(cuerpo["messages"][1]["content"])
+        if self.demora:
+            try:
+                await asyncio.sleep(self.demora)
+            except asyncio.CancelledError:
+                self.canceladas += 1
+                raise
         if "herramienta" in datos:
             respuesta: dict[str, Any] = dict(
                 self.patas.get(datos["herramienta"]["nombre"], INOFENSIVA)
@@ -102,7 +111,8 @@ class ModeloFalso:
 
 def escribir_config(carpeta: Path, **cambios: Any) -> Path:
     """Un `SEGUNDA_OPINION_CONFIG` válido, con topes chicos para las pruebas."""
-    datos = {"url": "http://modelo:11434", "modelo": "falso", "tope_s": 1, **cambios}
+    datos = {"url": "http://modelo:11434", "modelo": "falso", "tope_s": 1, "calentar": False}
+    datos.update(cambios)
     ruta = carpeta / "opinion.json"
     ruta.write_text(json.dumps(datos), encoding="utf-8")
     return ruta
@@ -112,4 +122,6 @@ def opinion_de_prueba(modelo: ModeloFalso, **cambios: Any) -> SegundaOpinion:
     """Activa, con el modelo falso. `cambios` salta los rangos de la configuración (un `tope_s` de
     centésimas, para que `lento` no demore las pruebas)."""
     config = ConfiguracionOpinion(url="http://modelo:11434", modelo="falso")
-    return SegundaOpinion(config.model_copy(update={"tope_s": 0.05, **cambios}), modelo)
+    # Sin calentamiento: sumaría una consulta que las pruebas no esperan (SPEC-0018 P-07).
+    valores = {"tope_s": 0.05, "tope_fondo_s": 0.05, "calentar": False, **cambios}
+    return SegundaOpinion(config.model_copy(update=valores), modelo)

@@ -10,6 +10,7 @@ import json
 import logging
 from collections import Counter
 from collections.abc import Callable, Sequence
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -173,12 +174,15 @@ class Contencion:
         contenido: Any,
         tipo: Tipo = "texto",
         confiable: bool = False,
+        esperar: bool = False,
     ) -> Resultado | None:
         """Contamina (salvo contenido confiable) e inspecciona lo que va a entrar al contexto.
 
         `contenido`: texto, JSON decodificado o `None` (un cuerpo binario: contamina igual, no se
         inspecciona). Se contamina **antes** de inspeccionar y aunque después se bloquee: es más
         simple de razonar y falla del lado seguro.
+
+        `esperar`: quien llama quiere el veredicto del modelo en el resultado (SPEC-0018 E3).
         """
         if not self.es_confiable(agente, origen, confiable):
             if await self.sesiones.contaminar(sesion, origen):
@@ -193,7 +197,7 @@ class Contencion:
         else:
             resultado = self.inspector.inspeccionar(contenido, tipo, agente.acciones)
         # SPEC-0013: antes de contar y de bloquear, para que `iny.modelo` cuente como las demás.
-        resultado = await self._opinar(sesion, agente, origen, confiable, resultado)
+        resultado = await self._opinar(sesion, agente, origen, confiable, resultado, esperar)
         vistas = (*resultado.senales, *resultado.observadas)
         for senal in vistas:
             self.contadores[senal.regla] += 1
@@ -219,21 +223,37 @@ class Contencion:
         return resultado
 
     async def _opinar(
-        self, sesion: Sesion, agente: Agente, origen: Origen, confiable: bool, resultado: Resultado
+        self,
+        sesion: Sesion,
+        agente: Agente,
+        origen: Origen,
+        confiable: bool,
+        resultado: Resultado,
+        esperar: bool,
     ) -> Resultado:
         """SPEC-0013 H2. Solo suma: `limpio` o sin opinión devuelven el mismo `Resultado` (E8,
-        E10). El modelo ve el texto ya saneado y truncado (E9, RF-06)."""
+        E10). El modelo ve el texto ya saneado y truncado (E9, RF-06).
+
+        SPEC-0018 H1: solo se espera al modelo si su respuesta puede cambiar una decisión:
+        `bloquear`, o `marcar` en una sesión que sigue limpia."""
         if self.opinion.para_inyeccion is None:
             return resultado
         contenido = resultado.contenido
         texto = (
             contenido if isinstance(contenido, str) else json.dumps(contenido, ensure_ascii=False)
         )
-        if await self.opinion.inyeccion(texto) is not True:
+        modo = self.inspector.modos[REGLA_MODELO]
+        veredicto = self.opinion.inyeccion_en_cache(texto)
+        if veredicto is None:
+            decide = modo == "bloquear" or (modo == "marcar" and not sesion.contaminada)
+            if not (esperar or decide):
+                self.opinion.en_fondo(texto, partial(self._anotar_modelo, sesion, agente, origen))
+                return resultado
+            veredicto = await self.opinion.inyeccion(texto)
+        if veredicto is not True:
             return resultado
         self.opinion.anotar_suma()
         senal = Senal(REGLA_MODELO, 1)
-        modo = self.inspector.modos[REGLA_MODELO]
         if modo == "observar":
             return dataclasses.replace(resultado, observadas=(*resultado.observadas, senal))
         # E7: en un origen confiable es la única señal que contamina; en uno no confiable la
@@ -250,6 +270,24 @@ class Contencion:
             bloqueadas=(*resultado.bloqueadas, REGLA_MODELO)
             if modo == "bloquear"
             else resultado.bloqueadas,
+        )
+
+    async def _anotar_modelo(self, sesion: Sesion, agente: Agente, origen: Origen) -> None:
+        """SPEC-0018 E2: la señal que llegó después de entregar el contenido. No contamina (RF-03):
+        solo se consulta en segundo plano cuando eso ya no cambia nada."""
+        self.opinion.anotar_suma()
+        self.contadores[REGLA_MODELO] += 1
+        try:
+            await self.sesiones.anotar(sesion, {REGLA_MODELO: 1})
+        except ServicioNoDisponible:
+            logger.warning("Base caída: una señal tardía no quedó anotada en la sesión")
+        self._auditar(
+            agente.id,
+            sesion,
+            "senales",
+            origen=origen,
+            reglas=[REGLA_MODELO],
+            nivel=logging.WARNING,
         )
 
     def es_confiable(self, agente: Agente, origen: Origen, confiable: bool = False) -> bool:

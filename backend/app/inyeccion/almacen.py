@@ -142,10 +142,12 @@ class AlmacenSesionesPostgres:
             "UPDATE sesiones_contencion SET senales = senales || COALESCE(("
             "  SELECT jsonb_object_agg(t.regla, COALESCE((senales ->> t.regla)::int, 0) + t.n)"
             "  FROM unnest($2::text[], $3::int[]) AS t(regla, n)), '{}'::jsonb)"
-            " WHERE clave = $1",
+            # La huella distingue la implícita de ahora de la que se cerró (SPEC-0018 P-05).
+            " WHERE clave = $1 AND huella = $4",
             clave(sesion.id),
             list(senales),
             list(senales.values()),
+            sesion.huella,
         )
 
     async def contar(self, agente: str, limite: datetime) -> tuple[int, int]:

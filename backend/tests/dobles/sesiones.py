@@ -103,7 +103,7 @@ class AlmacenSesionesMemoria:
     async def anotar(self, sesion: Sesion, senales: Mapping[str, int]) -> None:
         self._base("anotar")
         fila = self.filas.get(clave(sesion.id))
-        if fila is not None:
+        if fila is not None and fila.sesion.huella == sesion.huella:
             fila.senales.update(senales)
 
     async def contar(self, agente: str, limite: datetime) -> tuple[int, int]:

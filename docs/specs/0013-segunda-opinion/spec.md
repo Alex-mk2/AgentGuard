@@ -5,6 +5,10 @@
 > que solo pueda sumar patas») y la regla de `context.md` (sin IA en las decisiones de seguridad
 > mientras puedan ser deterministas).
 
+> **Enmienda (SPEC-0018, 2026-12-12):** D-01 y E6 ya no valen para todo. La inspección espera al
+> modelo solo si su respuesta puede cambiar una decisión; si no, la señal llega a la sesión y a la
+> auditoría, no a la respuesta. Ver [SPEC-0018](../0018-opinion-rapida/spec.md).
+
 ## Objetivo
 Sumar un modelo local como **segunda opinión** en dos lugares donde las reglas deterministas se
 quedan cortas, sin que el modelo pueda debilitar ningún control:

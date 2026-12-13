@@ -111,13 +111,16 @@ const OPINION = {
   respondidas: 3,
   sin_opinion: { caido: 0, tiempo: 2, invalida: 0 },
   sumo: 1,
+  cache: 4,
+  fondo: { pendientes: 1, descartadas: 0 },
 };
 
 test("spec0013_e13_opinion_activa", () => {
   const texto = describirSegundaOpinion(OPINION);
   assert.match(texto, /^Activa con «qwen3:4b» en inspección y Tríada: 5 consultas, 3 respondidas, 2 sin opinión/);
   assert.match(texto, /2 por tiempo/);
-  assert.match(texto, /sumó 1 vez\.$/);
+  assert.match(texto, /sumó 1 vez\./);
+  assert.match(texto, /Desde la caché: 4\. En segundo plano: 1 pendiente, 0 descartadas\.$/);
   assert.equal(tonoSegundaOpinion(OPINION), "permitir");
 });
 

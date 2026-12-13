@@ -31,6 +31,8 @@ export interface ResumenOpinion {
   sin_opinion: number;
   no_consultadas: number;
   sumo: number;
+  /** SPEC-0018: respondidas sin consultar al modelo. */
+  de_cache?: number;
 }
 
 export interface Reporte {
@@ -155,6 +157,7 @@ export function describirOpinion(opinion: ResumenOpinion): string {
     `El modelo «${opinion.modelo}» revisó ${opinion.consultadas} ${opinion.consultadas === 1 ? "herramienta" : "herramientas"}`,
     `sumó patas a ${opinion.sumo}`,
   ];
+  if (opinion.de_cache) partes.push(`${opinion.de_cache} ya revisadas antes`);
   if (opinion.sin_opinion) partes.push(`${opinion.sin_opinion} sin respuesta a tiempo`);
   if (opinion.no_consultadas) partes.push(`${opinion.no_consultadas} sin revisar por el tope`);
   return `${partes.join("; ")}. Solo puede sumar patas: nunca baja la severidad ni el peor caso.`;
