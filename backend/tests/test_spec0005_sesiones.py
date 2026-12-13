@@ -1,6 +1,7 @@
 """SPEC-0005 H2, H3 y RF-04: sesiones, contaminación y configuración (unitarias)."""
 
 import json
+import logging
 from pathlib import Path
 
 import pytest
@@ -195,6 +196,46 @@ async def test_spec0005_e9_implicita_solo_admin(contencion: Contencion) -> None:
     assert not await contencion.cerrar("implicita:soporte", SOPORTE)
     assert await contencion.cerrar("implicita:soporte", None)
     assert not (await contencion.sesion(SOPORTE, None)).contaminada
+
+
+def cierres(caplog: pytest.LogCaptureFixture) -> list[dict[str, str]]:
+    registros = [
+        json.loads(r.getMessage())
+        for r in caplog.records
+        if r.name == "agentguard.inyeccion.auditoria"
+    ]
+    return [r for r in registros if r["resultado"] == "cerrada"]
+
+
+async def test_spec0005_e9_la_auditoria_del_cierre_dice_que_sesion_y_quien(
+    contencion: Contencion, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Regresión: la persona salía como `agente` y la sesión cerrada no quedaba."""
+    caplog.set_level(logging.INFO)
+    await contencion.sesion(SOPORTE, None)
+    assert await contencion.cerrar("implicita:soporte", None, "alex")
+    assert cierres(caplog) == [
+        {
+            "agente": "soporte",
+            "resultado": "cerrada",
+            "sesion": "implicita:soporte",
+            "por": "alex",
+        }
+    ]
+
+
+async def test_spec0005_e9_el_cierre_del_agente_se_audita_sin_el_id_completo(
+    contencion: Contencion, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    sesion = await contencion.abrir(SOPORTE, None, None)
+    assert not await contencion.cerrar(sesion.id, OTRO)  # no se cerró nada: nada que auditar
+    assert cierres(caplog) == []
+    assert await contencion.cerrar(sesion.id, SOPORTE)
+    assert cierres(caplog) == [
+        {"agente": "soporte", "resultado": "cerrada", "sesion": sesion.corta}
+    ]
+    assert sesion.id not in caplog.text  # el id completo es una capacidad del runtime
 
 
 async def test_spec0005_e9_ttl(contencion: Contencion, reloj: RelojFalso) -> None:

@@ -231,19 +231,20 @@ class Sesiones:
         await self.almacen.anotar(sesion, senales)
         sesion.senales.update(senales)
 
-    async def cerrar(self, id_sesion: str, agente: str | None = None) -> bool:
-        """`agente`: solo cierra si es suya. Sin `agente` (administración) también la implícita."""
+    async def cerrar(self, id_sesion: str, agente: str | None = None) -> Sesion | None:
+        """La sesión cerrada, o `None` si no había nada que cerrar. `agente`: solo cierra si es
+        suya. Sin `agente` (administración) también la implícita."""
         implicita = id_sesion.startswith(PREFIJO_IMPLICITA)
         if (implicita and agente is not None) or (not implicita and not _FORMA_ID.match(id_sesion)):
-            return False
+            return None
         limite = self.reloj() - self.ttl
         cerrada = await self.almacen.cerrar(id_sesion, agente, limite)
         if cerrada is None:
             # Si venció, ya no existe para quien la pide; pero su retiro sí se avisa.
             self._avisar_si(await self.almacen.retirar_vencida(id_sesion, limite))
-            return False
+            return None
         self._avisar(cerrada)
-        return True
+        return cerrada
 
     async def activas(self) -> list[Sesion]:
         ahora = self.reloj()
