@@ -1,7 +1,8 @@
 """Identidad de las personas del dashboard (SPEC-0009). Lo público del módulo.
 
 Cada persona entra con su cuenta y su rol (`lector` o `aprobador`); su usuario queda en cada
-decisión. No importa ningún módulo de dominio: solo `app.base` y `app.core`.
+decisión. No importa ningún módulo de dominio: solo `app.base` y `app.core` (y su línea de
+comandos, `app.auditoria`, para anotar los cambios de cuentas; SPEC-0023).
 """
 
 from app.identidad.almacen import ROLES, AlmacenPersonas, Persona, Rol

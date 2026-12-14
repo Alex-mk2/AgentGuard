@@ -9,7 +9,7 @@
   prueba de integración (E3, E6, E7, P-08).
 - [ ] **T2** `app/auditoria/oyente.py`: de un registro de log a un `Evento`, con los campos del
   modelo de datos y el saneado (RF-01, RF-02, P-01, P-04). Un registro que no sirve no lanza.
-- [ ] **T3** `app/auditoria/historial.py`: agrupación antes de la cola, cola con tope, guardado por
+- [ ] **T3** `app/auditoria/servicio.py`: agrupación antes de la cola, cola con tope, guardado por
   lotes, horas de cada repetición, contadores, purga, arrancar y cerrar vaciando las ventanas
   (RF-06, RF-07, P-03, P-05).
   Depende de T1 y T2.

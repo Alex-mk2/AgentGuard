@@ -19,7 +19,7 @@ dashboard ← GET /auditoria/eventos ←─────────────�
 | Dónde | Cambio |
 |---|---|
 | `app/auditoria/oyente.py` | `logging.Handler` que convierte un registro en `Evento` y lo encola |
-| `app/auditoria/historial.py` | Agrupación, cola con tope, tarea de fondo (guardar y purgar), contadores, arrancar y cerrar |
+| `app/auditoria/servicio.py` | Agrupación, cola con tope, tarea de fondo (guardar y purgar), contadores, arrancar y cerrar |
 | `app/auditoria/almacen.py` | Protocolo y Postgres: guardar un lote, listar con filtros, purgar |
 | `app/auditoria/rutas.py` | `crear_router(lector)`: eventos y estado |
 | `db/postgres/007_auditoria.sql` | Tabla `eventos_auditoria` e índices |
