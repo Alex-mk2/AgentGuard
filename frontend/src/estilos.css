@@ -814,6 +814,24 @@ button.principal:hover:not(:disabled) {
 }
 
 /* SPEC-0021: la solicitud a la que llevó el enlace del aviso. Además del color lleva un rótulo. */
+/* SPEC-0022: la opinión del modelo, en ámbar con marcas y en gris sin ellas; nunca en verde. */
+.opinion-modelo {
+  border-left: 3px solid var(--tono);
+  background: var(--tono-suave);
+  padding: 0.5rem 0.75rem;
+  margin: 0.75rem 0;
+}
+
+.opinion-modelo h4,
+.opinion-modelo p,
+.opinion-modelo ul {
+  margin: 0.15rem 0;
+}
+
+.opinion-modelo ul {
+  padding-left: 1.2rem;
+}
+
 .pendiente.resaltada {
   border-left-color: var(--marca);
   background: var(--marca-suave);

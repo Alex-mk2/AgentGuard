@@ -32,7 +32,7 @@
   `esperaOpinion()`. (E2–E4)
   Prueba: `aprobacion.test.ts`: cada estado, sin la clave, marca desconocida ignorada y que ningún
   texto dice que la acción es segura.
-- [ ] **T7** `frontend/src/paginas/Aprobacion.tsx` y `estilos.css`: bloque en la tarjeta y en las
+- [x] **T7** `frontend/src/paginas/Aprobacion.tsx` y `estilos.css`: bloque en la tarjeta y en las
   decididas, sin verde, y refresco cada 3 s mientras haya una «consultando». (E2–E4, E6, E8) Depende
   de T6.
   Prueba: `npm run build` y T10; el DOM no tiene pruebas en este proyecto.
