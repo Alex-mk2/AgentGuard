@@ -1,0 +1,34 @@
+{
+  "acciones": [
+    {
+      "id": "demo.publicar_nota",
+      "descripcion": "Publica una nota para el equipo (en la demo, en un servicio de eco)",
+      "metodo": "POST",
+      "url": "https://httpbin.org/post",
+      "parametros": {
+        "texto": {"tipo": "texto", "en": "cuerpo", "max_largo": 2000, "descripcion": "La nota"}
+      },
+      "secreto": "notas_token",
+      "inyeccion": {"cabecera": "Authorization", "formato": "Bearer {secreto}"},
+      "timeout_s": 15,
+      "aprobacion": "si_contaminada"
+    },
+    {
+      "id": "demo.eco_cabeceras",
+      "descripcion": "Diagnóstico: el servicio devuelve las cabeceras que recibe, con la credencial",
+      "metodo": "GET",
+      "url": "https://httpbin.org/headers",
+      "secreto": "demo_token",
+      "inyeccion": {"cabecera": "Authorization", "formato": "Bearer {secreto}"},
+      "timeout_s": 15
+    }
+  ],
+  "agentes": [
+    {
+      "id": "demo",
+      "acciones": ["demo.publicar_nota", "demo.eco_cabeceras"],
+      "max_por_minuto": 60,
+      "web": ["raw.githubusercontent.com"]
+    }
+  ]
+}

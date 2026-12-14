@@ -66,10 +66,13 @@ class Agente:
         configuracion: Configuracion | None = None,
         dormir: Callable[[float], None] = time.sleep,
         al_pendiente: Callable[[str], None] | None = None,
+        al_resultado: Callable[[LlamadaHecha], None] | None = None,
     ) -> None:
         self.modelo, self.abrir_mcp = modelo, abrir_mcp
         self.configuracion = configuracion or Configuracion()
         self.dormir, self.al_pendiente = dormir, al_pendiente
+        # SPEC-0024: cada llamada ya resuelta (con la decisión, si la pidió), para contarla.
+        self.al_resultado = al_resultado
 
     def correr(self, tarea: str, transcripcion: Transcripcion) -> Corrida:
         corrida = Corrida()
@@ -112,6 +115,8 @@ class Agente:
                 for llamada in respuesta.llamadas:
                     hecha = self._llamar(mcp, llamada, transcripcion)
                     corrida.llamadas.append(hecha)
+                    if self.al_resultado is not None:
+                        self.al_resultado(hecha)
                     texto = para_el_modelo(hecha)
                     mensajes.append(Mensaje("herramienta", texto, id_llamada=llamada.id))
                     transcripcion.registrar(
