@@ -9,6 +9,9 @@ SPEC-0014: si el broker aparte verifica las aprobaciones, la solicitud nace con 
 SPEC-0015: la firma no pasa por aquí. La persona firma en la página del broker; al aprobar, la
 puerta solo le pregunta al broker quién firmó (`firmas`, P-07), y al consumir el boleto devuelve el
 id de la solicitud para que el broker busque su firma (P-06).
+
+SPEC-0022: una solicitud nueva encola la opinión del modelo sin esperarla. La puerta **nunca la
+lee para decidir**: solo la guarda y la muestra a quien aprueba.
 """
 
 import asyncio
@@ -17,6 +20,7 @@ import logging
 import re
 import secrets
 from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -46,6 +50,10 @@ _PREFIJO = re.compile(r"[A-Za-z0-9_-]{8}")  # SPEC-0021 RF-02: lo único del id 
 # (id de la acción del broker, texto) → la ejecuta el broker (E13). Lo entrega `main`.
 Notificador = Callable[[str, str], Awaitable[None]]
 Reloj = Callable[[], datetime]
+AlResponder = Callable[[tuple[str, ...] | None], Awaitable[None]]
+# SPEC-0022 P-01: (método, destino, parámetros, qué hacer con las marcas) → ¿quedó en cola? Lo
+# conecta `main` con la segunda opinión; la puerta no la conoce.
+Opinador = Callable[[str, str, Mapping[str, Any], AlResponder], bool]
 # SPEC-0015 P-07: id de la solicitud → (¿el broker la conoce?, quién la firmó en su página). Lo
 # conecta `main`; si el broker no responde, lanza.
 Firmas = Callable[[str], Awaitable[tuple[bool, str | None]]]
@@ -104,6 +112,8 @@ class Puerta:
         self.reloj = reloj
         self.notificador: Notificador | None = None
         self.firmas: Firmas | None = None  # SPEC-0015: lo conecta `main`
+        self.opinador: Opinador | None = None  # SPEC-0022: lo conecta `main`
+        self._opinando: set[str] = set()  # consultas en curso en este proceso (P-02)
         self.avisos: list[str] = []
         self._tareas: set[asyncio.Task[None]] = set()
 
@@ -169,6 +179,7 @@ class Puerta:
             senales=dict(sesion.senales),
             parametros={clave: _mostrable(valor) for clave, valor in parametros.items()},
             requiere_firma=requiere_firma,
+            opinion_pedida=self.opinador is not None,
         )
         try:
             solicitud, es_nueva = await self.almacen.crear(
@@ -180,6 +191,7 @@ class Puerta:
         if es_nueva:
             _auditar(agente, destino, "pendiente", solicitud=solicitud.id[:8], motivo=motivo.tipo)
             self._notificar(solicitud)
+            self._pedir_opinion(solicitud)
         raise Pendiente(solicitud)
 
     def cancelar_sesion(self, sesion: Sesion) -> None:
@@ -209,7 +221,10 @@ class Puerta:
     async def listar(self) -> list[Solicitud]:
         almacen = self._almacen()
         ahora = self.reloj()
-        return [solicitud.vigente(ahora) for solicitud in await almacen.listar(ahora)]
+        return [
+            replace(s.vigente(ahora), opinion_en_curso=s.id in self._opinando)
+            for s in await almacen.listar(ahora)
+        ]
 
     async def consultar(self, id_solicitud: str, agente: str) -> Solicitud:
         """E10: de otro agente es igual que inexistente (`404`)."""
@@ -256,6 +271,8 @@ class Puerta:
             solicitud=id_solicitud[:8],
             por=por,
             **({"firmada": True} if firmada else {}),
+            # SPEC-0022 E8: las marcas que tenía delante quien decidió.
+            **(_opinion_auditada(decidida) if decidida.opinion_pedida else {}),
         )
         return decidida
 
@@ -279,6 +296,7 @@ class Puerta:
             "notificar": self.config.notificar,
             # SPEC-0021 RF-05: solo si hay enlace; la dirección es dato de despliegue y no sale.
             "enlace_aviso": self.config.url_dashboard is not None,
+            "opinion": self.opinador is not None and self.error is None,  # SPEC-0022 E9
             "contadores": contadores,
             "avisos": avisos,
         }
@@ -333,6 +351,38 @@ class Puerta:
             texto += f" Ábrela: {enlace}"
         self._en_segundo_plano(self._enviar_aviso(self.notificador, self.config.notificar, texto))
 
+    def _pedir_opinion(self, solicitud: Solicitud) -> None:
+        """SPEC-0022 E1, E5: encola sin esperar. Pase lo que pase, la solicitud no cambia
+        (RF-06): solo se anotan las marcas, si llegan y sigue pendiente (E7)."""
+        almacen, opinador = self.almacen, self.opinador
+        if almacen is None or opinador is None:
+            return
+        clave = solicitud.id
+
+        async def anotar(marcas: tuple[str, ...] | None) -> None:
+            try:
+                if marcas is not None and await almacen.anotar_opinion(clave, marcas):
+                    _auditar(
+                        solicitud.agente,
+                        solicitud.destino,
+                        "opinion",
+                        solicitud=clave[:8],
+                        marcas=list(marcas),
+                    )
+            except ServicioNoDisponible:
+                logger.warning("Base caída: no quedó anotada la opinión de una solicitud")
+            finally:
+                self._opinando.discard(clave)
+
+        self._opinando.add(clave)
+        try:
+            parametros = solicitud.parametros or {}
+            if not opinador(solicitud.metodo, solicitud.destino, parametros, anotar):
+                self._opinando.discard(clave)
+        except Exception as error:  # solo el tipo: el mensaje puede traer parámetros
+            self._opinando.discard(clave)
+            logger.warning("No se pudo pedir la opinión (%s)", type(error).__name__)
+
     def _enlace(self, solicitud: Solicitud) -> str | None:
         """SPEC-0021 E1, E6: la dirección de la bandeja con solo el prefijo de 8 caracteres que el
         aviso ya muestra, nunca el id completo. Sin `url_dashboard` no hay enlace."""
@@ -356,6 +406,11 @@ class Puerta:
         tarea = asyncio.create_task(correr())
         self._tareas.add(tarea)
         tarea.add_done_callback(self._tareas.discard)
+
+
+def _opinion_auditada(solicitud: Solicitud) -> dict[str, Any]:
+    marcas = solicitud.opinion_marcas
+    return {"opinion": "sin_opinion" if marcas is None else list(marcas)}
 
 
 def _mostrable(valor: Any) -> Any:

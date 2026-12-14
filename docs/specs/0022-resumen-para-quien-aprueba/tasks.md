@@ -15,7 +15,7 @@
   en `para_aprobador`. (E4, E8, RF-04)
   Prueba: `tests/test_spec0022_almacen.py` e `..._integracion.py`: se anota solo en una pendiente, el
   `CHECK` rechaza otro código y `para_agente` no la trae.
-- [ ] **T3** `app/aprobacion/puerta.py`: pedir la opinión en una solicitud nueva, conjunto en curso,
+- [x] **T3** `app/aprobacion/puerta.py`: pedir la opinión en una solicitud nueva, conjunto en curso,
   auditoría de la decisión y `estado()["opinion"]`. (E5, E7–E9, RF-06) Depende de T2.
   Prueba: `tests/test_spec0022_puerta.py`: la repetida no vuelve a consultar, la respuesta tardía se
   descarta, base caída al anotar, `opinador` que lanza, reinicio → `sin_opinion`.

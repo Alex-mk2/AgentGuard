@@ -9,6 +9,7 @@ from app.aprobacion.modelos import Motivo, Solicitud
 from app.aprobacion.puerta import (
     CABECERA_APROBACION,
     Firmas,
+    Opinador,
     Pendiente,
     Puerta,
     Rechazada,
@@ -22,6 +23,7 @@ __all__ = [
     "AlmacenPostgres",
     "Firmas",
     "Motivo",
+    "Opinador",
     "Pendiente",
     "Puerta",
     "Rechazada",
