@@ -4,6 +4,7 @@
 > código → `graphify query`. Esta bitácora → en qué vamos y por qué.
 
 ## Estado actual
+- `feat/aviso-con-enlace` (Alex) — [SPEC-0021](../docs/specs/0021-aprobar-con-un-clic/spec.md), aprobar con un clic desde la notificación (D-01 = A: el enlace lleva a la solicitud; decidir sigue siendo un botón del dashboard). `url_dashboard` en `APROBACION_CONFIG`, `enlace_aviso` en `/estado` y `?solicitud=` en la bandeja; T1–T9 hechas. Falta T10, la validación manual. Era la 0018 de `feat/aprobar-con-un-clic`, hecha el 2026-12-11 y sin subir; renumerada y reaplicada sobre `main`. — Alex, 2026-12-14
 - `feat/escaneo-imagen` (Alex) — [SPEC-0020](../docs/specs/0020-escaneo-imagen/spec.md), escaneo diario de la imagen publicada con aviso por issue: spec y plan aprobados (D-01 issue, D-02 diario), T1–T7 hechas. Falta T9, la prueba del aviso, que solo se puede hacer con el flujo en `main`. SPEC-0001 a SPEC-0019 integradas. — Alex, 2026-12-13
 - `feat/publicar-imagen` mergeada (#50, integrada por Alex) — [SPEC-0019](../docs/specs/0019-publicar-imagen/spec.md): al integrar en `main` se publica `ghcr.io/alex-mk2/agentguard` (`sha-<commit>` y `main`) con atestación. T9 hecha: pull sin sesión, `attestation verify` y stack con la imagen publicada. Solo entrega; desplegar espera un servidor. — Alex, 2026-12-13
 - `fix/auditoria-cierre` mergeada (#48, integrada por Alex) — la auditoría del cierre de sesión dice qué sesión y quién la cerró. — Alex, 2026-12-13
@@ -62,6 +63,7 @@
 - 2026-11-25 — La prueba de rendimiento de SPEC-0002 (500 herramientas < 200 ms) solo exige el tiempo en el CI. Por qué: en local con Docker y CondorForge corriendo varió entre 190 y 380 ms en corridas seguidas; una prueba que falla al azar es peor que no tenerla. — Alex
 
 ## Pendientes
+- [ ] SPEC-0021 T10: validación manual con Alex (`url_dashboard` a `http://localhost:8000` y abrir `/modulos/aprobacion?solicitud=<prefijo>` con sesión, sin sesión, ya decidida y con un prefijo inventado). — 2026-12-14
 - [x] En `/modulos/secretos`, el stack local muestra 6 de 6 acciones disponibles, sus 4 secretos cargados y los 3 agentes con token. «Cargado» no prueba que el token sirva contra la API. — Alex, 2026-12-13
 - [x] La página `/registro` entrega solo el bloque del aprobador, y es fácil pegarlo reemplazando todo `APROBADORES_CONFIG` (pasó en la validación; falla cerrado). Resuelto en `fix/registro-bloque`. — Alex, 2026-12-11
 - [ ] Revocar en GitHub el token fine-grained de la corrida real de SPEC-0012 (el archivo local ya no está) (Alex).
