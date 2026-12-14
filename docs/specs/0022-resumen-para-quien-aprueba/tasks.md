@@ -40,7 +40,10 @@
 ## Cierre
 - [x] **T8** README, `.claude/context.md`, nota en SPEC-0013 (D-02 se resuelve aquí), hoja de ruta y
   `.claude/PROGRESS.md`. Depende de T1–T7.
-- [ ] **T9** Las 5 capas en local. Depende de T8.
+- [x] **T9** Las 5 capas en local. Depende de T8.
+  Resultado (2026-12-14): ruff, mypy, bandit y pip-audit limpios; pytest 1858 pasan (15 omitidas);
+  integración 51; frontend 132, build y `npm audit` en 0; Trivy sin HIGH ni CRITICAL con arreglo;
+  `verificar.sh` 41 ok (omite gestor, agente de referencia y segunda opinión); gitleaks sin fugas.
 - [ ] **T10** Validación a mano con Alex y un modelo real: tiempo hasta que aparece, qué marca y que
   la nota sobrevive al refresco. Requiere confirmar antes de tocar el stack local. Depende de T9.
 
