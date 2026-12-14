@@ -33,7 +33,7 @@
 - [x] **T9** README («Probarlo en 5 minutos», arriba), `demo/README.md`, `.claude/context.md`, hoja
   de ruta y `.claude/PROGRESS.md`. Depende de T1–T8.
 - [x] **T10** Las 5 capas en local. Depende de T9.
-- [ ] **T11** Corrida real sin decidir: el comando en limpio hasta el final, dejando vencer la
+- [x] **T11** Corrida real sin decidir: el comando en limpio hasta el final, dejando vencer la
   solicitud, repetirlo y borrar (CE-1, E10, CE-4). Comprueba que `run --build` construye también
   las dependencias. **Requiere subir la rama a GitHub**, de donde se lee la página
   (`DEMO_REF=feat/demo`). Depende de T10.
@@ -63,3 +63,9 @@
   No reemplaza a T11.
 - **Diferencia con el plan (P-03):** son cuatro volúmenes de secretos, no tres: la base monta uno
   propio con su contraseña.
+- **T11, desde un clon de GitHub** (`DEMO_REF=feat/demo`, sin las imágenes de la demo, con la caché
+  de capas de Docker): `run --build` construyó también las dependencias y el comando llegó al final sin
+  editar archivos. Dos corridas sin decidir (365 y 329 s, casi todo esperando el vencimiento), los
+  cuatro pasos como se esperaba, la misma clave en ambas y entra con ella, ningún `429` con el límite
+  de 30 por minuto, y `down -v` no dejó contenedores, volúmenes ni redes. No se midió una
+  construcción desde cero en un equipo limpio.

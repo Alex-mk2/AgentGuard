@@ -43,6 +43,8 @@ Elimina contenedores, base y secretos.
 - **«Esto NO es un bloqueo de AgentGuard»:** la demo lee la página de GitHub y usa `httpbin.org`
   como servicio de eco; uno de los dos no respondió.
 - **Git Bash en Windows no deja pulsar Enter:** usa PowerShell, o antepón `winpty`.
+- **Te cierra la sesión de otro AgentGuard en `localhost`:** el navegador no separa las cookies por
+  puerto. Abre la demo en una ventana privada.
 - **Safari no mantiene la sesión:** usa Chrome, Edge o Firefox en `http://localhost`.
 
 ## Qué es y qué no
