@@ -412,6 +412,11 @@ así que se entrega al momento y la señal se anota después en la sesión y en 
 respondido sale de una caché por huella, sin consultar de nuevo, y al arrancar se calienta el
 modelo.
 
+**Modelos que razonan.** AgentGuard pide respuesta directa (`reasoning_effort: "none"`), porque solo
+usa el JSON final: medido en CPU con `qwen3.5:4b`, una consulta pasa de unos 250 s a menos de 10 s
+con el mismo resultado. Si tu servidor de modelos rechaza ese campo, verás «sin opinión»: pon
+`"razonar": true`, que deja de mandarlo (y sube los topes si el modelo razona).
+
 ```json
 {"url": "http://modelo:11434", "modelo": "qwen3:4b-instruct", "tope_s": 10}
 ```
