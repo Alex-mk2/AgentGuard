@@ -54,8 +54,8 @@
   Resultado: ruff y mypy limpios, bandit 0, pip-audit sin vulnerabilidades, pytest 1731 pasan
   (15 omitidas), integración 48, frontend 125 pruebas, build y `npm audit` en 0, gitleaks sin fugas
   (110 commits). Contra `main` solo cambió un archivo de pruebas, el nuevo (CE-3).
-- [ ] **T10** Validación a mano con Alex (CE-4), junto con la T18 de SPEC-0017 para reconstruir el
-  stack una sola vez: `url_dashboard` a `http://localhost:8000`, una solicitud pendiente del agente de
+- [ ] **T10** Validación a mano con Alex (CE-4), tras reconstruir el
+  stack local: `url_dashboard` a `http://localhost:8000`, una solicitud pendiente del agente de
   demo y abrir `/modulos/aprobacion?solicitud=<prefijo>` con sesión, sin sesión, ya decidida y con un
   prefijo inventado o con otra forma. Requiere confirmar antes de tocar el stack local. Depende de T9.
 
@@ -67,7 +67,7 @@
 
 ## Análisis
 - **Bloqueo posible:** T10 necesita que Alex reconstruya su stack local; si no puede, T1–T9 quedan
-  entregables y T10 pasa a pendiente, como T18 de SPEC-0017.
+  entregables y T10 pasa a pendiente.
 - **Omisión revisada:** la spec no pide cambios en `App.tsx` ni en `Ingreso.tsx` (E2 ya se cumple); se
   comprueba en T10, no se programa.
 - **Sin tareas de seguridad aparte:** el enlace no agrega rutas ni permisos; lo cubre CE-3 en T9.

@@ -3,6 +3,8 @@
 > Estado: **aprobada** (2026-12-11, D-01 = A) · Autor: Alex · Fecha: 2026-12-11
 > [Hoja de ruta](../hoja-de-ruta.md), «Para más adelante». Retoma lo que
 > [SPEC-0006](../0006-human-in-the-loop/spec.md) dejó fuera (D-03): aprobar desde el canal del aviso.
+> Se abrió como 0018 en una rama que no se subió a tiempo; se renumeró a 0021 el 2026-12-14, porque
+> en `main` la 0018 es [la segunda opinión más rápida](../0018-opinion-rapida/spec.md).
 
 ## Objetivo
 Que quien recibe el aviso de una solicitud llegue **con un clic a esa solicitud, lista para
