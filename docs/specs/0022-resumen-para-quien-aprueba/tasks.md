@@ -10,7 +10,7 @@
   falso responde marcas. (E1, E5, RF-01–RF-03)
   Prueba: `tests/test_spec0022_opinion.py`: respuesta válida, cada falla de E10 de SPEC-0013, apagada,
   caché, cola llena, y que el modelo ve solo método, destino y parámetros truncados.
-- [ ] **T2** `db/postgres/006_opinion_aprobacion.sql`, `app/aprobacion/modelos.py`,
+- [x] **T2** `db/postgres/006_opinion_aprobacion.sql`, `app/aprobacion/modelos.py`,
   `app/aprobacion/almacen.py` y `tests/dobles/aprobaciones.py`: campos, `anotar_opinion` y `opinion`
   en `para_aprobador`. (E4, E8, RF-04)
   Prueba: `tests/test_spec0022_almacen.py` e `..._integracion.py`: se anota solo en una pendiente, el

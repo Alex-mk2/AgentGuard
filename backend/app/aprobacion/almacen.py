@@ -60,6 +60,10 @@ class Almacen(Protocol):
         id. Una sola vez por boleto y uno por llamada, aunque compitan dos llamadas iguales."""
         ...
 
+    async def anotar_opinion(self, id_solicitud: str, marcas: tuple[str, ...]) -> bool:
+        """SPEC-0022 E7: solo en una pendiente; una respuesta tardía se descarta (`False`)."""
+        ...
+
     async def vencer(self, ahora: datetime) -> int: ...
 
     async def cancelar_sesion(self, sesion: bytes) -> int: ...
@@ -69,7 +73,8 @@ class Almacen(Protocol):
 
 _COLUMNAS = (
     "id, agente, sesion, sesion_corta, destino, metodo, huella, motivo, origen, senales,"
-    " parametros, estado, nota, decidida_por, creada, vence, decidida, usada, requiere_firma"
+    " parametros, estado, nota, decidida_por, creada, vence, decidida, usada, requiere_firma,"
+    " opinion_pedida, opinion_marcas"
 )
 # Solo se interpola `_COLUMNAS`, una constante de este módulo; los valores van siempre como $n.
 _SELECT = f"SELECT {_COLUMNAS} FROM aprobaciones"  # nosec B608
@@ -77,7 +82,7 @@ _RETURNING = f" RETURNING {_COLUMNAS}"
 _INSERT = (
     f"INSERT INTO aprobaciones ({_COLUMNAS})"  # nosec B608
     " VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11::jsonb, $12, $13, $14,"
-    " $15, $16, $17, $18, $19)"
+    " $15, $16, $17, $18, $19, $20, $21)"
     " ON CONFLICT (agente, sesion, huella) WHERE estado = 'pendiente' DO NOTHING" + _RETURNING
 )
 _DECIDIR = (
@@ -110,6 +115,8 @@ def _solicitud(fila: dict[str, Any]) -> Solicitud:
         decidida=fila["decidida"],
         usada=fila["usada"],
         requiere_firma=fila["requiere_firma"],
+        opinion_pedida=fila["opinion_pedida"],
+        opinion_marcas=None if fila["opinion_marcas"] is None else tuple(fila["opinion_marcas"]),
     )
 
 
@@ -155,6 +162,8 @@ class AlmacenPostgres:
             s.decidida,
             s.usada,
             s.requiere_firma,
+            s.opinion_pedida,
+            None if s.opinion_marcas is None else list(s.opinion_marcas),
         )
         if fila is not None:
             return _solicitud(fila), True
@@ -237,6 +246,15 @@ class AlmacenPostgres:
             ahora,
         )
         return None if fila is None else str(fila["id"])
+
+    async def anotar_opinion(self, id_solicitud: str, marcas: tuple[str, ...]) -> bool:
+        fila = await self.base.fetchrow(
+            "UPDATE aprobaciones SET opinion_marcas = $2"
+            " WHERE id = $1 AND estado = 'pendiente' RETURNING id",
+            id_solicitud,
+            list(marcas),
+        )
+        return fila is not None
 
     async def vencer(self, ahora: datetime) -> int:
         resultado = await self.base.execute(
