@@ -144,7 +144,13 @@ class Identidad:
         """El valor de la cookie nueva. Lanza `Bloqueado` o `CredencialesInvalidas`."""
         espera = max(self.por_usuario.espera(usuario), self.por_ip.espera(ip))
         if espera > 0:
-            logger.warning("identidad usuario=%s resultado=ingreso-bloqueado", _seguro(usuario))
+            # SPEC-0023: sin usuario en el historial. Aquí puede venir cualquier cosa escrita
+            # en ese campo, incluida una clave, y allí se guardaría por meses.
+            logger.warning(
+                "identidad usuario=%s resultado=ingreso-bloqueado",
+                _seguro(usuario),
+                extra={"auditoria": {"resultado": "ingreso-bloqueado"}},
+            )
             raise Bloqueado(espera)
         valido = claves.problema_usuario(usuario) is None
         cuenta = await self.almacen.cuenta(usuario) if valido else None
@@ -156,12 +162,20 @@ class Identidad:
             # Solo el de una cuenta que existe: si alguien escribió su clave en el campo del
             # usuario, no queda en el log.
             nombre = usuario if cuenta is not None else "-"
-            logger.warning("identidad usuario=%s resultado=ingreso-fallido", nombre)
+            logger.warning(
+                "identidad usuario=%s resultado=ingreso-fallido",
+                nombre,
+                extra={"auditoria": {"resultado": "ingreso-fallido", "persona": nombre}},
+            )
             raise CredencialesInvalidas
         self.por_usuario.limpiar(usuario)
         cookie = secrets.token_urlsafe(32)
         await self.almacen.abrir_sesion(huella_sesion(cookie), usuario, self.reloj(), self.vigencia)
-        logger.info("identidad usuario=%s resultado=ingreso", usuario)
+        logger.info(
+            "identidad usuario=%s resultado=ingreso",
+            usuario,
+            extra={"auditoria": {"resultado": "ingreso", "persona": usuario}},
+        )
         return cookie
 
     async def persona(self, cookie: str | None) -> Persona | None:

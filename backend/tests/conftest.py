@@ -13,6 +13,7 @@ from pydantic import SecretStr
 from app.core.config import Settings
 from app.main import crear_app
 from tests import broker_util
+from tests.dobles.auditoria import HistorialMemoria
 from tests.dobles.dependencias import DobleDependencia
 from tests.dobles.sesiones import AlmacenSesionesMemoria
 from tests.identidad_util import identidad_de_prueba
@@ -43,6 +44,7 @@ def app(settings_prueba: Settings, postgres: DobleDependencia) -> FastAPI:
         [postgres],
         identidad=identidad_de_prueba(),
         sesiones=AlmacenSesionesMemoria(),
+        auditoria=HistorialMemoria(),
     )
 
 

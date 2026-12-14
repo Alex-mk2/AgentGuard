@@ -33,6 +33,14 @@ decisión. Las rutas administrativas usan `Depends(lector)` o `Depends(aprobador
 `X-AgentGuard-CSRF` en las escrituras. Cuentas por CLI: `python -m app.identidad`. Ya no hay token de
 administración (D-02).
 
+**Historial de auditoría** (`app/auditoria`, SPEC-0023): un handler puesto en los loggers de
+auditoría y en el de identidad (`AUDITADOS`, `core/registro.py`) convierte cada línea en un evento,
+agrupa en memoria lo repetido y lo guarda por lotes en `eventos_auditoria` (migración 007), sin
+hacer esperar a quien audita. Es para mirar: nada decide con él y los agentes no lo leen. Un logger
+de auditoría nuevo se agrega a `AUDITADOS` (lo exige una prueba) y lleva sus datos en
+`extra={"auditoria": {…}}` o como JSON en el mensaje. El log del broker queda fuera.
+`GET /api/v1/auditoria/eventos…` y `/estado`, pantalla `/historial`.
+
 **Servidor MCP** (`app/mcp`, SPEC-0007): `POST /api/v1/mcp` (JSON-RPC, Streamable HTTP solo JSON)
 deja que cualquier cliente MCP use AgentGuard con el token del agente. Solo traduce: `tools/call`
 entra por el broker o el egreso web; una sesión MCP es una sesión de contención, y la aprobación
@@ -111,7 +119,8 @@ usar los productos de Google Cloud.
   `egresos → {inyeccion, aprobacion}`, `aprobacion → {agentes, base, inyeccion}`,
   `inyeccion → {agentes, base}`, `mcp → {secretos, egresos, inyeccion, aprobacion, agentes}` (nadie importa
   `mcp`); `broker → {secretos, egresos}` (nadie importa `app.broker`; `test_spec0010_principal`);
-  `identidad → base` y la usan las rutas de los módulos; `{triada, inyeccion} → opinion`;
+  `identidad → base` y la usan las rutas de los módulos; `auditoria → {base, core}` y solo la usan
+  `main.py` e `identidad/__main__.py`; `{triada, inyeccion} → opinion`;
   `{broker, secretos, aprobacion} → firma`; `{broker, secretos} → pki`; `app/agentes`
   (identidad, tokens, límite por minuto), `app/opinion`, `app/firma` y `app/pki` no importan ningún
   módulo. `inyeccion` avisa a `aprobacion` por un callback (`Contencion.al_cerrar`). Desde otro módulo se importa solo `app.<modulo>`, nunca su interior

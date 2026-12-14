@@ -30,6 +30,7 @@ APP = Path(__file__).resolve().parents[1] / "app"
 MODULOS = (
     "agentes",
     "aprobacion",
+    "auditoria",
     "egresos",
     "firma",
     "identidad",
@@ -83,6 +84,7 @@ def test_spec0004_dependencias_en_un_sentido() -> None:
         "opinion": set(MODULOS) - {"opinion"},
         "firma": set(MODULOS) - {"firma"},
         "pki": set(MODULOS) - {"pki"},
+        "auditoria": set(MODULOS) - {"auditoria"},
     }
     infractores = []
     for modulo, vetados in prohibido.items():
@@ -91,6 +93,20 @@ def test_spec0004_dependencias_en_un_sentido() -> None:
                 partes = importado.split(".")
                 if partes[0] == "app" and len(partes) > 1 and partes[1] in vetados:
                     infractores.append(f"{archivo.relative_to(APP)} → {importado}")
+    assert infractores == []
+
+
+def test_spec0023_solo_quien_arma_la_app_conoce_el_historial() -> None:
+    """Los módulos auditan con su log: ninguno importa `app.auditoria`, salvo la línea de comandos
+    de identidad, que corre aparte y guarda sus cambios."""
+    permitidos = {Path("main.py"), Path("identidad/__main__.py")}
+    infractores = [
+        str(archivo.relative_to(APP))
+        for archivo in APP.rglob("*.py")
+        if archivo.relative_to(APP).parts[0] != "auditoria"
+        and archivo.relative_to(APP) not in permitidos
+        and any(importado.startswith("app.auditoria") for importado in _importados(archivo))
+    ]
     assert infractores == []
 
 

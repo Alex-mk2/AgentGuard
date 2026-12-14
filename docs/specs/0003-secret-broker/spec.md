@@ -149,3 +149,5 @@ vale robarlas y desde dónde se pueden robar (opciones 1, 2 y 3 de la revisión 
   nuevo pasa por un PR.
 - **D-03 → auditoría en el log estructurado** por ahora; la tabla queda para la spec de historial
   (la misma que espera SPEC-0002 D-03).
+  - El historial de auditoría es la [SPEC-0023](../0023-historial-auditoria/spec.md); el de análisis
+    de la Tríada sigue pendiente.
