@@ -22,7 +22,7 @@
 - [x] **T4** `app/main.py`: conectar `opinador`. (RF-01, RF-04) Depende de T1 y T3.
   Prueba: `tests/test_spec0022_api.py`: con el modelo colgado el `202` no espera; el `202` y la
   consulta del agente no traen la opinión; sin configuración la respuesta es la de hoy.
-- [ ] **T5** Regla de oro: con un modelo que no marca nada, que marca todo, caído y con basura, las
+- [x] **T5** Regla de oro: con un modelo que no marca nada, que marca todo, caído y con basura, las
   suites de SPEC-0006, 0014, 0015 y 0021 deciden igual. Depende de T4.
   Prueba: ampliar `tests/test_spec0013_regla_de_oro.py` o sumar la de 0022 con el mismo mecanismo
   (`AGENTGUARD_PRUEBA_OPINION`).

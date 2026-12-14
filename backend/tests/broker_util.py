@@ -44,13 +44,17 @@ VARIABLE_OPINION = "AGENTGUARD_PRUEBA_OPINION"
 
 
 def opinion_del_entorno() -> SegundaOpinion | None:
-    """`limpio` dice limpio e inofensiva de todo; una falla dice «inyeccion» pero falla siempre
+    """`limpio` dice limpio e inofensiva de todo; `marca_todo`, lo mismo pero le pone las tres
+    marcas a cada acción por aprobar (SPEC-0022); una falla dice «inyeccion» pero falla siempre
     (si la falla se colara como respuesta, sumaría señales y lo vería alguna prueba)."""
     valor = os.environ.get(VARIABLE_OPINION)
     if not valor:
         return None
     if valor == "limpio":
         return opinion_de_prueba(ModeloFalso("limpio"))
+    if valor == "marca_todo":
+        marcas = dict.fromkeys(("datos_sensibles", "destructiva", "dirige"), True)
+        return opinion_de_prueba(ModeloFalso("limpio", marcas=marcas))
     falla = next(f for f in FALLAS if f == valor)
     return opinion_de_prueba(ModeloFalso("inyeccion", falla=falla))
 
