@@ -73,6 +73,7 @@ class ConfiguracionOpinion(BaseModel):
     tope_fondo_s: float = Field(default=120, ge=1, le=600)  # SPEC-0018: nadie está esperando
     cache: int = Field(default=1024, ge=0, le=10_000)  # entradas; 0 la apaga
     calentar: bool = True  # una consulta mínima al arrancar (SPEC-0018 E10)
+    razonar: bool = False  # `True`: el modelo puede «pensar» antes; mucho más lento en CPU
     inyeccion: bool = True
     triada: bool = True
     aprobacion: bool = True  # marcas para quien aprueba (SPEC-0022 RF-01)

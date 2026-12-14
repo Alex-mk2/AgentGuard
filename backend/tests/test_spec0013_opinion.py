@@ -151,7 +151,15 @@ async def test_spec0013_rf03_el_pedido_no_lleva_herramientas() -> None:
     modelo = ModeloFalso()
     await opinion_de_prueba(modelo).inyeccion("hola")
     (cuerpo,) = modelo.recibidas
-    assert set(cuerpo) == {"model", "temperature", "stream", "response_format", "messages"}
+    # `reasoning_effort` no da herramientas: apaga el razonamiento (test_spec0013_razonamiento).
+    assert set(cuerpo) == {
+        "model",
+        "temperature",
+        "stream",
+        "response_format",
+        "messages",
+        "reasoning_effort",
+    }
     assert cuerpo["temperature"] == 0 and cuerpo["response_format"] == {"type": "json_object"}
     assert [m["role"] for m in cuerpo["messages"]] == ["system", "user"]
 

@@ -321,7 +321,10 @@ class SegundaOpinion:
     def _cuerpo(
         config: ConfiguracionOpinion, sistema: str, datos: dict[str, Any]
     ) -> dict[str, Any]:
+        # Solo se usa el JSON final: el razonamiento se paga en tiempo y no cambia la respuesta.
+        razonamiento = {} if config.razonar else {"reasoning_effort": "none"}
         return {
+            **razonamiento,
             "model": config.modelo,
             "temperature": 0,
             "stream": False,

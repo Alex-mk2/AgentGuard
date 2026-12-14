@@ -83,6 +83,11 @@ Una petición:
   `caido`, `tiempo`, `invalida`.
 - **Por qué `json_object` y no `json_schema`:** Ollama, llama.cpp y vLLM lo soportan todos; el
   esquema lo valida AgentGuard igual. Que el servidor no lo respete solo produce «sin opinión».
+- **Sin razonamiento (arreglo, 2026-12-14):** la petición suma `"reasoning_effort": "none"`. Solo se
+  usa el JSON final, y medido en CPU con `qwen3.5:4b` razonar llevaba una consulta de 8,5 s a 253 s
+  (21 tokens contra 1352) con el mismo resultado: con los topes por defecto no llegaba ninguna
+  opinión. Ollama acepta el campo también en modelos que no razonan. `razonar: true` deja de
+  mandarlo, para un servidor que lo rechace.
 
 ### P-03 — Topes y concurrencia (E12, RF-05, RF-06)
 `ConfiguracionOpinion` (archivo JSON, `SEGUNDA_OPINION_CONFIG`, `extra="forbid"`):
@@ -97,6 +102,7 @@ Una petición:
 | `tope_triada_s` | 60 | 1–600, total del análisis |
 | `concurrencia` | 2 | 1–16 |
 | `inyeccion` / `triada` | `true` | encender cada uso por separado |
+| `razonar` | `false` | `true`: no manda `reasoning_effort` y el modelo puede razonar (P-02) |
 
 - Cada consulta va dentro de `asyncio.wait_for(…, tope_s)`, **incluida la espera del semáforo**: un
   modelo en CPU con cola larga da `tiempo` y la petición sigue. Nunca se espera más que `tope_s`.
