@@ -7,7 +7,7 @@ PyYAML==6.0.4                  # leer los workflows en las pruebas (SPEC-0019)
 types-PyYAML==6.0.12.20261206
 
 # Calidad (config en pyproject.toml)
-ruff==0.17.6                   # lint y formato
+ruff==0.17.7                   # lint y formato
 mypy==2.4.1                    # tipado estricto (context.md §5)
 
 # Hooks de .pre-commit-config.yaml (gitleaks). Tras instalar: `pre-commit install`
