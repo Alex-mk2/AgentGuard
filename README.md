@@ -7,12 +7,38 @@ Con los agentes, la superficie de ataque crece: ya no basta con proteger datos, 
 infraestructura, porque el propio modelo puede ser manipulado por lo que lee y usar sus herramientas
 en contra de quien lo despliega.
 
-**Índice:** [El problema](#el-problema-la-tríada-letal) · [Módulos](#módulos) ·
+**Índice:** [Estado y límites](#estado-y-límites) · [El problema](#el-problema-la-tríada-letal) · [Módulos](#módulos) ·
 [Arquitectura](#arquitectura) · [Detector de la Tríada](#módulo-1-detector-de-la-tríada-letal) ·
 [Secret Broker](#módulo-2-secret-broker) ·
 [Control de egresos](#módulo-3-sealed-tools-y-control-de-egresos) ·
 [Contención](#módulo-4-contención-de-prompt-injection) ·
-[Puesta en marcha](#puesta-en-marcha) · [Calidad](#calidad-y-ci) · [Estructura](#estructura)
+[Puesta en marcha](#puesta-en-marcha) · [Calidad](#calidad-y-ci) · [Estructura](#estructura) · [Licencia](#licencia)
+
+## Estado y límites
+
+AgentGuard es una **versión preliminar**: funciona y está probado, pero no se ha desplegado en
+producción ni ha pasado por una auditoría de seguridad externa. Antes de confiarle credenciales
+reales, ten presente:
+
+- **No detiene la inyección de prompts: limita lo que puede hacer después.** La inspección es
+  determinista y se puede evadir. La protección es que una sesión que leyó contenido no confiable
+  no ejecuta acciones con efecto sin que una persona las apruebe. La lectura hacia los hosts
+  permitidos sigue abierta: elige la allowlist con cuidado.
+- **Solo protege lo que pasa por él.** Las herramientas propias del agente y cualquier otra salida
+  de red quedan fuera (ver [Despliegue con red aislada](#despliegue-con-red-aislada)). Lo que el
+  agente lee por su cuenta contamina la sesión solo si se pasa por `POST /inyeccion/inspeccion`.
+- **No aísla la ejecución de código:** no hay sandbox.
+- **El DLP es un freno, no una garantía.** Un modelo decidido puede cifrar un dato; la garantía son
+  los parámetros acotados y la allowlist.
+- **Una sola instancia:** los límites por minuto viven en la memoria del proceso.
+- **El dashboard y la API hablan HTTP.** Fuera de `localhost`, pon un proxy con HTTPS delante.
+- **`docker-compose.yml` es para desarrollo:** contraseña de Postgres por defecto y canal con el
+  broker sin cifrar. Para desplegar, parte de `despliegue/red-aislada/`.
+- **La aprobación vale lo que la atención de quien aprueba.**
+- **La batería de ataques usa un modelo simulado** que siempre obedece al atacante. Con modelos
+  reales se ha probado a pequeña escala.
+
+Cómo reportar una falla: [SECURITY.md](SECURITY.md).
 
 ## El problema: la Tríada Letal
 
@@ -535,6 +561,32 @@ acción `siempre` hasta renombrarlo. Las passkeys registradas en el dashboard si
 Lo que no cubre: una persona que firma sin leer, ni un broker comprometido (ya tiene las
 credenciales).
 
+## Historial de auditoría
+
+`/historial` responde **qué pidió cada agente, qué se le permitió o negó y quién lo decidió**,
+también días después y tras recrear los contenedores
+([SPEC-0023](docs/specs/0023-historial-auditoria/spec.md)). Guarda en PostgreSQL lo mismo que ya va
+al log (acciones, egresos y DLP, contención, aprobaciones, llamadas MCP, ingresos y cambios de
+cuentas), sin parámetros, cuerpos, cabeceras ni secretos. El log no cambia.
+
+- **Quién lo ve:** cualquier persona con sesión. El token de un agente no sirve y no hay herramienta
+  MCP que lo lea. No se edita ni se borra desde el dashboard ni la API.
+- **Una fila por evento o agrupado:** las ejecuciones, las aprobaciones, los ingresos correctos y
+  los cambios de cuentas quedan uno por uno. Lo que se repite igual dentro de un minuto queda como la
+  primera vez más una fila con el contador y la hora de cada repetición (hasta 6.000 por agente y
+  minuto). Pasados 100 eventos distintos de un agente en un minuto, el resto se cuenta por parte y
+  resultado.
+- **Retención:** 90 días (`AUDITORIA_RETENCION_DIAS`); lo más antiguo se borra solo.
+- **Si no se puede guardar**, la acción sigue su curso: el evento queda en el log y la pantalla
+  cuenta cuántos se perdieron.
+- **Lo que no es:** evidencia a prueba de manipulación. Quien controla la base o el proceso principal
+  puede alterarlo; para eso, saca el log a un sistema aparte. No incluye el log del broker, y si el
+  proceso muere de golpe se pierden los contadores del minuto en curso.
+
+API: `GET /api/v1/auditoria/eventos` (filtros `agente`, `parte`, `resultado`, `solicitud`,
+`sesion`, `desde`, `hasta`; cursor `antes`; `limite` hasta 100),
+`GET /api/v1/auditoria/eventos/{id}/horas` y `GET /api/v1/auditoria/estado`.
+
 ## Conectar un agente por MCP
 
 AgentGuard es también un **servidor MCP**: cualquier cliente MCP se conecta con el token de su
@@ -847,6 +899,7 @@ backend/
     mcp/             servidor MCP: JSON-RPC · transporte · traducción al broker y al egreso web
     firma/           firma de quien aprueba (SPEC-0014/0015): WebAuthn · huella y desafío ·
                      aprobadores · anuncios y firmas en memoria del broker
+    auditoria/       historial (SPEC-0023): recoge los logs de auditoría, agrupa, guarda y consulta
   db/postgres/       migraciones NNN_nombre.sql; la app las aplica al arrancar
   tests/             unitarias con dobles; integración marcada `integracion`
 frontend/src/        React + TypeScript: página de estado y pantallas de los módulos
@@ -864,3 +917,9 @@ despliegue/           red-aislada/: agente encerrado + AgentGuard + broker + Pos
                      en su página (SPEC-0014, SPEC-0015)
                      openbao/: preparación del gestor de secretos de desarrollo (SPEC-0011)
 ```
+
+## Licencia
+
+[Apache 2.0](LICENSE). La excepción es [`.claude/skills/graphify`](.claude/skills/graphify/), una
+skill de terceros tomada de [graphify](https://github.com/Graphify-Labs/graphify), que conserva su
+autoría y su licencia. Las dependencias tienen las suyas.

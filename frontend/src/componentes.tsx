@@ -85,6 +85,7 @@ export function Vacio({ icono, titulo, children }: { icono: Pagina | "escudo"; t
 /** Íconos de línea (24×24, trazo), dibujados a mano: sin librería de íconos. */
 const TRAZOS: Partial<Record<Pagina, readonly string[]>> = {
   estado: ["M3 12h4l3-8 4 16 3-8h4"],
+  historial: ["M12 3.5a8.5 8.5 0 1 1-8 5.6", "M3.5 4v5h5", "M12 8v4.5l3 2"],
   triada: ["M12 3.5 2.8 19.5h18.4Z", "M12 10v4", "M12 16.8v.2"],
   secretos: ["M7.5 19a4.5 4.5 0 1 1 3.6-7.2", "M11.1 11.8 20 3", "M16.5 6.5l2.5 2.5", "M14 9l2 2"],
   egresos: ["M14 4h6v6", "M20 4l-9 9", "M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"],

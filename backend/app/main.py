@@ -12,6 +12,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.aprobacion import Almacen, AlmacenPostgres, Puerta, crear_puerta
 from app.aprobacion import router as router_aprobacion
+from app.auditoria import AlmacenHistorial, AlmacenHistorialPostgres, Historial
+from app.auditoria import crear_router as crear_router_auditoria
 from app.base import ConexionPostgres
 from app.core import salud, version
 from app.core.config import Settings, cargar_settings
@@ -29,7 +31,7 @@ from app.egresos import (
     crear_salida,
 )
 from app.egresos import router as router_egresos
-from app.identidad import AlmacenPersonasPostgres, Identidad, SinCache, registrar
+from app.identidad import AlmacenPersonasPostgres, Identidad, SinCache, lector, registrar
 from app.identidad import router as router_identidad
 from app.inyeccion import AlmacenSesiones, AlmacenSesionesPostgres, crear_contencion
 from app.inyeccion import router as router_inyeccion
@@ -60,6 +62,7 @@ def crear_app(
     transporte_interno: TransporteInterno | None = None,
     opinion: SegundaOpinion | None = None,
     sesiones: AlmacenSesiones | None = None,
+    auditoria: AlmacenHistorial | None = None,
 ) -> FastAPI:
     """Sin argumentos usa la configuración y la base reales; los tests pasan settings y dobles.
 
@@ -69,7 +72,8 @@ def crear_app(
     `identidad`, las cuentas de personas (por defecto, en Postgres; SPEC-0009);
     `transporte_interno`, el canal al broker aparte en las pruebas (SPEC-0010); `opinion`, la
     segunda opinión con un modelo falso (SPEC-0013); `sesiones`, el almacén de las sesiones de
-    contención (por defecto, Postgres; SPEC-0017).
+    contención (por defecto, Postgres; SPEC-0017); `auditoria`, el almacén del historial (por
+    defecto, Postgres; SPEC-0023).
 
     Cada módulo nuevo agrega aquí su router bajo `PREFIJO_API`, antes del montaje del frontend.
     """
@@ -83,6 +87,10 @@ def crear_app(
     # responde 503, que es lo que pasaría con la base caída.
     puerta = crear_puerta(settings.aprobacion_config, aprobaciones or AlmacenPostgres(conexion))
     identidad = identidad or Identidad(AlmacenPersonasPostgres(conexion))
+    # SPEC-0023: escucha los logs de auditoría; ningún módulo sabe que existe.
+    historial = Historial(
+        auditoria or AlmacenHistorialPostgres(conexion), settings.auditoria_retencion_dias
+    )
     # Toda salida de red pasa por aquí (SPEC-0004 RF-02); el broker y el egreso web la comparten.
     salida = crear_salida(
         settings.egresos_config,
@@ -136,6 +144,7 @@ def crear_app(
 
     @asynccontextmanager
     async def ciclo_de_vida(app: FastAPI) -> AsyncIterator[None]:
+        await historial.arrancar()  # primero: que no se pierda nada de lo que sigue
         # Abrir no conecta: si la base está caída la app arranca igual (RF-04).
         for dependencia in dependencias:
             await dependencia.abrir()
@@ -155,6 +164,7 @@ def crear_app(
         finally:
             await opinion.cerrar()  # antes que la base: el segundo plano escribe en ella
             await puerta.esperar_tareas()
+            await historial.cerrar()  # guarda lo pendiente antes de cerrar la base
             for dependencia in dependencias:
                 await dependencia.cerrar()
             await salida.cerrar()
@@ -170,6 +180,7 @@ def crear_app(
     app.state.servidor_mcp = servidor_mcp
     app.state.identidad = identidad
     app.state.opinion = opinion
+    app.state.historial = historial
     registrar_manejadores(app)
     registrar(app)  # 401 y 403 de las personas (SPEC-0009)
     # Orden: el último agregado envuelve a los demás. Tope adentro de CORS (el 413 sale con CORS) y
@@ -193,6 +204,7 @@ def crear_app(
     app.include_router(router_aprobacion, prefix=PREFIJO_API)  # módulo 5 (SPEC-0006)
     app.include_router(router_mcp, prefix=PREFIJO_API)  # servidor MCP (SPEC-0007)
     app.include_router(router_identidad, prefix=PREFIJO_API)  # personas (SPEC-0009)
+    app.include_router(crear_router_auditoria(lector), prefix=PREFIJO_API)  # SPEC-0023
 
     # Siempre al final: el frontend responde solo lo que ninguna ruta de la API tomó (RF-03).
     if frontend_disponible(settings.frontend_dist):
