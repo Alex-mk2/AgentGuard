@@ -38,7 +38,7 @@
   Prueba: `npm run build` y T10; el DOM no tiene pruebas en este proyecto.
 
 ## Cierre
-- [ ] **T8** README, `.claude/context.md`, nota en SPEC-0013 (D-02 se resuelve aquí), hoja de ruta y
+- [x] **T8** README, `.claude/context.md`, nota en SPEC-0013 (D-02 se resuelve aquí), hoja de ruta y
   `.claude/PROGRESS.md`. Depende de T1–T7.
 - [ ] **T9** Las 5 capas en local. Depende de T8.
 - [ ] **T10** Validación a mano con Alex y un modelo real: tiempo hasta que aparece, qué marca y que
