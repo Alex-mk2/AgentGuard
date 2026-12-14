@@ -16,10 +16,42 @@ logger = logging.getLogger("agentguard.acceso")
 SILENCIADOS = ("httpx", "httpcore")
 
 
+# SPEC-0023: los loggers que alimentan el historial, con la parte de la que habla cada uno. El del
+# broker aparte no está: su log se queda en su proceso (P-3).
+AUDITADOS = {
+    "agentguard.secretos.auditoria": "secretos",
+    "agentguard.egresos.auditoria": "egresos",
+    "agentguard.inyeccion.auditoria": "inyeccion",
+    "agentguard.aprobacion.auditoria": "aprobacion",
+    "agentguard.mcp.auditoria": "mcp",
+    "agentguard.identidad": "identidad",
+}
+
+
+class NivelDeConsola(logging.Filter):
+    """SPEC-0023 P-02: los loggers auditados emiten desde `INFO` para que el historial no dependa
+    de `LOG_LEVEL`; este filtro, puesto en la salida, deja en consola lo mismo que antes."""
+
+    def __init__(self, minimo: int) -> None:
+        super().__init__()
+        self.minimo = minimo
+
+    def filter(self, registro: logging.LogRecord) -> bool:
+        return registro.name not in AUDITADOS or registro.levelno >= self.minimo
+
+
 def configurar_logging(nivel: str = "INFO") -> None:
     logging.basicConfig(level=nivel, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     for nombre in SILENCIADOS:
         logging.getLogger(nombre).setLevel(logging.WARNING)
+    minimo = logging.getLevelNamesMapping()[nivel]
+    for nombre in AUDITADOS:
+        # Explícito: heredado de la raíz, el historial perdería eventos según cómo esté.
+        logging.getLogger(nombre).setLevel(min(minimo, logging.INFO))
+    for salida in logging.getLogger().handlers:
+        for anterior in [f for f in salida.filters if isinstance(f, NivelDeConsola)]:
+            salida.removeFilter(anterior)
+        salida.addFilter(NivelDeConsola(minimo))
 
 
 class RegistroAcceso:
