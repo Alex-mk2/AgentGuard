@@ -37,6 +37,7 @@ opcional y explícita, porque envía a un tercero el contenido que leyó el agen
 | Spec | Qué resuelve | Origen |
 |---|---|---|
 | Sandbox de ejecución de código | Ejecutar código del agente en un servicio aparte, sin el socket de Docker en AgentGuard. Grande y de riesgo alto. | SPEC-0005 D-03 |
+| **[SPEC-0020 — Escaneo programado de la imagen publicada](0020-escaneo-imagen/spec.md)** · implementada, falta validarla tras integrar | Avisar cuando la imagen ya publicada queda vulnerable, sin esperar a que se toque el repo. | SPEC-0019 (riesgo) |
 | **[SPEC-0017 — Sesiones de contención en Postgres](0017-sesiones-postgres/spec.md)** · hecha (PR #45, validada a mano) | Que un reinicio no limpie sesiones contaminadas: hoy la implícita y la de un cliente MCP que reinicializa empiezan limpias. | SPEC-0005 RF-04 |
 | Aprobar con un clic desde la notificación | Callback firmado desde el canal de aviso. Conviene después de la identidad (3). | SPEC-0006 (fuera de alcance) |
 | CD | Despliegue automático desde `main`. La primera mitad, publicar la imagen, es la [SPEC-0019](0019-publicar-imagen/spec.md) (hecha, PR #50); desplegar espera a tener un servidor. | Fundación |

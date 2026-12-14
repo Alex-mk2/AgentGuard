@@ -695,6 +695,21 @@ Con `-f`, compose no suma solo el `docker-compose.override.yml`: si lo usas, agr
 `-f docker-compose.override.yml` antes del de la imagen. Para fijar una versión,
 `AGENTGUARD_ETIQUETA=sha-<commit>`.
 
+### Si queda vulnerable
+
+Una imagen publicada puede quedar vulnerable sin que nadie toque el repo. Cada día,
+`.github/workflows/escanear.yml` descarga `main` y la pasa por el mismo criterio de Trivy
+([SPEC-0020](docs/specs/0020-escaneo-imagen/spec.md)). Si hay vulnerabilidades HIGH o CRITICAL con
+arreglo, abre un issue con la etiqueta `escaneo-imagen`, y lo cierra cuando un escaneo sale limpio.
+
+**Cuando llega el aviso:** corrige en un `fix/` (casi siempre, el digest de la imagen base en el
+`Dockerfile` o la versión de una dependencia; puede que Dependabot ya lo proponga). Al integrarlo se
+publica la imagen nueva. Quien use una `sha-<commit>` fija tiene que cambiarla.
+
+Para probar el aviso: Actions → «Escanear» → *Run workflow*, con una imagen vieja en `imagen`. GitHub
+desactiva las tareas programadas de un repo público tras 60 días sin actividad: que no llegue nada no
+prueba que la imagen esté sana.
+
 ## Despliegue con red aislada
 
 Los 5 módulos protegen lo que pasa **por** AgentGuard. Si el runtime del agente tuviera salida
