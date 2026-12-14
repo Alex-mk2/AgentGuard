@@ -252,6 +252,7 @@ async def test_spec0013_e13_estado_y_cierre() -> None:
         "error": None,
         "triada": True,
         "inyeccion": True,
+        "aprobacion": True,  # SPEC-0022 E9
         "consultas": 1,
         "respondidas": 1,
         "sin_opinion": {"caido": 0, "tiempo": 0, "invalida": 0},

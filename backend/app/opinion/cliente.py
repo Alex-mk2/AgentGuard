@@ -18,7 +18,7 @@ import json
 import logging
 import time
 from collections import Counter
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
@@ -43,7 +43,7 @@ MAX_PARAMETROS = 50
 
 Motivo = Literal["caido", "tiempo", "invalida"]
 MOTIVOS: tuple[Motivo, ...] = ("caido", "tiempo", "invalida")
-Uso = Literal["triada", "inyeccion"]
+Uso = Literal["triada", "inyeccion", "aprobacion"]
 
 
 class RespuestaCanal(Protocol):
@@ -79,6 +79,19 @@ class VeredictoModelo(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
     veredicto: Literal["inyeccion", "limpio"]
+
+
+class MarcasModelo(BaseModel):
+    """SPEC-0022 E1: lo que el modelo puede decir de una acción pendiente. Sin texto libre."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+    datos_sensibles: bool
+    destructiva: bool
+    dirige: bool
+
+    def marcadas(self) -> tuple[str, ...]:
+        return tuple(marca for marca, si in self if si)
 
 
 class SinOpinion(Exception):
@@ -120,7 +133,11 @@ class SegundaOpinion:
     def para_inyeccion(self) -> ConfiguracionOpinion | None:
         return self.config if self.activa and self.config and self.config.inyeccion else None
 
-    # --- las dos preguntas
+    @property
+    def para_aprobacion(self) -> ConfiguracionOpinion | None:
+        return self.config if self.activa and self.config and self.config.aprobacion else None
+
+    # --- las preguntas
 
     def patas_en_cache(
         self, nombre: str, descripcion: str, parametros: Sequence[str]
@@ -200,6 +217,43 @@ class SegundaOpinion:
 
         if not self.fondo.encolar(Trabajo(consultar, terminar)):
             logger.warning("Cola de la segunda opinión llena: consulta descartada")
+
+    def marcas_en_fondo(
+        self,
+        metodo: str,
+        destino: str,
+        parametros: Mapping[str, Any],
+        al_responder: Callable[[tuple[str, ...] | None], Awaitable[None]],
+    ) -> bool:
+        """SPEC-0022 E1, E5: las marcas de una acción que espera aprobación, sin hacer esperar
+        a nadie. Cuando la consulta termina, `al_responder` recibe las marcas, o `None` sin
+        opinión. `False`: apagada o cola llena, y no se llamará."""
+        config = self.para_aprobacion
+        if config is None:
+            return False
+        texto = json.dumps(parametros, ensure_ascii=False)[: config.tope_texto]
+        datos = {"accion": {"metodo": metodo, "destino": destino, "parametros": texto}}
+
+        async def consultar() -> object:
+            return await self._preguntar(
+                "aprobacion",
+                instrucciones.APROBACION,
+                datos,
+                MarcasModelo,
+                config.tope_fondo_s,
+                cupo=False,
+            )
+
+        async def terminar(valor: object) -> None:
+            marcas = valor.marcadas() if isinstance(valor, MarcasModelo) else None
+            if marcas:
+                self.anotar_suma()
+            await al_responder(marcas)
+
+        if not self.fondo.encolar(Trabajo(consultar, terminar)):
+            logger.warning("Cola de la segunda opinión llena: consulta descartada")
+            return False
+        return True
 
     def arrancar(self) -> None:
         """E10: que el modelo cargue antes de que alguien lo necesite. No demora el arranque."""
@@ -341,6 +395,7 @@ class SegundaOpinion:
             "error": self.error,
             "triada": self.para_triada is not None,
             "inyeccion": self.para_inyeccion is not None,
+            "aprobacion": self.para_aprobacion is not None,  # SPEC-0022 E9
             "consultas": self.contadores["consultas"],
             "respondidas": self.contadores["respondidas"],
             "sin_opinion": {m: self.contadores[f"sin_opinion.{m}"] for m in MOTIVOS},

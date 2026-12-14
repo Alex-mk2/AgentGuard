@@ -5,7 +5,7 @@
 > en `backend/`.
 
 ## H1 y H2 — La opinión llega sin estorbar (backend)
-- [ ] **T1** `app/opinion`: `aprobacion` en la configuración, `MarcasModelo`, instrucción
+- [x] **T1** `app/opinion`: `aprobacion` en la configuración, `MarcasModelo`, instrucción
   `APROBACION`, `para_aprobacion`, `marcas_en_fondo` y `estado()`. `tests/opinion_util.py`: el modelo
   falso responde marcas. (E1, E5, RF-01–RF-03)
   Prueba: `tests/test_spec0022_opinion.py`: respuesta válida, cada falla de E10 de SPEC-0013, apagada,
