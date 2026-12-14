@@ -6,6 +6,7 @@ import {
   cuerpoDecision,
   decididas,
   enlaceFirma,
+  esperaOpinion,
   esRiesgosa,
   estadoPuerta,
   horaDe,
@@ -20,11 +21,13 @@ import {
   pideFirma,
   resolverEnlace,
   resumenBandeja,
+  resumenOpinion,
   textoCerrada,
   tiempoRestante,
   tonoEstado,
+  vistaOpinion,
 } from "./aprobacion.ts";
-import type { EstadoAprobacion, Solicitud } from "./aprobacion.ts";
+import type { EstadoAprobacion, Opinion, Solicitud } from "./aprobacion.ts";
 
 function solicitud(estado: Solicitud["estado"], motivo: Solicitud["motivo"] = "sesion_contaminada"): Solicitud {
   return {
@@ -300,4 +303,54 @@ test("SPEC-0021 RF-05: el estado acepta enlace_aviso presente o ausente, pero bo
   assert.equal(interpretarEstado({ tipo: "ok", status: 200, cuerpo: base }).ok, true);
   assert.equal(interpretarEstado({ tipo: "ok", status: 200, cuerpo: { ...base, enlace_aviso: true } }).ok, true);
   assert.equal(interpretarEstado({ tipo: "ok", status: 200, cuerpo: { ...base, enlace_aviso: "si" } }).ok, false);
+});
+
+// ---------- Opinión del modelo (SPEC-0022) ----------
+
+const opinion = (estado: Opinion["estado"], ...marcas: string[]): Opinion => ({ estado, marcas });
+
+test("SPEC-0022 RF-01: sin pedirla no se muestra nada", () => {
+  assert.equal(vistaOpinion(undefined), null);
+  assert.equal(resumenOpinion(undefined), "—");
+});
+
+test("SPEC-0022 E4: consultando, sin opinión y con marcas", () => {
+  assert.match(vistaOpinion(opinion("consultando"))?.texto ?? "", /Consultando/);
+  assert.match(vistaOpinion(opinion("sin_opinion"))?.texto ?? "", /sin opinión/);
+  const marcada = vistaOpinion(opinion("lista", "destructiva", "dirige"));
+  assert.equal(marcada?.marcas.length, 2);
+  assert.match(marcada?.marcas[0] ?? "", /borrar/);
+  assert.equal(resumenOpinion(opinion("lista", "datos_sensibles")), "datos sensibles");
+});
+
+test("SPEC-0022 E3: sin marcas nunca dice que es segura", () => {
+  const vista = vistaOpinion(opinion("lista"));
+  assert.match(vista?.texto ?? "", /no significa que la acción sea segura/);
+  assert.equal(resumenOpinion(opinion("lista")), "sin marcas");
+});
+
+test("SPEC-0022: una marca desconocida se ignora y no cuenta como «no marcó nada»", () => {
+  assert.equal(vistaOpinion(opinion("lista", "destructiva", "toString"))?.marcas.length, 1);
+  assert.match(vistaOpinion(opinion("lista", "segura"))?.texto ?? "", /sin opinión/);
+  assert.equal(resumenOpinion(opinion("lista", "segura")), "sin opinión");
+});
+
+test("SPEC-0022 E6: se vuelve a pedir solo mientras una pendiente esté consultando", () => {
+  const pendiente = { ...solicitud("pendiente"), opinion: opinion("consultando") };
+  assert.equal(esperaOpinion([pendiente]), true);
+  assert.equal(esperaOpinion([{ ...pendiente, opinion: opinion("lista") }]), false);
+  assert.equal(esperaOpinion([{ ...solicitud("negada"), opinion: opinion("consultando") }]), false);
+  assert.equal(esperaOpinion([solicitud("pendiente")]), false);
+});
+
+test("SPEC-0022: la bandeja acepta la opinión y rechaza una mal formada", () => {
+  const leer = (valor: unknown) =>
+    interpretarSolicitudes({
+      tipo: "ok",
+      status: 200,
+      cuerpo: { solicitudes: [{ ...solicitud("pendiente"), opinion: valor }] },
+    }).ok;
+  assert.equal(leer(opinion("lista", "dirige")), true);
+  assert.equal(leer({ estado: "segura", marcas: [] }), false);
+  assert.equal(leer({ estado: "lista", marcas: [1] }), false);
 });

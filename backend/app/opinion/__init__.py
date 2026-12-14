@@ -7,6 +7,7 @@ de AgentGuard: el canal de red se lo pasa `main.py`.
 from app.opinion.cliente import (
     MAX_BYTES,
     Canal,
+    MarcasModelo,
     PatasModelo,
     RespuestaCanal,
     SegundaOpinion,
@@ -19,6 +20,7 @@ __all__ = [
     "MAX_BYTES",
     "Canal",
     "ConfiguracionOpinion",
+    "MarcasModelo",
     "PatasModelo",
     "RespuestaCanal",
     "SegundaOpinion",

@@ -75,6 +75,7 @@ class ConfiguracionOpinion(BaseModel):
     calentar: bool = True  # una consulta mínima al arrancar (SPEC-0018 E10)
     inyeccion: bool = True
     triada: bool = True
+    aprobacion: bool = True  # marcas para quien aprueba (SPEC-0022 RF-01)
 
     @model_validator(mode="after")
     def _validar(self) -> Self:

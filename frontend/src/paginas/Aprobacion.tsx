@@ -7,6 +7,7 @@ import {
   cuerpoDecision,
   decididas,
   enlaceFirma,
+  esperaOpinion,
   esRiesgosa,
   estadoPuerta,
   horaDe,
@@ -20,11 +21,14 @@ import {
   parametrosVisibles,
   pendientes,
   pideFirma,
+  REFRESCO_OPINION_MS,
   resolverEnlace,
+  resumenOpinion,
   resumenBandeja,
   textoCerrada,
   tiempoRestante,
   tonoEstado,
+  vistaOpinion,
 } from "../aprobacion.ts";
 import type { Decision, EstadoAprobacion, ResultadoEnlace, Solicitud } from "../aprobacion.ts";
 import { puedeDecidir } from "../identidad.ts";
@@ -46,12 +50,30 @@ export function Aprobacion({ persona }: { persona: Persona }) {
   const [verificacion, setVerificacion] = useState<EstadoVerificacion | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [consultando, setConsultando] = useState(true);
+  const version = useRef(0); // una carga nueva descarta los refrescos que iban en camino
 
   useEffect(() => {
     void cargar();
   }, []);
 
+  // SPEC-0022 E6: mientras el modelo no responda, se vuelve a pedir solo la bandeja. Las tarjetas se
+  // identifican por `id`: la nota que se está escribiendo no se pierde.
+  const esperando = solicitudes !== null && esperaOpinion(solicitudes);
+  useEffect(() => {
+    if (!esperando) return;
+    const intervalo = window.setInterval(() => void refrescarBandeja(), REFRESCO_OPINION_MS);
+    return () => window.clearInterval(intervalo);
+  }, [esperando]);
+
+  /** Silencioso: sin tocar «Actualizar», y si falla se queda lo que había. */
+  async function refrescarBandeja(): Promise<void> {
+    const antes = version.current;
+    const lista = interpretarSolicitudes(await obtener("/aprobacion/solicitudes"));
+    if (lista.ok && version.current === antes) setSolicitudes(lista.valor);
+  }
+
   async function cargar(): Promise<void> {
+    version.current += 1;
     setConsultando(true);
     // SPEC-0015 P-13: la dirección de la página de firma la informa el broker en `/secretos/estado`.
     const [bandeja, resumen, broker] = await Promise.all([
@@ -147,6 +169,7 @@ interface PropsBandeja {
 function Bandeja({ solicitudes, estado, pagina, decidir, decide, delEnlace }: PropsBandeja) {
   const abiertas = pendientes(solicitudes);
   const cerradas = decididas(solicitudes);
+  const conOpinion = cerradas.some((s) => s.opinion !== undefined); // sin ella, la tabla de siempre
   return (
     <>
       <Cifras cifras={cifras(estado, solicitudes)} etiqueta="Resumen de solicitudes" />
@@ -214,6 +237,7 @@ function Bandeja({ solicitudes, estado, pagina, decidir, decide, delEnlace }: Pr
                   <th scope="col">Agente</th>
                   <th scope="col">Acción</th>
                   <th scope="col">Estado</th>
+                  {conOpinion && <th scope="col">Modelo</th>}
                   <th scope="col">Decidió</th>
                   <th scope="col">Nota</th>
                 </tr>
@@ -231,6 +255,7 @@ function Bandeja({ solicitudes, estado, pagina, decidir, decide, delEnlace }: Pr
                     <td>
                       <Ficha tono={tonoEstado(solicitud.estado)}>{nombreEstado(solicitud.estado)}</Ficha>
                     </td>
+                    {conOpinion && <td className="suave">{resumenOpinion(solicitud.opinion)}</td>}
                     <td className="mono">{solicitud.decidida_por ?? "—"}</td>
                     <td className="suave">{solicitud.nota ?? "—"}</td>
                   </tr>
@@ -272,6 +297,7 @@ function TarjetaPendiente({
   const [error, setError] = useState<string | null>(null);
   const senales = Object.entries(solicitud.senales);
   const parametros = parametrosVisibles(solicitud.parametros);
+  const opinion = vistaOpinion(solicitud.opinion);
   const idNota = `nota-${solicitud.id}`;
 
   const conFirma = pideFirma(solicitud);
@@ -322,6 +348,20 @@ function TarjetaPendiente({
           Señales vistas en la sesión:{" "}
           {senales.map(([regla, conteo]) => `${nombreRegla(regla)} (${conteo})`).join(", ")}
         </p>
+      )}
+
+      {opinion && (
+        <div className={`opinion-modelo tono-${opinion.marcas.length > 0 ? "alerta" : "neutro"}`}>
+          <h4 className="rotulo">Opinión del modelo</h4>
+          <p role="status">{opinion.texto}</p>
+          {opinion.marcas.length > 0 && (
+            <ul>
+              {opinion.marcas.map((marca) => (
+                <li key={marca}>{marca}</li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
 
       <h4 className="rotulo">Parámetros</h4>

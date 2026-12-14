@@ -117,6 +117,14 @@ class AlmacenMemoria:
         self.filas[fila.id] = replace(fila, estado="usada", usada=ahora)
         return fila.id
 
+    async def anotar_opinion(self, id_solicitud: str, marcas: tuple[str, ...]) -> bool:
+        self._base()
+        fila = self.filas.get(id_solicitud)
+        if fila is None or fila.estado != "pendiente":
+            return False
+        self.filas[id_solicitud] = replace(fila, opinion_marcas=marcas)
+        return True
+
     async def vencer(self, ahora: datetime) -> int:
         self._base()
         vencidas = [

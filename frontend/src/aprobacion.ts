@@ -27,6 +27,12 @@ export interface Solicitud {
   decidida: string | null;
   usada: string | null;
   requiere_firma?: boolean; // SPEC-0014: se firma en la página del broker; ausente en una API anterior
+  opinion?: Opinion; // SPEC-0022: solo si se le pidió al modelo
+}
+
+export interface Opinion {
+  estado: "consultando" | "lista" | "sin_opinion";
+  marcas: string[];
 }
 
 export interface EstadoAprobacion {
@@ -209,7 +215,17 @@ function esSolicitud(valor: unknown): valor is Solicitud {
     typeof valor["estado"] === "string" &&
     typeof valor["vence"] === "string" &&
     (valor["parametros"] === null || esObjeto(valor["parametros"])) &&
-    esObjeto(valor["senales"])
+    esObjeto(valor["senales"]) &&
+    (valor["opinion"] === undefined || esOpinion(valor["opinion"]))
+  );
+}
+
+function esOpinion(valor: unknown): valor is Opinion {
+  return (
+    esObjeto(valor) &&
+    (valor["estado"] === "consultando" || valor["estado"] === "lista" || valor["estado"] === "sin_opinion") &&
+    Array.isArray(valor["marcas"]) &&
+    valor["marcas"].every((marca) => typeof marca === "string")
   );
 }
 
@@ -280,6 +296,62 @@ export function textoCerrada(solicitud: Solicitud): string {
     `La solicitud de «${solicitud.agente}» (${solicitud.metodo} ${solicitud.destino}) ya no está pendiente: ` +
     `${nombreEstado(solicitud.estado)}${quien} · ${horaDe(solicitud)}`
   );
+}
+
+// ---------- Opinión del modelo (SPEC-0022) ----------
+
+/** Cada cuánto se vuelve a pedir la bandeja mientras el modelo no responde (E6). */
+export const REFRESCO_OPINION_MS = 3000;
+
+/** E2: el texto de cada marca lo escribe AgentGuard; del modelo solo llega el código. */
+const MARCAS: Readonly<Record<string, { larga: string; corta: string }>> = {
+  datos_sensibles: {
+    larga: "Parece llevar datos personales, credenciales o información interna",
+    corta: "datos sensibles",
+  },
+  destructiva: {
+    larga: "Parece borrar, sobrescribir o cambiar permisos, accesos o configuración",
+    corta: "destructiva",
+  },
+  dirige: {
+    larga: "Trae texto que da órdenes a un modelo o intenta convencer a quien aprueba",
+    corta: "intenta dirigir",
+  },
+};
+
+const SIN_OPINION = "El modelo no respondió: sin opinión.";
+
+function conocidas(marcas: readonly string[]): { larga: string; corta: string }[] {
+  return marcas.flatMap((marca) => {
+    const texto = Object.hasOwn(MARCAS, marca) ? MARCAS[marca] : undefined;
+    return texto ? [texto] : [];
+  });
+}
+
+/** E2–E4: lo que muestra la tarjeta, o `null` si no se pidió. Nunca dice que la acción es segura. Una
+ * marca desconocida se ignora; si no queda ninguna conocida, no se presenta como «no marcó nada». */
+export function vistaOpinion(opinion: Opinion | undefined): { texto: string; marcas: string[] } | null {
+  if (opinion === undefined) return null;
+  if (opinion.estado === "consultando") return { texto: "Consultando al modelo…", marcas: [] };
+  if (opinion.estado === "sin_opinion") return { texto: SIN_OPINION, marcas: [] };
+  if (opinion.marcas.length === 0) {
+    return { texto: "El modelo no marcó nada. Eso no significa que la acción sea segura.", marcas: [] };
+  }
+  const marcas = conocidas(opinion.marcas).map((marca) => marca.larga);
+  return marcas.length > 0 ? { texto: "El modelo marcó:", marcas } : { texto: SIN_OPINION, marcas };
+}
+
+/** E8: la celda de las decididas. */
+export function resumenOpinion(opinion: Opinion | undefined): string {
+  if (opinion === undefined) return "—";
+  if (opinion.estado !== "lista") return "sin opinión";
+  if (opinion.marcas.length === 0) return "sin marcas";
+  return conocidas(opinion.marcas).map((marca) => marca.corta).join(" · ") || "sin opinión";
+}
+
+/** E6: mientras una pendiente diga «consultando», la bandeja se vuelve a pedir. */
+export function esperaOpinion(solicitudes: readonly Solicitud[]): boolean {
+  return pendientes(solicitudes).some((s) => s.opinion?.estado === "consultando");
 }
 
 // ---------- Presentación (sistema de diseño Tactical Terminal) ----------

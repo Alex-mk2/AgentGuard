@@ -1,7 +1,7 @@
 """SPEC-0013 P-07: un modelo falso que cumple `Canal`, para no llamar nunca a un modelo real.
 
-Responde según la pregunta (Tríada o inyección), o falla de cada forma de E10. Guarda lo que
-recibió para comprobar qué vio el modelo (truncado, sin `tools`, texto saneado).
+Responde según la pregunta (Tríada, inyección o aprobación), o falla de cada forma de E10.
+Guarda lo que recibió para comprobar qué vio el modelo (truncado, sin `tools`, texto saneado).
 """
 
 import asyncio
@@ -26,6 +26,7 @@ FALLAS: tuple[Falla, ...] = (
     "estado_500",
 )
 INOFENSIVA = {"datos_privados": False, "no_confiable": False, "salida_externa": False}
+SIN_MARCAS = {"datos_sensibles": False, "destructiva": False, "dirige": False}
 
 
 @dataclass(frozen=True)
@@ -40,7 +41,8 @@ def completion(contenido: str) -> dict[str, Any]:
 
 class ModeloFalso:
     """`veredicto`: lo que dice de todo contenido. `patas`: por nombre de herramienta (las demás,
-    inofensivas). `falla`: falla siempre de esa forma. `demora`: segundos antes de responder."""
+    inofensivas). `marcas`: lo que dice de toda acción por aprobar (SPEC-0022). `falla`: falla
+    siempre de esa forma. `demora`: segundos antes de responder."""
 
     def __init__(
         self,
@@ -48,8 +50,10 @@ class ModeloFalso:
         patas: dict[str, dict[str, bool]] | None = None,
         falla: Falla | None = None,
         demora: float = 0,
+        marcas: dict[str, bool] | None = None,
     ) -> None:
         self.veredicto, self.patas, self.falla = veredicto, patas or {}, falla
+        self.marcas = {**SIN_MARCAS, **(marcas or {})}
         self.demora = demora
         self.canceladas = 0  # consultas cortadas antes de responder (SPEC-0018 E4)
         self.recibidas: list[dict[str, Any]] = []
@@ -76,6 +80,8 @@ class ModeloFalso:
             respuesta: dict[str, Any] = dict(
                 self.patas.get(datos["herramienta"]["nombre"], INOFENSIVA)
             )
+        elif "accion" in datos:
+            respuesta = dict(self.marcas)
         else:
             respuesta = {"veredicto": self.veredicto}
         match self.falla:

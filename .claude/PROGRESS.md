@@ -4,6 +4,7 @@
 > código → `graphify query`. Esta bitácora → en qué vamos y por qué.
 
 ## Estado actual
+- `feat/resumen-para-quien-aprueba` (Alex) — [SPEC-0022](../docs/specs/0022-resumen-para-quien-aprueba/spec.md), marcas del modelo para quien aprueba (D-01 tres marcas cerradas sin texto, D-02 el modelo lee solo la acción): T1–T9 hechas, migración 006, 5 capas en verde en local. Falta T10, la validación con un modelo real. SPEC-0021 integrada (#54); falta su T10. — Alex, 2026-12-14
 - `feat/aviso-con-enlace` (Alex) — [SPEC-0021](../docs/specs/0021-aprobar-con-un-clic/spec.md), aprobar con un clic desde la notificación (D-01 = A: el enlace lleva a la solicitud; decidir sigue siendo un botón del dashboard). `url_dashboard` en `APROBACION_CONFIG`, `enlace_aviso` en `/estado` y `?solicitud=` en la bandeja; T1–T9 hechas. Falta T10, la validación manual. Era la 0018 de `feat/aprobar-con-un-clic`, hecha el 2026-12-11 y sin subir; renumerada y reaplicada sobre `main`. — Alex, 2026-12-14
 - `feat/escaneo-imagen` (Alex) — [SPEC-0020](../docs/specs/0020-escaneo-imagen/spec.md), escaneo diario de la imagen publicada con aviso por issue: spec y plan aprobados (D-01 issue, D-02 diario), T1–T7 hechas. Falta T9, la prueba del aviso, que solo se puede hacer con el flujo en `main`. SPEC-0001 a SPEC-0019 integradas. — Alex, 2026-12-13
 - `feat/publicar-imagen` mergeada (#50, integrada por Alex) — [SPEC-0019](../docs/specs/0019-publicar-imagen/spec.md): al integrar en `main` se publica `ghcr.io/alex-mk2/agentguard` (`sha-<commit>` y `main`) con atestación. T9 hecha: pull sin sesión, `attestation verify` y stack con la imagen publicada. Solo entrega; desplegar espera un servidor. — Alex, 2026-12-13
@@ -64,9 +65,10 @@
 
 ## Pendientes
 - [ ] SPEC-0021 T10: validación manual con Alex (`url_dashboard` a `http://localhost:8000` y abrir `/modulos/aprobacion?solicitud=<prefijo>` con sesión, sin sesión, ya decidida y con un prefijo inventado). — 2026-12-14
+- [ ] SPEC-0022 T10: validación manual con Alex y un modelo real (cuánto tarda en aparecer, qué marca, y que la nota escrita sobrevive al refresco). — 2026-12-14
 - [x] En `/modulos/secretos`, el stack local muestra 6 de 6 acciones disponibles, sus 4 secretos cargados y los 3 agentes con token. «Cargado» no prueba que el token sirva contra la API. — Alex, 2026-12-13
 - [x] La página `/registro` entrega solo el bloque del aprobador, y es fácil pegarlo reemplazando todo `APROBADORES_CONFIG` (pasó en la validación; falla cerrado). Resuelto en `fix/registro-bloque`. — Alex, 2026-12-11
-- [ ] Revocar en GitHub el token fine-grained de la corrida real de SPEC-0012 (el archivo local ya no está) (Alex).
+- [x] Revocar en GitHub el token fine-grained de la corrida real de SPEC-0012 (el archivo local ya no está) (Alex). Ya revocado, confirmado el 2026-12-14.
 - [x] Una segunda opinión más rentable: resuelta en SPEC-0018 (#46) con caché y segundo plano; un modelo más chico se descartó porque un 4B ya no detecta paráfrasis. — pedido de Alex, 2026-12-03
 - [x] La auditoría de cierre de sesión ponía a la persona en `agente` y no nombraba la sesión (visto en T18 de SPEC-0017). Resuelto en `fix/auditoria-cierre`: `agente` es el dueño de la sesión, `sesion` va abreviada y `por` solo cuando cierra una persona. — Alex, 2026-12-13
 - [x] El `docker-compose.override.yml` local era anterior a SPEC-0010 (configuración solo en `app`). Actualizado al ejemplo, con TLS mutuo; `app` y `broker` arrancan sanos. — Alex, 2026-12-13

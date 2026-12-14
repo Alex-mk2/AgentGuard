@@ -389,12 +389,14 @@ Pantalla de estado en `/modulos/inyeccion`.
 
 Las reglas no ven una inyección parafraseada ni una herramienta de nombre raro. Con
 `SEGUNDA_OPINION_CONFIG` ([SPEC-0013](docs/specs/0013-segunda-opinion/spec.md)), un modelo **local**
-(Ollama u otro servidor compatible con OpenAI) revisa lo que las reglas dejan pasar, en dos lugares:
+(Ollama u otro servidor compatible con OpenAI) revisa lo que las reglas dejan pasar, en tres lugares:
 
 - **Tríada:** opina sobre las herramientas sin clasificar o inferidas y puede **sumar** patas, que se
   ven como «opinión del modelo». Una herramienta sin clasificar sigue forzando el peor caso.
 - **Inspección:** puede sumar la señal `iny.modelo`, que tiene modo como las demás reglas y además
   contamina la sesión aunque el contenido venga de un origen confiable.
+- **Aprobación:** le pone marcas a la acción pendiente para quien decide (ver el módulo 5). No
+  cambia ninguna decisión.
 
 La regla de oro: el modelo **nunca quita** una pata ni una señal y nunca limpia una sesión. Lee
 contenido hostil, así que se asume que un atacante puede hacerle decir lo que quiera: lo único que
@@ -455,6 +457,11 @@ sequenceDiagram
   esa solicitud resaltada (solo lleva su prefijo de 8 caracteres). Abrirlo no decide nada: se aprueba
   o se niega con un botón del dashboard. `max_largo` de la acción de aviso: 1000 o más. Si la
   dirección lleva ruta base, un proxy debe quitarla.
+- **Opinión del modelo** ([SPEC-0022](docs/specs/0022-resumen-para-quien-aprueba/spec.md)): con la
+  segunda opinión activa, la tarjeta marca si la acción parece llevar **datos sensibles**, ser
+  **destructiva** o traer texto que **intenta dirigir** a un modelo o a quien aprueba. No aprueba
+  ni niega, no atrasa el `202`, el agente no la ve y del modelo no se muestra texto. Que no marque
+  nada no significa que la acción sea segura. Se apaga con `"aprobacion": false`.
 - **Lo que no se guarda:** el secreto nunca llega a la bandeja, y los parámetros se borran al
   decidir; queda la huella para la auditoría.
 

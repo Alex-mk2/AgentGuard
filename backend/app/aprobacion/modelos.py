@@ -40,6 +40,11 @@ class Solicitud:
     # SPEC-0014: si el broker exigirá la firma de quien aprueba. SPEC-0015: la firma la guarda el
     # broker, no esta solicitud; aquí solo dice que se ofrece el enlace a su página.
     requiere_firma: bool = False
+    # SPEC-0022: si se pidió opinión al modelo y las marcas que llegaron (`None`: ninguna
+    # respuesta). `opinion_en_curso` no se guarda: lo pone la puerta al leer (P-02).
+    opinion_pedida: bool = False
+    opinion_marcas: tuple[str, ...] | None = None
+    opinion_en_curso: bool = False
 
     def vigente(self, ahora: datetime) -> "Solicitud":
         """Con el vencimiento aplicado al leer: una pendiente o aprobada pasada de hora cuenta como
@@ -54,7 +59,9 @@ class Solicitud:
 
     def para_aprobador(self) -> dict[str, Any]:
         """E5: todo lo necesario para decidir, nunca el secreto ni el id de sesión."""
+        opinion = self._opinion()
         return {
+            **({} if opinion is None else {"opinion": opinion}),
             "id": self.id,
             "agente": self.agente,
             "sesion": self.sesion_corta,
@@ -73,3 +80,13 @@ class Solicitud:
             "usada": None if self.usada is None else self.usada.isoformat(),
             "requiere_firma": self.requiere_firma,
         }
+
+    def _opinion(self) -> dict[str, Any] | None:
+        """SPEC-0022 E4: `None` si no se pidió. Sin marcas y sin nadie consultando, o ya
+        decidida, es «sin opinión»."""
+        if not self.opinion_pedida:
+            return None
+        if self.opinion_marcas is not None:
+            return {"estado": "lista", "marcas": list(self.opinion_marcas)}
+        consultando = self.opinion_en_curso and self.estado == "pendiente"
+        return {"estado": "consultando" if consultando else "sin_opinion", "marcas": []}
