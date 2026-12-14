@@ -1428,3 +1428,69 @@ button.negar:hover:not(:disabled) {
     grid-row: 2;
   }
 }
+
+/* ---------- Historial (SPEC-0023) ---------- */
+.filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.filtros label {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 10rem;
+  color: var(--texto-suave);
+  font-size: 0.8rem;
+}
+
+.filtros .campo {
+  flex: none;
+  min-width: 0;
+  color-scheme: dark;
+}
+
+.filtros-acciones {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.filtros .ayuda {
+  width: 100%;
+  margin: 0;
+}
+
+button.enlace {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--marca);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+}
+
+.horas {
+  max-height: 12rem;
+  overflow: auto;
+}
+
+.tabla td .ficha {
+  white-space: nowrap;
+}
+
+.tabla td p {
+  margin: 0.25rem 0 0;
+}
+
+.tabla .detalle span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.ver-mas {
+  margin-top: 0.75rem;
+}
