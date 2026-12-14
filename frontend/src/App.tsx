@@ -10,6 +10,7 @@ import { MODULOS } from "./modulos.ts";
 import { Aprobacion } from "./paginas/Aprobacion.tsx";
 import { Egresos } from "./paginas/Egresos.tsx";
 import { Estado } from "./paginas/Estado.tsx";
+import { Historial } from "./paginas/Historial.tsx";
 import { Ingreso } from "./paginas/Ingreso.tsx";
 import { Inyeccion } from "./paginas/Inyeccion.tsx";
 import { Secretos } from "./paginas/Secretos.tsx";
@@ -69,6 +70,8 @@ function Dashboard({ persona, alSalir }: { persona: Persona; alSalir: () => void
           <Inyeccion persona={persona} />
         ) : pagina === "aprobacion" ? (
           <Aprobacion persona={persona} />
+        ) : pagina === "historial" ? (
+          <Historial />
         ) : pagina === "estado" ? (
           <Estado />
         ) : (
@@ -112,6 +115,7 @@ function Menu({ actual, persona, alSalir }: { actual: Pagina; persona: Persona; 
       <nav aria-label="Navegación principal" className="menu-nav">
         <ul className="menu-lista">
           <Entrada id="estado" ruta="/" texto="Estado" actual={actual} />
+          <Entrada id="historial" ruta="/historial" texto="Historial" actual={actual} />
         </ul>
         <p className="menu-rotulo" id="rotulo-modulos">
           Módulos

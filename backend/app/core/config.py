@@ -51,6 +51,9 @@ class Settings(BaseSettings):
     # Segunda opinión de un modelo local (SPEC-0013). Opcional: sin archivo, apagada (RF-01).
     segunda_opinion_config: Path | None = None
 
+    # Historial de auditoría (SPEC-0023 RF-05): los eventos más antiguos se borran solos.
+    auditoria_retencion_dias: int = Field(default=90, ge=1, le=3650)
+
     # Servidor MCP (SPEC-0007 E6). Orígenes de navegador permitidos, separados por comas. Vacío:
     # se rechaza todo `Origin` y se aceptan los clientes que no lo envían (CLI y escritorio).
     mcp_origenes: str = ""

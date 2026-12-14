@@ -561,6 +561,32 @@ acción `siempre` hasta renombrarlo. Las passkeys registradas en el dashboard si
 Lo que no cubre: una persona que firma sin leer, ni un broker comprometido (ya tiene las
 credenciales).
 
+## Historial de auditoría
+
+`/historial` responde **qué pidió cada agente, qué se le permitió o negó y quién lo decidió**,
+también días después y tras recrear los contenedores
+([SPEC-0023](docs/specs/0023-historial-auditoria/spec.md)). Guarda en PostgreSQL lo mismo que ya va
+al log (acciones, egresos y DLP, contención, aprobaciones, llamadas MCP, ingresos y cambios de
+cuentas), sin parámetros, cuerpos, cabeceras ni secretos. El log no cambia.
+
+- **Quién lo ve:** cualquier persona con sesión. El token de un agente no sirve y no hay herramienta
+  MCP que lo lea. No se edita ni se borra desde el dashboard ni la API.
+- **Una fila por evento o agrupado:** las ejecuciones, las aprobaciones, los ingresos correctos y
+  los cambios de cuentas quedan uno por uno. Lo que se repite igual dentro de un minuto queda como la
+  primera vez más una fila con el contador y la hora de cada repetición (hasta 6.000 por agente y
+  minuto). Pasados 100 eventos distintos de un agente en un minuto, el resto se cuenta por parte y
+  resultado.
+- **Retención:** 90 días (`AUDITORIA_RETENCION_DIAS`); lo más antiguo se borra solo.
+- **Si no se puede guardar**, la acción sigue su curso: el evento queda en el log y la pantalla
+  cuenta cuántos se perdieron.
+- **Lo que no es:** evidencia a prueba de manipulación. Quien controla la base o el proceso principal
+  puede alterarlo; para eso, saca el log a un sistema aparte. No incluye el log del broker, y si el
+  proceso muere de golpe se pierden los contadores del minuto en curso.
+
+API: `GET /api/v1/auditoria/eventos` (filtros `agente`, `parte`, `resultado`, `solicitud`,
+`sesion`, `desde`, `hasta`; cursor `antes`; `limite` hasta 100),
+`GET /api/v1/auditoria/eventos/{id}/horas` y `GET /api/v1/auditoria/estado`.
+
 ## Conectar un agente por MCP
 
 AgentGuard es también un **servidor MCP**: cualquier cliente MCP se conecta con el token de su
@@ -873,6 +899,7 @@ backend/
     mcp/             servidor MCP: JSON-RPC · transporte · traducción al broker y al egreso web
     firma/           firma de quien aprueba (SPEC-0014/0015): WebAuthn · huella y desafío ·
                      aprobadores · anuncios y firmas en memoria del broker
+    auditoria/       historial (SPEC-0023): recoge los logs de auditoría, agrupa, guarda y consulta
   db/postgres/       migraciones NNN_nombre.sql; la app las aplica al arrancar
   tests/             unitarias con dobles; integración marcada `integracion`
 frontend/src/        React + TypeScript: página de estado y pantallas de los módulos
