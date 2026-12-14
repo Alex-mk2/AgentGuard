@@ -182,6 +182,10 @@ usar los productos de Google Cloud.
   datos y no código) corre en `pytest` con el **modelo obediente**, que siempre cae en la
   inyección: las aserciones son sobre AgentGuard, nunca sobre el modelo. La corrida real usa Ollama
   en la red aislada (`referencia.yml`), con el modelo en una red interna que solo ve al agente.
+- **Demo (SPEC-0024):** `demo/` usa la misma imagen y las mismas rutas, sin opciones hechas para
+  ella. `agente_referencia/demo.py` recorre `demo/pasos.json` con un modelo simulado;
+  `test_spec0024_demo.py` corre ese mismo recorrido, así que un cambio que altere lo que se ve rompe
+  el CI. La página hostil (`demo/contenido/pagina.html`) se lee de GitHub `main` (`DEMO_REF`).
 - **Sin IA en las decisiones de seguridad** mientras puedan ser deterministas: un clasificador con
   LLM es atacable con la misma inyección que se busca detectar (SPEC-0002 D-02). Un modelo local
   puede sumar señales, nunca quitarlas.
@@ -218,10 +222,12 @@ despliegue/publicar/     # publicar la imagen en GHCR (SPEC-0019); trivy.sh, al 
 despliegue/escaneo/      # escaneo diario de la imagen publicada (SPEC-0020)
 despliegue/red-aislada/  # compose con el agente sin más salida que AgentGuard (SPEC-0008)
 agente/           # agente de referencia y batería de ataques (SPEC-0012): cliente MCP aparte
+demo/             # demo de un comando (SPEC-0024): compose, preparar.py, config y pasos.json
 ```
 
 | Para | Comando |
 |---|---|
+| Demo de un ataque contenido | `docker compose -f demo/compose.yml run --rm --build demo`; `down -v` la borra |
 | Todo en local | `docker compose up --build` → http://localhost:8000 (`APP_PUERTO` si el 8000 está ocupado; Postgres en el 5434) |
 | Backend en desarrollo | en `backend/`: `uvicorn app.main:crear_app --factory --reload --no-access-log` |
 | Frontend en desarrollo | en `frontend/`: `npm run dev` (Vite reenvía `/api` a `localhost:8000`) |

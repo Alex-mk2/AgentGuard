@@ -27,7 +27,7 @@
     {
       "id": "demo",
       "acciones": ["demo.publicar_nota", "demo.eco_cabeceras"],
-      "max_por_minuto": 60,
+      "max_por_minuto": 30,
       "web": ["raw.githubusercontent.com"]
     }
   ]
