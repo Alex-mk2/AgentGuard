@@ -16,12 +16,13 @@ import asyncio
 import getpass
 import os
 import sys
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import TextIO
 
 from pydantic import SecretStr
 
+from app.auditoria import AlmacenHistorialPostgres, Evento, evento_de_cuenta
 from app.base import ConexionPostgres
 from app.core.config import Settings
 from app.core.errores import ServicioNoDisponible
@@ -76,6 +77,7 @@ async def ejecutar(
     pedir_clave: Callable[[], str] = leer_clave,
     salida: TextIO = sys.stdout,
     parametros: claves.Parametros = claves.PARAMETROS,
+    anotar: Callable[[Evento], Awaitable[None]] | None = None,
 ) -> None:
     datos = _parser().parse_args(argumentos)
     orden: str = datos.orden
@@ -106,6 +108,12 @@ async def ejecutar(
         await _existente(almacen, usuario)
         await almacen.cambiar(usuario, _ahora(), activa=orden == "activar")
     print(f"ok: {orden} {usuario}", file=salida)
+    if anotar is not None:  # SPEC-0023 E9: el cambio ya está hecho; si no se anota, se avisa
+        rol_nuevo = getattr(datos, "rol", None)
+        try:
+            await anotar(evento_de_cuenta(orden, usuario, rol_nuevo, _ahora()))
+        except ServicioNoDisponible:
+            print("aviso: el cambio se hizo, pero no quedó en el historial", file=sys.stderr)
 
 
 def _exigir(problema: str | None) -> None:
@@ -145,7 +153,12 @@ async def _principal(argumentos: list[str]) -> None:
     await conexion.abrir()
     try:
         await conexion.migrar()
-        await ejecutar(argumentos, AlmacenPostgres(conexion))
+        historial = AlmacenHistorialPostgres(conexion)
+
+        async def anotar(evento: Evento) -> None:
+            await historial.guardar([evento])
+
+        await ejecutar(argumentos, AlmacenPostgres(conexion), anotar=anotar)
     finally:
         await conexion.cerrar()
 
