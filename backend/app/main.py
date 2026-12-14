@@ -128,6 +128,9 @@ def crear_app(
     # SPEC-0007: solo traduce MCP hacia el broker y el egreso web; no ejecuta nada por su cuenta.
     servidor_mcp = crear_servidor_mcp(broker, egreso_web, contencion, settings.origenes_mcp)
     _conectar_puerta(puerta, broker)
+    # SPEC-0022 P-01: la puerta pide las marcas sin conocer la segunda opinión.
+    if opinion.para_aprobacion is not None:
+        puerta.opinador = opinion.marcas_en_fondo
     # SPEC-0006 E11: cerrar o vencer una sesión cancela sus solicitudes pendientes.
     contencion.al_cerrar(puerta.cancelar_sesion)
 

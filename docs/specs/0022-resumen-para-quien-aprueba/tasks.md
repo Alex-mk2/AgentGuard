@@ -19,7 +19,7 @@
   auditoría de la decisión y `estado()["opinion"]`. (E5, E7–E9, RF-06) Depende de T2.
   Prueba: `tests/test_spec0022_puerta.py`: la repetida no vuelve a consultar, la respuesta tardía se
   descarta, base caída al anotar, `opinador` que lanza, reinicio → `sin_opinion`.
-- [ ] **T4** `app/main.py`: conectar `opinador`. (RF-01, RF-04) Depende de T1 y T3.
+- [x] **T4** `app/main.py`: conectar `opinador`. (RF-01, RF-04) Depende de T1 y T3.
   Prueba: `tests/test_spec0022_api.py`: con el modelo colgado el `202` no espera; el `202` y la
   consulta del agente no traen la opinión; sin configuración la respuesta es la de hoy.
 - [ ] **T5** Regla de oro: con un modelo que no marca nada, que marca todo, caído y con basura, las
