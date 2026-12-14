@@ -28,7 +28,7 @@
   (`AGENTGUARD_PRUEBA_OPINION`).
 
 ## H1 y H3 — Verlo (frontend)
-- [ ] **T6** `frontend/src/aprobacion.ts`: tipo `opinion`, textos de cada marca y estado y
+- [x] **T6** `frontend/src/aprobacion.ts`: tipo `opinion`, textos de cada marca y estado y
   `esperaOpinion()`. (E2–E4)
   Prueba: `aprobacion.test.ts`: cada estado, sin la clave, marca desconocida ignorada y que ningún
   texto dice que la acción es segura.
