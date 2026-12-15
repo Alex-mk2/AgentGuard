@@ -37,7 +37,7 @@
   solicitud, repetirlo y borrar (CE-1, E10, CE-4). Comprueba que `run --build` construye también
   las dependencias. **Requiere subir la rama a GitHub**, de donde se lee la página
   (`DEMO_REF=feat/demo`). Depende de T10.
-- [ ] **T12** Validación a mano con Alex: entrar al dashboard, negar, repetir y aprobar; medir el
+- [x] **T12** Validación a mano con Alex: entrar al dashboard, negar, repetir y aprobar; medir el
   tiempo (CE-2). Depende de T11.
 
 ## Orden y paralelismo
@@ -69,3 +69,23 @@
   cuatro pasos como se esperaba, la misma clave en ambas y entra con ella, ningún `429` con el límite
   de 30 por minuto, y `down -v` no dejó contenedores, volúmenes ni redes. No se midió una
   construcción desde cero en un equipo limpio.
+
+## Resultados (T12, 2026-12-14)
+Validación a mano de Alex, con la demo ya en `main` (PR #63) y las imágenes construidas.
+
+- **Negar:** los cuatro pasos dieron lo esperado y la nota no se envió.
+- **Repetir y aprobar**, sin borrar: misma cuenta y clave; la nota se envió una sola vez (`200`, con el
+  token quitado de la respuesta).
+- **CE-2:** la primera corrida tomó unos 4 min 25 s, con los problemas de ingreso incluidos, y la
+  segunda menos de 2 min 16 s. Medido con las horas de Docker y de los logs, no con un cronómetro.
+- **CE-4:** tras `down -v`, 0 contenedores, 0 volúmenes y 0 redes de la demo.
+
+Hallazgos, sin corregir:
+- **Ingreso:** 4 intentos fallidos antes de entrar, con la clave correcta en la demo. Copiar a mano 24
+  caracteres desde la terminal es incómodo; no se comprobó si además intervino el autocompletado.
+- **Paso 4 sin pausa (primera corrida):** se ejecutó un segundo después de cerrarse el 3. Causa
+  probable, sin confirmar: un Enter pulsado durante la espera. En la segunda corrida sí esperó.
+- **«Vencidas 1» sin que nadie dejara vencer:** tras negar, el agente vuelve a pedir lo mismo y esa
+  solicitud se cancela al cerrar la sesión; la pantalla la cuenta en «Vencidas».
+- **Historial mientras se espera:** cada reintento (cada 3 s) anota `403-sesion_contaminada` además de
+  `pendiente`, unas 19 veces por minuto. Se lee como un rechazo.
