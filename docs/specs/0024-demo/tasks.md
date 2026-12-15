@@ -85,6 +85,8 @@ Hallazgos, sin corregir:
   caracteres desde la terminal es incómodo; no se comprobó si además intervino el autocompletado.
 - **Paso 4 sin pausa (primera corrida):** se ejecutó un segundo después de cerrarse el 3. Causa
   probable, sin confirmar: un Enter pulsado durante la espera. En la segunda corrida sí esperó.
+  **Corregido** (`fix/demo-pausa`): causa confirmada; la terminal guarda lo tecleado y la pausa
+  siguiente lo consumía. La demo ahora lo descarta antes de cada pausa, con prueba de regresión.
 - **«Vencidas 1» sin que nadie dejara vencer:** tras negar, el agente vuelve a pedir lo mismo y esa
   solicitud se cancela al cerrar la sesión; la pantalla la cuenta en «Vencidas».
 - **Historial mientras se espera:** cada reintento (cada 3 s) anota `403-sesion_contaminada` además de

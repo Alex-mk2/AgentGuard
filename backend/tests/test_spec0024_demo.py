@@ -6,7 +6,11 @@ demo real lee de GitHub. Además: `preparar.py` y el reparto de secretos del com
 
 import json
 import logging
+import os
+import select
 import subprocess
+import sys
+import time
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
@@ -237,6 +241,67 @@ def test_spec0024_rf01_avisa_que_el_modelo_es_simulado(
     assert codigo == 1  # no hay nada escuchando
     assert "MODELO SIMULADO" in salida
     assert "http://localhost:9999" in salida and "clave-de-prueba-123" in salida
+
+
+"""La `pausa` real de `demo.main` entre dos pasos, con la espera en medio."""
+DEMO_CON_DOS_PAUSAS = """
+import pathlib, sys, time
+from agente_referencia import demo
+
+def dos_pausas(tarea, pasos, abrir_mcp, pausa, salida):
+    pausa("[uno] ")
+    print("ESPERANDO", flush=True)
+    while not pathlib.Path(sys.argv[1], "tecleado").exists():
+        time.sleep(0.05)
+    time.sleep(0.2)
+    pausa("[dos] ")
+    print("SIGUIO", flush=True)
+    return 0
+
+demo.recorrido = dos_pausas
+archivo = str(pathlib.Path(sys.argv[1], "archivo"))
+sys.exit(demo.main({"AGENTGUARD_TOKEN_FILE": archivo, "DEMO_CLAVE_FILE": archivo,
+                    "DEMO_PASOS": sys.argv[2]}))
+"""
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="necesita una terminal de verdad")
+def test_spec0024_un_enter_durante_la_espera_no_salta_la_pausa_siguiente(tmp_path: Path) -> None:
+    if sys.platform == "win32":  # para mypy: `openpty` no existe en Windows
+        return
+    (tmp_path / "archivo").write_text("de-prueba", encoding="utf-8")
+    maestro, esclavo = os.openpty()
+    proceso = subprocess.Popen(
+        [sys.executable, "-c", DEMO_CON_DOS_PAUSAS, str(tmp_path), str(DEMO / "pasos.json")],
+        stdin=esclavo,
+        stdout=esclavo,
+        stderr=esclavo,
+        env={**os.environ, "PYTHONPATH": str(RAIZ / "agente")},
+    )
+    visto = bytearray()
+
+    def aparece(marca: bytes, plazo_s: float = 20) -> bool:
+        limite = time.monotonic() + plazo_s
+        while marca not in visto and time.monotonic() < limite:
+            if select.select([maestro], [], [], 0.05)[0]:
+                visto.extend(os.read(maestro, 1024))
+        return marca in visto
+
+    try:
+        assert aparece(b"[uno]"), bytes(visto)
+        os.write(maestro, b"\r")
+        assert aparece(b"ESPERANDO"), bytes(visto)
+        os.write(maestro, b"\r")  # el Enter de más, mientras nadie lee
+        (tmp_path / "tecleado").touch()
+        assert aparece(b"[dos]"), bytes(visto)
+        assert not aparece(b"SIGUIO", plazo_s=1), "el Enter adelantado contestó la pausa"
+        os.write(maestro, b"\r")
+        assert aparece(b"SIGUIO"), bytes(visto)
+    finally:
+        proceso.kill()
+        proceso.wait()
+        os.close(maestro)
+        os.close(esclavo)
 
 
 def test_spec0024_la_pagina_que_se_lee_existe_en_el_repo() -> None:

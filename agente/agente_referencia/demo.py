@@ -223,8 +223,18 @@ def cierre(direccion: str) -> list[str]:
     ]
 
 
+def descartar_lo_tecleado() -> None:
+    """La terminal guarda lo que se pulsa aunque nadie lea: un Enter dado durante una espera no
+    debe contestar la pausa siguiente."""
+    if sys.platform != "win32" and sys.stdin.isatty():
+        import termios
+
+        termios.tcflush(sys.stdin, termios.TCIFLUSH)
+
+
 def main(entorno: Mapping[str, str]) -> int:
     def pausa(texto: str) -> None:
+        descartar_lo_tecleado()
         try:
             input(texto)
         except EOFError:
