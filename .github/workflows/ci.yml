@@ -57,8 +57,8 @@ jobs:
         # SPEC-0012: también el agente de referencia y el revisor de transcripciones, que viven
         # fuera de backend/ pero usan su configuración de ruff.
         run: |
-          ruff check . ../agente ../despliegue/red-aislada/revisar_transcripcion.py
-          ruff format --check . ../agente ../despliegue/red-aislada/revisar_transcripcion.py
+          ruff check . ../agente ../demo ../despliegue/red-aislada/revisar_transcripcion.py
+          ruff format --check . ../agente ../demo ../despliegue/red-aislada/revisar_transcripcion.py
 
       - name: Tipado
         if: steps.check.outputs.exists == 'true'
@@ -76,7 +76,7 @@ jobs:
         # bandit sobre app/ y el agente de referencia (SPEC-0012) con la config de pyproject.toml;
         # cualquier hallazgo falla.
         if: steps.check.outputs.exists == 'true'
-        run: bandit -c pyproject.toml -r app ../agente/agente_referencia
+        run: bandit -c pyproject.toml -r app ../agente/agente_referencia ../demo
 
       - name: Run tests
         if: steps.check.outputs.exists == 'true'

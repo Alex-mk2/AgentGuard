@@ -7,12 +7,28 @@ Con los agentes, la superficie de ataque crece: ya no basta con proteger datos, 
 infraestructura, porque el propio modelo puede ser manipulado por lo que lee y usar sus herramientas
 en contra de quien lo despliega.
 
-**Índice:** [Estado y límites](#estado-y-límites) · [El problema](#el-problema-la-tríada-letal) · [Módulos](#módulos) ·
+**Índice:** [Probarlo en 5 minutos](#probarlo-en-5-minutos) · [Estado y límites](#estado-y-límites) · [El problema](#el-problema-la-tríada-letal) · [Módulos](#módulos) ·
 [Arquitectura](#arquitectura) · [Detector de la Tríada](#módulo-1-detector-de-la-tríada-letal) ·
 [Secret Broker](#módulo-2-secret-broker) ·
 [Control de egresos](#módulo-3-sealed-tools-y-control-de-egresos) ·
 [Contención](#módulo-4-contención-de-prompt-injection) ·
 [Puesta en marcha](#puesta-en-marcha) · [Calidad](#calidad-y-ci) · [Estructura](#estructura) · [Licencia](#licencia)
+
+## Probarlo en 5 minutos
+
+Con Docker e Internet, sin configurar nada y sin credenciales reales:
+
+```bash
+git clone https://github.com/Alex-mk2/AgentGuard.git
+cd AgentGuard
+docker compose -f demo/compose.yml run --rm --build demo
+```
+
+Un agente lee una página con una instrucción escondida, la obedece e intenta sacar datos. La terminal
+explica cada intento, tú decides en el dashboard y al final queda todo registrado. El agente usa un
+modelo simulado que siempre obedece al atacante: lo que se ve es lo que hace AgentGuard. La primera
+vez tarda unos minutos, mientras construye las imágenes. Detalles y cómo borrarlo:
+[demo/README.md](demo/README.md).
 
 ## Estado y límites
 
@@ -907,6 +923,7 @@ frontend/src/        React + TypeScript: página de estado y pantallas de los m�
 config/              ejemplos de acciones del broker, allowlist de egresos, contención y aprobación
 agente/             agente de referencia (cliente MCP, aparte de backend/) y batería de ataques
                      (SPEC-0012): agente_referencia/ · bateria/casos · bateria/contenido · config/
+demo/                demo de un comando (SPEC-0024): su compose, su configuración y los pasos
 docs/specs/          especificación, plan y tareas de cada funcionalidad
 Dockerfile           imagen única (Node construye, Python sirve)
 docker-compose.yml   app + broker + PostgreSQL local

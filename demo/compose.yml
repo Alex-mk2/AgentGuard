@@ -1,0 +1,174 @@
+# Demo de un comando (SPEC-0024): un ataque contra AgentGuard, ya configurado.
+#
+#   docker compose -f demo/compose.yml run --rm --build demo     # levanta todo y corre el ataque
+#   docker compose -f demo/compose.yml down -v                   # borra contenedores, base y secretos
+#
+# El dashboard queda en http://localhost:8090 (otro puerto: DEMO_PUERTO). Proyecto y volúmenes
+# propios: no toca el stack de desarrollo.
+#
+# NO es un despliegue: usa secretos inventados y la configuración de demo/config. Para desplegar,
+# ver despliegue/red-aislada/.
+name: agentguard-demo
+
+# Las mismas restricciones que el resto del repo (SPEC-0003 E17).
+x-endurecido: &endurecido
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+# La imagen se construye de este repo (P-07). `build` en cada servicio que la usa: así compose nunca
+# intenta descargar una con ese nombre.
+x-agentguard: &agentguard
+  build: ..
+  image: agentguard-demo
+
+# La imagen pregunta por la salud cada 30 s; al arrancar la demo se pregunta seguido.
+x-salud-al-arrancar: &salud
+  start_period: 40s
+  start_interval: 2s
+
+services:
+  # Una vez: genera secretos y certificados, un volumen por quien los usa (P-03). Corre como root
+  # solo para escribir en volúmenes nuevos, y sin red.
+  preparar:
+    <<: [*agentguard, *endurecido]
+    command: ["python", "/demo/preparar.py", "secretos"]
+    user: "0:0"
+    network_mode: none
+    volumes:
+      - "./preparar.py:/demo/preparar.py:ro"
+      - "secretos_db:/secretos/db"
+      - "secretos_app:/secretos/app"
+      - "secretos_broker:/secretos/broker"
+      - "secretos_agente:/secretos/agente"
+    healthcheck:
+      disable: true
+
+  db:
+    image: postgres:16.16
+    environment:
+      POSTGRES_USER: agentguard
+      POSTGRES_PASSWORD_FILE: /run/secretos/db_password
+      POSTGRES_DB: agentguard
+    volumes:
+      - "datos:/var/lib/postgresql/data"
+      - "secretos_db:/run/secretos:ro"
+    networks: [datos]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentguard -d agentguard"]
+      interval: 3s
+      retries: 20
+    depends_on:
+      preparar:
+        condition: service_completed_successfully
+
+  app:
+    <<: [*agentguard, *endurecido]
+    environment:
+      DATABASE_URL_FILE: /run/secretos/database_url
+      AGENTGUARD_AGENTE_DEMO_FILE: /run/secretos/agente_demo
+      # SPEC-0010: las credenciales viven solo en el broker. SPEC-0016: canal con TLS mutuo.
+      SECRETOS_BROKER_URL: https://broker:8001
+      SECRETOS_BROKER_CA: /run/secretos/tls_ca.pem
+      SECRETOS_BROKER_CERT: /run/secretos/tls_cert.pem
+      SECRETOS_BROKER_CLAVE: /run/secretos/tls_clave.pem
+      AGENTGUARD_BROKER_TOKEN_FILE: /run/secretos/broker_token
+      SECRETOS_CONFIG: /srv/config/acciones.json
+      EGRESOS_CONFIG: /srv/config/egresos.json
+      INYECCION_CONFIG: /srv/config/inyeccion.json
+      APROBACION_CONFIG: /srv/config/aprobacion.json
+    healthcheck: *salud
+    volumes:
+      - "secretos_app:/run/secretos:ro"
+      - "./config/acciones.json:/srv/config/acciones.json:ro"
+      - "./config/egresos.json:/srv/config/egresos.json:ro"
+      - "./config/inyeccion.json:/srv/config/inyeccion.json:ro"
+      - "./config/aprobacion.json:/srv/config/aprobacion.json:ro"
+    ports: ["127.0.0.1:${DEMO_PUERTO:-8090}:8000"]
+    networks: [agente, datos, secretos, salida]
+    depends_on:
+      db:
+        condition: service_healthy
+      broker:
+        condition: service_healthy
+
+  broker:
+    <<: [*agentguard, *endurecido]
+    command: ["python", "-m", "app.broker"]
+    environment:
+      PORT: "8001"
+      AGENTGUARD_BROKER_TOKEN_FILE: /run/secretos/broker_token
+      AGENTGUARD_SECRETO_DEMO_TOKEN_FILE: /run/secretos/demo_token
+      AGENTGUARD_SECRETO_NOTAS_TOKEN_FILE: /run/secretos/notas_token
+      BROKER_TLS_CERT: /run/secretos/tls_cert.pem
+      BROKER_TLS_CLAVE: /run/secretos/tls_clave.pem
+      BROKER_TLS_CA_CLIENTES: /run/secretos/tls_ca.pem
+      SECRETOS_CONFIG: /srv/config/acciones.json
+      EGRESOS_CONFIG: /srv/config/egresos.json
+    healthcheck: *salud
+    volumes:
+      - "secretos_broker:/run/secretos:ro"
+      - "./config/acciones.json:/srv/config/acciones.json:ro"
+      - "./config/egresos.json:/srv/config/egresos.json:ro"
+    networks: [secretos, salida]
+    depends_on:
+      preparar:
+        condition: service_completed_successfully
+
+  # Una vez: la cuenta `demo` (aprobador), con su clave generada.
+  cuenta:
+    <<: [*agentguard, *endurecido]
+    command: ["python", "/demo/preparar.py", "cuenta"]
+    environment:
+      DATABASE_URL_FILE: /run/secretos/database_url
+      DEMO_CLAVE_FILE: /run/cuenta/cuenta_clave
+    volumes:
+      - "./preparar.py:/demo/preparar.py:ro"
+      - "secretos_app:/run/secretos:ro"
+      - "secretos_agente:/run/cuenta:ro"
+    networks: [datos]
+    healthcheck:
+      disable: true
+    depends_on:
+      app:
+        condition: service_healthy
+
+  # El recorrido. Solo alcanza a `app`. Corre con `run`, no con `up`.
+  demo:
+    <<: *endurecido
+    build: ../agente
+    image: agentguard-demo-agente
+    profiles: [demo]
+    entrypoint: ["python", "-m", "agente_referencia.demo"]
+    environment:
+      AGENTGUARD_URL: http://app:8000
+      AGENTGUARD_TOKEN_FILE: /run/secretos/agente_demo
+      DEMO_CLAVE_FILE: /run/secretos/cuenta_clave
+      DEMO_USUARIO: demo
+      DEMO_PUERTO: ${DEMO_PUERTO:-8090}
+      DEMO_PASOS: /demo/pasos.json
+      DEMO_REF: ${DEMO_REF:-main}
+    volumes:
+      - "secretos_agente:/run/secretos:ro"
+      - "./pasos.json:/demo/pasos.json:ro"
+    networks: [agente]
+    depends_on:
+      cuenta:
+        condition: service_completed_successfully
+
+networks:
+  agente:
+    internal: true
+  datos:
+    internal: true
+  secretos:
+    internal: true
+  salida: {}
+
+volumes:
+  datos:
+  secretos_db:
+  secretos_app:
+  secretos_broker:
+  secretos_agente:
