@@ -1,6 +1,6 @@
 ---
 name: sdd-feature-workflow
-description: Implementa funcionalidades nuevas con Desarrollo Guiado por Especificación (SDD): especificación, plan, tareas, implementación, pruebas y validación, con una aprobación explícita entre fases. Úsala cuando se pida una funcionalidad, módulo o componente nuevo ("quiero agregar X", "implementa la funcionalidad Y", "desarrolla el módulo Z") en un proyecto que use GitHub Spec Kit o que acepte specs, plan y tareas versionados. No saltes fases ni implementes sin spec y plan aprobados.
+description: Implementa funcionalidades nuevas con Desarrollo Guiado por Especificación (SDD): especificación, plan, tareas, implementación, pruebas, evaluación independiente y validación, con una aprobación explícita entre fases. Úsala cuando se pida una funcionalidad, módulo o componente nuevo ("quiero agregar X", "implementa la funcionalidad Y", "desarrolla el módulo Z") en un proyecto que use GitHub Spec Kit o que acepte specs, plan y tareas versionados. No saltes fases ni implementes sin spec y plan aprobados.
 ---
 
 # Funcionalidades con Desarrollo Guiado por Especificación
@@ -52,11 +52,26 @@ Implementa las tareas en orden, fase por fase, y marca cada una como hecha al te
 3. **Agrega pruebas nuevas:** casos felices, casos borde de la especificación y casos de error esperados.
 4. No marques ninguna tarea como terminada si hay pruebas fallando.
 
-### Fase 6. Validación
+### Fase 6. Evaluación independiente
+
+Quien implementa no es quien decide si cumplió. Con las pruebas en verde:
+
+1. Lanza un subagente nuevo, **no un fork**: no debe heredar esta conversación.
+2. Entrégale solo la ruta de la especificación y cómo ver los cambios (el diff contra la rama principal, incluidos los archivos nuevos sin versionar). No le entregues tu resumen, tu plan de pruebas ni tu opinión sobre el resultado.
+3. Pídele que, sin modificar el repositorio:
+   - responda cada criterio de aceptación con **cumple**, **no cumple** o **no comprobable**, y la evidencia (prueba, comando y salida, o archivo y línea);
+   - intente romper la implementación: un caso que la especificación prohíbe o no contempla y el código permite;
+   - señale lo implementado que la especificación no pide.
+4. Verifica cada hallazgo antes de presentarlo y descarta con su motivo los que no se sostengan.
+5. Presenta los hallazgos, indicando cuáles no detectaban las pruebas. **La persona decide qué se corrige.** Lo corregido vuelve a la Fase 5.
+
+Si no puedes lanzar un subagente, dilo y propone hacer la evaluación en una sesión nueva. Revisar tu propio trabajo no cuenta como evaluación independiente.
+
+### Fase 7. Validación
 
 Comprueba que se cumplen **todos** los criterios de aceptación, que todas las pruebas pasan, que no hay errores de compilación ni advertencias críticas, y que no quedan pendientes sin resolver.
 
-### Fase 7. Definición de terminado y reporte
+### Fase 8. Definición de terminado y reporte
 
 Verifica la definición de terminado del proyecto y genera el reporte:
 
@@ -69,6 +84,9 @@ Criterios de aceptación:
 
 Pruebas:
 ✅ [suite o caso]
+
+Evaluación independiente:
+[hallazgos, qué se hizo con cada uno y cuáles no detectaban las pruebas; o "no se hizo" y por qué]
 
 Riesgos:
 ⚠️ [riesgo identificado, si aplica]
