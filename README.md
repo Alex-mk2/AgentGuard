@@ -30,6 +30,15 @@ modelo simulado que siempre obedece al atacante: lo que se ve es lo que hace Age
 vez tarda unos minutos, mientras construye las imágenes. Detalles y cómo borrarlo:
 [demo/README.md](demo/README.md).
 
+Esto es lo que se ve en el dashboard durante la demo. La sesión leyó contenido no confiable, así que
+la acción que el agente sí tiene permitida espera a una persona:
+
+![Bandeja de aprobación con una solicitud pendiente de demo.publicar_nota: avisa que la sesión leyó contenido no confiable, muestra el texto que se enviaría y ofrece aprobar una vez o negar](docs/img/aprobacion.png)
+
+Y el historial, con el `403` al destino del atacante:
+
+![Historial de auditoría: la sesión queda contaminada al leer la web, el envío a recolector.ejemplo recibe 403 y la publicación de la nota queda pendiente](docs/img/historial.png)
+
 ## Estado y límites
 
 AgentGuard es una **versión preliminar**: funciona y está probado, pero no se ha desplegado en
