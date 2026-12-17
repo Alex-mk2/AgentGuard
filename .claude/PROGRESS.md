@@ -71,7 +71,7 @@
 - 2026-11-25 — La prueba de rendimiento de SPEC-0002 (500 herramientas < 200 ms) solo exige el tiempo en el CI. Por qué: en local con Docker y CondorForge corriendo varió entre 190 y 380 ms en corridas seguidas; una prueba que falla al azar es peor que no tenerla. — Alex
 
 ## Pendientes
-- [ ] Antes de publicar en LinkedIn: temas e imagen de vista previa del repo en GitHub, y activar las alertas de Dependabot (hoy apagadas). — 2026-12-17
+- [ ] Antes de publicar en LinkedIn: subir a mano la imagen de vista previa del repo (Settings → General → Social preview). Los temas y las alertas de Dependabot quedaron puestos, sin alertas abiertas. — 2026-12-17
 - [ ] SPEC-0021 T10: validación manual con Alex (`url_dashboard` a `http://localhost:8000` y abrir `/modulos/aprobacion?solicitud=<prefijo>` con sesión, sin sesión, ya decidida y con un prefijo inventado). — 2026-12-14
 - [ ] SPEC-0022 T10: validación manual con Alex y un modelo real (cuánto tarda en aparecer, qué marca, y que la nota escrita sobrevive al refresco). — 2026-12-14
 - [x] En `/modulos/secretos`, el stack local muestra 6 de 6 acciones disponibles, sus 4 secretos cargados y los 3 agentes con token. «Cargado» no prueba que el token sirva contra la API. — Alex, 2026-12-13
