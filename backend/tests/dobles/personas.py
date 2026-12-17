@@ -78,7 +78,7 @@ class AlmacenPersonasMemoria:
         self.sesiones[id_sesion] = _Sesion(usuario, ahora, ahora)
 
     async def validar_sesion(
-        self, id_sesion: bytes, ahora: datetime, vigencia: Vigencia
+        self, id_sesion: bytes, ahora: datetime, vigencia: Vigencia, *, renovar: bool = True
     ) -> Persona | None:
         self._base()
         sesion = self.sesiones.get(id_sesion)
@@ -90,7 +90,8 @@ class AlmacenPersonasMemoria:
         )
         if cuenta is None or not cuenta.activa or not vigente:
             return None
-        sesion.usada = ahora
+        if renovar:
+            sesion.usada = ahora
         return Persona(cuenta.usuario, cuenta.nombre, cuenta.rol)
 
     async def cerrar_sesion(self, id_sesion: bytes) -> None:

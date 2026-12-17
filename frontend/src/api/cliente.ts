@@ -4,7 +4,7 @@
 // (`credentials: "same-origin"`); el frontend nunca la ve. Toda escritura lleva la cabecera CSRF.
 // Un 401 de cualquier ruta avisa a la App, que vuelve a la pantalla de ingreso.
 
-import { CABECERA_CSRF, EVENTO_SIN_SESION, esRutaDeIngreso } from "../identidad.ts";
+import { CABECERA_AUTOMATICA, CABECERA_CSRF, EVENTO_SIN_SESION, esRutaDeIngreso } from "../identidad.ts";
 
 const PREFIJO = "/api/v1";
 const TIMEOUT_MS = 5000;
@@ -16,6 +16,12 @@ export type Respuesta =
 /** GET con timeout. Nunca lanza: si la API no contesta devuelve `sin_respuesta` (SPEC-0001 E12). */
 export function obtener(ruta: string, cabeceras?: Record<string, string>): Promise<Respuesta> {
   return pedir(ruta, { method: "GET", headers: cabeceras });
+}
+
+/** Un `obtener` que el dashboard hace solo, sin que nadie lo pida: no cuenta como uso de la
+ * sesión, así una pestaña abierta también vence (SPEC-0025 E14). */
+export function consultaAutomatica(ruta: string): Promise<Respuesta> {
+  return obtener(ruta, { [CABECERA_AUTOMATICA]: "1" });
 }
 
 /** POST de JSON con el mismo contrato que `obtener`. `cuerpo` ya viene serializado. */

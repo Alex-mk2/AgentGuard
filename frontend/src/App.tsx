@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { borrar, obtener } from "./api/cliente.ts";
+import { borrar, consultaAutomatica, obtener } from "./api/cliente.ts";
 import { Escudo, Icono } from "./componentes.tsx";
 import { interpretarVersion, semaforoApi } from "./estado.ts";
 import type { Semaforo } from "./estado.ts";
-import { EVENTO_SIN_SESION, interpretarYo, nombreRol, pendientesDe, REFRESCO_CONTADOR_MS } from "./identidad.ts";
+import { EVENTO_PENDIENTES, EVENTO_SIN_SESION, interpretarYo, nombreRol, pendientesDe, REFRESCO_CONTADOR_MS } from "./identidad.ts";
 import type { Persona, Sesion } from "./identidad.ts";
 import { MODULOS } from "./modulos.ts";
 import { Aprobacion } from "./paginas/Aprobacion.tsx";
@@ -153,13 +153,16 @@ const TONO_API: Record<Semaforo, string> = { ok: "permitir", caida: "bloquear", 
 const TEXTO_API: Record<Semaforo, string> = { ok: "API en línea", caida: "API sin respuesta", desconocido: "API sin datos" };
 
 /** E20: pendientes de aprobación, cada 30 s y al volver a la pestaña. Si falla, conserva el último
- * número (atenuado), sin mostrar un error. */
+ * número (atenuado), sin mostrar un error.
+ *
+ * SPEC-0025: la consulta no renueva la sesión (E14) y, con la bandeja abierta, el número es el de su
+ * lista (E2). */
 function usePendientes(): { valor: number; vigente: boolean } | null {
   const [pendientes, setPendientes] = useState<{ valor: number; vigente: boolean } | null>(null);
 
   useEffect(() => {
     function actualizar() {
-      void obtener("/aprobacion/estado").then((respuesta) => {
+      void consultaAutomatica("/aprobacion/estado").then((respuesta) => {
         const valor = pendientesDe(respuesta);
         setPendientes((anterior) =>
           valor !== null ? { valor, vigente: true } : anterior && { ...anterior, vigente: false },
@@ -169,11 +172,16 @@ function usePendientes(): { valor: number; vigente: boolean } | null {
     function alVolver() {
       if (document.visibilityState === "visible") actualizar();
     }
+    function deLaBandeja(evento: Event) {
+      setPendientes({ valor: (evento as CustomEvent<number>).detail, vigente: true });
+    }
     actualizar();
+    window.addEventListener(EVENTO_PENDIENTES, deLaBandeja);
     const intervalo = window.setInterval(actualizar, REFRESCO_CONTADOR_MS);
     document.addEventListener("visibilitychange", alVolver);
     return () => {
       window.clearInterval(intervalo);
+      window.removeEventListener(EVENTO_PENDIENTES, deLaBandeja);
       document.removeEventListener("visibilitychange", alVolver);
     };
   }, []);

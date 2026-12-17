@@ -291,11 +291,22 @@ export function resolverEnlace(enlace: Enlace, solicitudes: readonly Solicitud[]
 
 /** E4: «La solicitud de «soporte» (POST github.crear_issue) ya no está pendiente: Negada por ana · 20:56». */
 export function textoCerrada(solicitud: Solicitud): string {
-  const quien = solicitud.decidida_por ? ` por ${solicitud.decidida_por}` : "";
   return (
     `La solicitud de «${solicitud.agente}» (${solicitud.metodo} ${solicitud.destino}) ya no está pendiente: ` +
-    `${nombreEstado(solicitud.estado)}${quien} · ${horaDe(solicitud)}`
+    describirCierre(solicitud, nombreEstado(solicitud.estado))
   );
+}
+
+/** «Negada por ana · 20:56», sin decir lo que no se sabe: el backend no guarda cuándo se canceló, y una
+ * aprobada que venció sin usarse conserva quién la aprobó. */
+export function describirCierre(
+  solicitud: Pick<Solicitud, "estado" | "decidida_por" | "decidida" | "vence">,
+  etiqueta: string,
+): string {
+  if (solicitud.estado === "cancelada") return etiqueta;
+  const por = solicitud.decidida_por;
+  if (solicitud.estado === "vencida" && por) return `Aprobada por ${por}, venció sin usarse`;
+  return `${etiqueta}${por ? ` por ${por}` : ""} · ${horaDe(solicitud)}`;
 }
 
 // ---------- Opinión del modelo (SPEC-0022) ----------
@@ -320,6 +331,9 @@ const MARCAS: Readonly<Record<string, { larga: string; corta: string }>> = {
 };
 
 const SIN_OPINION = "El modelo no respondió: sin opinión.";
+
+/** Lo más largo que puede decir un bloque de opinión: la tarjeta reserva ese sitio (SPEC-0025 E17). */
+export const MARCAS_POSIBLES: readonly string[] = Object.values(MARCAS).map((marca) => marca.larga);
 
 function conocidas(marcas: readonly string[]): { larga: string; corta: string }[] {
   return marcas.flatMap((marca) => {
@@ -388,8 +402,10 @@ export function cifras(estado: EstadoAprobacion | null, solicitudes: readonly So
     {
       id: "cerradas",
       titulo: "Vencidas",
-      valor: de("vencida") + de("cancelada"),
-      detalle: de("cancelada") ? `${de("cancelada")} por sesión cerrada` : "nadie decidió a tiempo",
+      valor: de("vencida"),
+      detalle: de("cancelada")
+        ? `${de("cancelada")} ${de("cancelada") === 1 ? "cancelada" : "canceladas"} aparte`
+        : "nadie decidió a tiempo",
       tono: "neutro",
     },
   ];
@@ -409,9 +425,10 @@ export function estadoPuerta(estado: EstadoAprobacion | null): { texto: string; 
   return { texto: "Puerta activa · base conectada", tono: "permitir" };
 }
 
-/** «20:56» en la hora local: cuándo se decidió o, si nadie decidió, cuándo venció. */
-export function horaDe(solicitud: Pick<Solicitud, "decidida" | "vence">): string {
-  const fecha = new Date(solicitud.decidida ?? solicitud.vence);
+/** «20:56» en la hora local: cuándo se decidió o, si venció, cuándo. De una cancelada no se sabe. */
+export function horaDe(solicitud: Pick<Solicitud, "estado" | "decidida" | "vence">): string {
+  if (solicitud.estado === "cancelada") return "—";
+  const fecha = new Date(solicitud.estado === "vencida" ? solicitud.vence : (solicitud.decidida ?? solicitud.vence));
   if (Number.isNaN(fecha.getTime())) return "—";
   return `${String(fecha.getHours()).padStart(2, "0")}:${String(fecha.getMinutes()).padStart(2, "0")}`;
 }

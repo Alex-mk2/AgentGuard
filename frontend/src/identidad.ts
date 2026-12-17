@@ -3,6 +3,10 @@
 import type { Respuesta } from "./api/cliente.ts";
 
 export const CABECERA_CSRF = "X-AgentGuard-CSRF";
+/** SPEC-0025 E14: marca lo que el dashboard consulta solo; no renueva la sesión. */
+export const CABECERA_AUTOMATICA = "X-AgentGuard-Automatica";
+/** SPEC-0025 E2: la bandeja le pasa al menú cuántas quedan pendientes. */
+export const EVENTO_PENDIENTES = "agentguard:pendientes";
 /** Lo emite el cliente ante un 401: la sesión venció o la cuenta se desactivó. */
 export const EVENTO_SIN_SESION = "agentguard:sin-sesion";
 /** E20: cada cuánto se actualiza el contador del menú. */

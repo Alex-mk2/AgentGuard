@@ -178,11 +178,14 @@ class Identidad:
         )
         return cookie
 
-    async def persona(self, cookie: str | None) -> Persona | None:
-        """Una cookie con otra forma no llega a la base."""
+    async def persona(self, cookie: str | None, *, renovar: bool = True) -> Persona | None:
+        """Una cookie con otra forma no llega a la base. Con `renovar=False` la consulta no
+        cuenta como uso (SPEC-0025 E14)."""
         if cookie is None or not FORMA_COOKIE.match(cookie):
             return None
-        return await self.almacen.validar_sesion(huella_sesion(cookie), self.reloj(), self.vigencia)
+        return await self.almacen.validar_sesion(
+            huella_sesion(cookie), self.reloj(), self.vigencia, renovar=renovar
+        )
 
     async def salir(self, cookie: str | None) -> None:
         if cookie is not None and FORMA_COOKIE.match(cookie):

@@ -209,8 +209,10 @@ pre {
 }
 
 @media (max-width: 52rem) {
+  /* `minmax(0, …)`: con `1fr` la columna crece con lo más ancho que haya dentro, y una fila que llega
+   * sola a la bandeja cambiaba de lugar los botones (SPEC-0025 E17). El menú y las tablas se desplazan. */
   .armazon {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .menu {
@@ -351,8 +353,8 @@ button,
   text-decoration: none;
 }
 
-button:hover:not(:disabled),
-.boton:hover {
+button:hover:not(:disabled, [aria-disabled="true"]),
+.boton:hover:not([aria-disabled="true"]) {
   border-color: var(--marca);
   color: var(--marca);
 }
@@ -620,6 +622,17 @@ button.principal:hover:not(:disabled) {
   margin-top: 0.4rem;
 }
 
+/* SPEC-0025 E12: el botón de ver la clave, junto al campo. */
+.clave {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.ingreso-tarjeta .clave button {
+  margin-top: 0;
+  min-width: 5.5rem;
+}
+
 .ingreso-tarjeta .error {
   margin: 0;
 }
@@ -839,6 +852,76 @@ button.principal:hover:not(:disabled) {
   scroll-margin: 1rem;
 }
 
+/* SPEC-0025 E7: cerrada mientras se miraba. Solo cambia el color: el tamaño no se toca. */
+.pendiente.cerrada {
+  border-left-color: var(--borde);
+}
+
+.pendiente.cerrada .campo {
+  opacity: 0.55;
+}
+
+/* Sin `disabled`, que tira el foco: se ven y se comportan como deshabilitados. */
+button[aria-disabled="true"],
+.boton[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.firma-broker .boton[aria-disabled="true"] {
+  border-color: var(--borde);
+  color: var(--texto);
+}
+
+/* SPEC-0025 E17: las variantes comparten la celda y la más alta fija el alto, a cualquier ancho. */
+.reserva {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
+.reserva > * {
+  grid-area: 1 / 1;
+}
+
+.reserva > .molde {
+  visibility: hidden;
+}
+
+.firma-broker .ayuda {
+  margin-bottom: 0.5rem;
+}
+
+.sin-pagina {
+  color: var(--alerta);
+}
+
+/* E7, E9: un texto más largo no agrega una línea que empuje lo de abajo, ni ensancha lo que lo
+ * rodea (`contain`). */
+.pendiente-estado,
+.linea-estado.en-una-linea {
+  contain: inline-size;
+}
+
+.pendiente-estado,
+.linea-estado.en-una-linea .texto {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pendiente-estado {
+  margin: 0.35rem 0 0;
+}
+
+.linea-estado.en-una-linea {
+  width: auto;
+}
+
+.linea-estado.en-una-linea .texto {
+  min-width: 0;
+}
+
 .pendiente-cabecera {
   display: flex;
   flex-wrap: wrap;
@@ -912,7 +995,7 @@ button.aprobar {
   font-weight: 600;
 }
 
-button.aprobar:hover:not(:disabled) {
+button.aprobar:hover:not(:disabled, [aria-disabled="true"]) {
   background: #34d399;
   border-color: #34d399;
   color: var(--sobre-permitir);
@@ -923,7 +1006,7 @@ button.negar {
   color: var(--bloquear);
 }
 
-button.negar:hover:not(:disabled) {
+button.negar:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--bloquear-suave);
   border-color: var(--bloquear);
   color: var(--bloquear);

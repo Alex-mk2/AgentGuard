@@ -35,6 +35,7 @@ que hay que pegar en cada pantalla.
   lea la tabla no puede usar las sesiones.
 - **E3.** La sesión vence a los **30 minutos sin uso** y a las **12 horas desde el inicio**, lo
   que llegue primero. Una sesión vencida da `401`.
+  *(SPEC-0025: lo que el dashboard consulta solo no cuenta como uso.)*
 - **E4.** `DELETE /api/v1/identidad/sesion` cierra la sesión: la borra en la base y expira la
   cookie. `GET /api/v1/identidad/yo` devuelve `{"usuario", "nombre", "rol"}` o `401`.
 - **E5.** El frontend muestra una pantalla de ingreso si no hay sesión. Con sesión, muestra el
@@ -117,6 +118,8 @@ Como aprobador, quiero ver el número de pendientes sin entrar a la bandeja.
 
 - **E20.** Con sesión, el menú muestra el número de solicitudes pendientes junto a «Aprobación».
   Lo actualiza cada 30 s y al volver a la pestaña. Sin sesión no se pide nada.
+  *(SPEC-0025: esa consulta no renueva la sesión; antes una pestaña abierta solo vencía a las
+  12 h.)*
 
 ## Requisitos funcionales
 - **RF-01.** Las cuentas y las sesiones viven en PostgreSQL, en una migración nueva
