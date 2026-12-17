@@ -15,6 +15,8 @@ from app.identidad.servicio import Identidad
 
 COOKIE = "__Host-agentguard"
 CABECERA_CSRF = "X-AgentGuard-CSRF"
+# SPEC-0025: el dashboard marca lo que consulta solo. No cuenta como uso de la sesión.
+CABECERA_AUTOMATICA = "X-AgentGuard-Automatica"
 ESCRITURAS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 SIN_SESION = "Inicia sesión en el dashboard"
 SIN_PERMISO = "Tu rol no permite esta acción"
@@ -60,7 +62,10 @@ def exigir_csrf(request: Request) -> None:
 
 
 async def lector(request: Request) -> Persona:
-    persona = await _identidad(request).persona(request.cookies.get(COOKIE))
+    persona = await _identidad(request).persona(
+        request.cookies.get(COOKIE),
+        renovar=request.headers.get(CABECERA_AUTOMATICA) != "1",
+    )
     if persona is None:
         raise SinPersona
     if request.method in ESCRITURAS:

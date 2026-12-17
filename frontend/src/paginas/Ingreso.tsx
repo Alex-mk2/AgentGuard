@@ -12,11 +12,13 @@ export function Ingreso({ alEntrar }: { alEntrar: () => void }) {
   const [clave, setClave] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [claveVisible, setClaveVisible] = useState(false); // SPEC-0025 E12, E13
   const campoClave = useRef<HTMLInputElement>(null);
 
   async function entrar(evento: FormEvent) {
     evento.preventDefault();
     setEnviando(true);
+    setClaveVisible(false);
     const respuesta = await enviar("/identidad/sesion", cuerpoIngreso(usuario, clave));
     setClave("");
     setEnviando(false);
@@ -51,18 +53,32 @@ export function Ingreso({ alEntrar }: { alEntrar: () => void }) {
           onChange={(evento) => setUsuario(evento.target.value)}
         />
         <label htmlFor="ingreso-clave">Clave</label>
-        <input
-          id="ingreso-clave"
-          className="campo"
-          ref={campoClave}
-          type="password"
-          aria-describedby={error ? "ingreso-error" : undefined}
-          autoComplete="current-password"
-          maxLength={1024}
-          required
-          value={clave}
-          onChange={(evento) => setClave(evento.target.value)}
-        />
+        <div className="clave">
+          <input
+            id="ingreso-clave"
+            className="campo"
+            ref={campoClave}
+            type={claveVisible ? "text" : "password"}
+            aria-describedby={error ? "ingreso-error" : undefined}
+            autoComplete="current-password"
+            autoCapitalize="none"
+            spellCheck={false}
+            maxLength={1024}
+            required
+            value={clave}
+            onChange={(evento) => setClave(evento.target.value)}
+          />
+          {/* E13: mientras se envía no cambia nada; si falla, la clave siguiente empieza oculta. */}
+          <button
+            type="button"
+            aria-controls="ingreso-clave"
+            aria-disabled={enviando}
+            onClick={() => enviando || setClaveVisible(!claveVisible)}
+          >
+            {claveVisible ? "Ocultar" : "Mostrar"}
+            <span className="oculto"> clave</span>
+          </button>
+        </div>
         {error && (
           <p id="ingreso-error" className="error" role="alert">
             {error}

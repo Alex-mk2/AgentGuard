@@ -1,7 +1,8 @@
 """Dónde viven las cuentas y las sesiones (SPEC-0009 RF-01): PostgreSQL por `app.base`.
 
 Las garantías las da cada sentencia, no el código que la llama:
-- validar una sesión lee el rol y el estado actuales y renueva el uso en un solo `UPDATE` (E3);
+- validar una sesión lee el rol y el estado actuales y renueva el uso, si cuenta como uso
+  (SPEC-0025), en un solo `UPDATE` (E3);
 - cambiar clave, rol o estado cierra las sesiones de esa cuenta en la misma sentencia (E15).
 Si la base no responde, `ConexionPostgres` lanza `ServicioNoDisponible` (503, RF-02).
 """
@@ -73,9 +74,10 @@ class AlmacenPersonas(Protocol):
         ...
 
     async def validar_sesion(
-        self, id_sesion: bytes, ahora: datetime, vigencia: Vigencia
+        self, id_sesion: bytes, ahora: datetime, vigencia: Vigencia, *, renovar: bool = True
     ) -> Persona | None:
-        """La persona si la sesión sigue vigente y la cuenta activa; renueva el uso."""
+        """La persona si la sesión sigue vigente y la cuenta activa; con `renovar`, anota el
+        uso."""
         ...
 
     async def cerrar_sesion(self, id_sesion: bytes) -> None: ...
@@ -160,10 +162,12 @@ class AlmacenPostgres:
         )
 
     async def validar_sesion(
-        self, id_sesion: bytes, ahora: datetime, vigencia: Vigencia
+        self, id_sesion: bytes, ahora: datetime, vigencia: Vigencia, *, renovar: bool = True
     ) -> Persona | None:
         fila = await self.base.fetchrow(
-            "UPDATE sesiones_personas s SET usada = $2 FROM personas p"
+            "UPDATE sesiones_personas s"
+            " SET usada = CASE WHEN $5::boolean THEN $2::timestamptz ELSE s.usada END"
+            " FROM personas p"
             " WHERE s.id = $1 AND p.usuario = s.usuario AND p.activa"
             " AND s.usada > $2::timestamptz - $3::interval"
             " AND s.creada > $2::timestamptz - $4::interval"
@@ -172,6 +176,7 @@ class AlmacenPostgres:
             ahora,
             vigencia.sin_uso,
             vigencia.maxima,
+            renovar,
         )
         return None if fila is None else Persona(fila["usuario"], fila["nombre"], fila["rol"])
 

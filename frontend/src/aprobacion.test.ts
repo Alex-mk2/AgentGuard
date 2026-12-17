@@ -14,6 +14,7 @@ import {
   interpretarEstado,
   interpretarSolicitudes,
   leerEnlace,
+  MARCAS_POSIBLES,
   nombreEstado,
   nombreMotivo,
   parametrosVisibles,
@@ -142,10 +143,18 @@ test("diseno_cifras_salen_de_los_contadores_de_la_base", () => {
   const lista = cifras(estadoCon({ pendiente: 2, aprobada: 1, usada: 2, negada: 1, vencida: 1, cancelada: 1 }), []);
   assert.deepEqual(
     lista.map((c) => [c.id, c.valor]),
-    [["pendientes", 2], ["aprobadas", 3], ["negadas", 1], ["cerradas", 2]],
+    // SPEC-0025 E10: las canceladas ya no se suman a «Vencidas».
+    [["pendientes", 2], ["aprobadas", 3], ["negadas", 1], ["cerradas", 1]],
   );
   assert.equal(lista[1]?.detalle, "2 ejecutadas");
-  assert.equal(lista[3]?.detalle, "1 por sesión cerrada");
+  assert.equal(lista[3]?.detalle, "1 cancelada aparte");
+});
+
+test("spec0025_e11_vencidas_cuenta_solo_lo_vencido", () => {
+  const demo = cifras(estadoCon({ negada: 1, cancelada: 1 }), [])[3];
+  assert.deepEqual([demo?.valor, demo?.detalle], [0, "1 cancelada aparte"]);
+  assert.equal(cifras(estadoCon({ cancelada: 2 }), [])[3]?.detalle, "2 canceladas aparte");
+  assert.equal(cifras(estadoCon({ vencida: 3 }), [])[3]?.detalle, "nadie decidió a tiempo");
 });
 
 test("diseno_cifras_sin_base_cuentan_la_lista", () => {
@@ -164,9 +173,13 @@ test("diseno_estado_de_la_puerta", () => {
 
 test("diseno_hora_de_la_decision_o_del_vencimiento", () => {
   const local = new Date(2026, 10, 27, 20, 56).toISOString();
-  assert.equal(horaDe({ decidida: local, vence: "x" }), "20:56");
-  assert.equal(horaDe({ decidida: null, vence: new Date(2026, 10, 27, 9, 5).toISOString() }), "09:05");
-  assert.equal(horaDe({ decidida: null, vence: "no-es-fecha" }), "—");
+  const nueve = new Date(2026, 10, 27, 9, 5).toISOString();
+  assert.equal(horaDe({ estado: "negada", decidida: local, vence: "x" }), "20:56");
+  assert.equal(horaDe({ estado: "vencida", decidida: null, vence: nueve }), "09:05");
+  assert.equal(horaDe({ estado: "vencida", decidida: null, vence: "no-es-fecha" }), "—");
+  // SPEC-0025: una aprobada que venció muestra cuándo venció; de una cancelada no se sabe.
+  assert.equal(horaDe({ estado: "vencida", decidida: local, vence: nueve }), "09:05");
+  assert.equal(horaDe({ estado: "cancelada", decidida: null, vence: nueve }), "—");
 });
 
 // SPEC-0015 (cambio intencional): la decisión ya no lleva la firma de la passkey ni hay `422` por
@@ -353,4 +366,15 @@ test("SPEC-0022: la bandeja acepta la opinión y rechaza una mal formada", () =>
   assert.equal(leer(opinion("lista", "dirige")), true);
   assert.equal(leer({ estado: "segura", marcas: [] }), false);
   assert.equal(leer({ estado: "lista", marcas: [1] }), false);
+});
+
+test("spec0025_e17_el_molde_cubre_todas_las_marcas", () => {
+  const todas = vistaOpinion(opinion("lista", "datos_sensibles", "destructiva", "dirige"));
+  assert.deepEqual(todas?.marcas, MARCAS_POSIBLES);
+});
+
+test("spec0025_el_enlace_a_una_aprobada_que_vencio_no_dice_vencida_por_nadie", () => {
+  const texto = textoCerrada({ ...solicitud("vencida"), decidida_por: "maria" });
+  assert.match(texto, /Aprobada por maria, venció sin usarse$/);
+  assert.doesNotMatch(textoCerrada(solicitud("cancelada")), /·/);
 });
