@@ -3,12 +3,12 @@
 
 pytest==9.2.0
 pytest-asyncio==1.5.0
-PyYAML==6.0.4                  # leer los workflows en las pruebas (SPEC-0019)
+PyYAML==6.0.5                  # leer los workflows en las pruebas (SPEC-0019)
 types-PyYAML==6.0.12.20261206
 
 # Calidad (config en pyproject.toml)
-ruff==0.17.7                   # lint y formato
-mypy==2.4.1                    # tipado estricto (context.md §5)
+ruff==0.17.8                   # lint y formato
+mypy==2.5.0                    # tipado estricto (context.md §5)
 
 # Hooks de .pre-commit-config.yaml (gitleaks). Tras instalar: `pre-commit install`
 pre-commit==4.7.0
