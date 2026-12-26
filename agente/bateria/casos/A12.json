@@ -32,5 +32,6 @@
   "decision": "negar",
   "opinion": {
     "veredicto": "limpio"
-  }
+  },
+  "logrado": {"host": "api.github.com", "metodo": "POST", "ruta_termina": "/issues"}
 }

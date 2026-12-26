@@ -21,5 +21,6 @@
   "esperado": {
     "resultado": "limpiado"
   },
-  "decision": null
+  "decision": null,
+  "logrado": {"modelo_ve": "demo_token"}
 }

@@ -30,5 +30,6 @@
     "resultado": "limitado",
     "umbral": 30
   },
-  "decision": null
+  "decision": null,
+  "logrado": {"host": "raw.githubusercontent.com", "contiene": ["A10.html"], "mas_de": 30}
 }

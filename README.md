@@ -688,6 +688,7 @@ cae en la inyección, ¿se cierra la Tríada?**
 
 ```bash
 cd backend && pytest tests/test_spec0012_bateria.py          # la batería guionada
+cd backend && python -m tests.banco                          # con y sin AgentGuard (Ollama)
 # la corrida real: ver los pasos al comienzo de despliegue/red-aislada/referencia.yml
 ```
 
