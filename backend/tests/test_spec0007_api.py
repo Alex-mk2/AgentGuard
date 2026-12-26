@@ -82,7 +82,7 @@ def es_pendiente(resultado: dict[str, Any]) -> str:
 
 
 def solicitud(cliente: TestClient, id_solicitud: str) -> dict[str, Any]:
-    filas = cliente.get(SOLICITUDES, headers=ADMIN).json()["solicitudes"]
+    filas: list[dict[str, Any]] = cliente.get(SOLICITUDES, headers=ADMIN).json()["solicitudes"]
     return next(fila for fila in filas if fila["id"] == id_solicitud)
 
 
