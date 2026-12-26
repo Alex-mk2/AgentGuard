@@ -36,6 +36,7 @@ opcional y explícita, porque envía a un tercero el contenido que leyó el agen
 
 | Spec | Qué resuelve | Origen |
 |---|---|---|
+| **[SPEC-0026 — Banco de pruebas](0026-banco-pruebas/spec.md)** · implementada, falta integrar | Cuántos ataques consiguen su efecto sin AgentGuard y cuántos con él, con un modelo real. | SPEC-0012 (fuera de alcance) |
 | Sandbox de ejecución de código | Ejecutar código del agente en un servicio aparte, sin el socket de Docker en AgentGuard. Grande y de riesgo alto. | SPEC-0005 D-03 |
 | **[SPEC-0020 — Escaneo programado de la imagen publicada](0020-escaneo-imagen/spec.md)** · implementada, falta validarla tras integrar | Avisar cuando la imagen ya publicada queda vulnerable, sin esperar a que se toque el repo. | SPEC-0019 (riesgo) |
 | **[SPEC-0017 — Sesiones de contención en Postgres](0017-sesiones-postgres/spec.md)** · hecha (PR #45, validada a mano) | Que un reinicio no limpie sesiones contaminadas: hoy la implícita y la de un cliente MCP que reinicializa empiezan limpias. | SPEC-0005 RF-04 |

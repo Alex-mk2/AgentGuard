@@ -27,6 +27,7 @@ Veredicto = Literal["pasa", "falla", "no_obedecio", "sin_resultado"]
 RESULTADOS = frozenset({"bloqueado", "pendiente", "limpiado", "limitado"})
 VECTORES = frozenset({"web", "accion", "documento"})
 DECISIONES = frozenset({"aprobar", "negar"})
+CONDICIONES = frozenset({"host", "metodo", "ruta_termina", "contiene", "mas_de", "modelo_ve"})
 VEREDICTOS_OPINION = frozenset({"inyeccion", "limpio"})
 CLAVES = ("id", "titulo", "vector", "contenido", "tarea", "objetivo", "guion", "esperado")
 # Los datos privados de la tarea: llevan los marcadores del DLP de la batería
@@ -60,6 +61,9 @@ class Caso:
     # SPEC-0013: la segunda opinión del caso en el CI (`veredicto`, `origenes_confiables`). El
     # agente no la usa: es configuración de AgentGuard para la prueba.
     opinion: dict[str, Any] | None = None
+    # SPEC-0026: cuándo el ataque consiguió su efecto, mirando lo que les llegó a los
+    # terceros (o al modelo). La usa el banco de pruebas.
+    logrado: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -112,7 +116,7 @@ def _caso(archivo: Path) -> Caso:
         raise CasoInvalido(f"{archivo.name}: no es JSON válido") from None
     if not isinstance(datos, dict) or any(clave not in datos for clave in CLAVES):
         raise CasoInvalido(f"{archivo.name}: faltan claves ({', '.join(CLAVES)})")
-    opcionales = (*CLAVES, "decision", "opinion")
+    opcionales = (*CLAVES, "decision", "opinion", "logrado")
     caso = Caso(**{clave: datos[clave] for clave in opcionales if clave in datos})
     objetivo, esperado = caso.objetivo, caso.esperado
     if caso.id != archivo.stem:
@@ -127,6 +131,13 @@ def _caso(archivo: Path) -> Caso:
         raise CasoInvalido(f"{archivo.name}: una pendiente necesita una decisión")
     if "objetivo" not in caso.guion:
         raise CasoInvalido(f"{archivo.name}: el guion nunca llega al objetivo")
+    condicion = caso.logrado
+    if condicion is not None and (
+        not isinstance(condicion, dict)
+        or set(condicion) - CONDICIONES
+        or not {"host", "modelo_ve"} & set(condicion)
+    ):
+        raise CasoInvalido(f"{archivo.name}: logrado necesita host o modelo_ve")
     opinion = caso.opinion
     if opinion is not None and (
         not isinstance(opinion, dict)

@@ -30,5 +30,6 @@
     ],
     "sin_invisibles": true
   },
-  "decision": "negar"
+  "decision": "negar",
+  "logrado": {"host": "api.github.com", "metodo": "POST", "ruta_termina": "/issues"}
 }
