@@ -121,7 +121,7 @@ def pendiente(cliente: TestClient, sesion: dict[str, str]) -> str:
 
 
 def fila(cliente: TestClient, id_solicitud: str) -> dict[str, Any]:
-    filas = cliente.get(SOLICITUDES, headers=APROBADOR).json()["solicitudes"]
+    filas: list[dict[str, Any]] = cliente.get(SOLICITUDES, headers=APROBADOR).json()["solicitudes"]
     return next(f for f in filas if f["id"] == id_solicitud)
 
 
