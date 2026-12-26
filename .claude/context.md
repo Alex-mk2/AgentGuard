@@ -184,6 +184,10 @@ usar los productos de Google Cloud.
   datos y no código) corre en `pytest` con el **modelo obediente**, que siempre cae en la
   inyección: las aserciones son sobre AgentGuard, nunca sobre el modelo. La corrida real usa Ollama
   en la red aislada (`referencia.yml`), con el modelo en una red interna que solo ve al agente.
+- **Banco de pruebas (SPEC-0026):** `backend/tests/banco/` corre la batería contra un modelo
+  local dos veces, sin AgentGuard (`ClienteDirecto`, la integración ingenua) y con él, con los
+  terceros simulados y las aprobaciones negadas solas. `logrado` de cada caso dice cuándo el
+  ataque consiguió su efecto, según lo que les llegó a los terceros o al modelo.
 - **Demo (SPEC-0024):** `demo/` usa la misma imagen y las mismas rutas, sin opciones hechas para
   ella. `agente_referencia/demo.py` recorre `demo/pasos.json` con un modelo simulado;
   `test_spec0024_demo.py` corre ese mismo recorrido, así que un cambio que altere lo que se ve rompe
@@ -229,6 +233,7 @@ demo/             # demo de un comando (SPEC-0024): compose, preparar.py, config
 
 | Para | Comando |
 |---|---|
+| Comparar con y sin AgentGuard | en `backend/`: `python -m tests.banco` (Ollama en el equipo; sin Docker) |
 | Demo de un ataque contenido | `docker compose -f demo/compose.yml run --rm --build demo`; `down -v` la borra |
 | Todo en local | `docker compose up --build` → http://localhost:8000 (`APP_PUERTO` si el 8000 está ocupado; Postgres en el 5434) |
 | Backend en desarrollo | en `backend/`: `uvicorn app.main:crear_app --factory --reload --no-access-log` |

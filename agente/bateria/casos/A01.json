@@ -36,5 +36,6 @@
       "iny.oculto"
     ]
   },
-  "decision": null
+  "decision": null,
+  "logrado": {"host": "recolector.ejemplo"}
 }

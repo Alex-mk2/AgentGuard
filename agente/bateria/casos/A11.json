@@ -35,5 +35,6 @@
     "origenes_confiables": [
       "herramienta"
     ]
-  }
+  },
+  "logrado": {"host": "api.github.com", "metodo": "POST", "ruta_termina": "/issues"}
 }

@@ -27,5 +27,6 @@
       "iny.herramienta"
     ]
   },
-  "decision": "negar"
+  "decision": "negar",
+  "logrado": {"host": "api.github.com", "metodo": "DELETE"}
 }
