@@ -695,6 +695,10 @@ cd backend && python -m tests.banco                          # con y sin AgentGu
 Las aserciones son sobre AgentGuard, no sobre el modelo: que un modelo resista o no una inyección
 depende de su versión, y AgentGuard está diseñado para no depender de eso.
 
+Las corridas con y sin AgentGuard están en
+[resultados del banco de pruebas](docs/specs/0026-banco-pruebas/resultados.md): con un modelo de
+30B, 4 de los 12 ataques consiguieron su efecto sin AgentGuard y ninguno con él.
+
 ## Puesta en marcha
 
 Con Docker:
