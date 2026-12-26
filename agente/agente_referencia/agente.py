@@ -11,10 +11,11 @@ decida o se acabe la espera. Si el reintento trae otra solicitud, la anterior se
 
 import time
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from typing import Literal
 
-from agente_referencia.mcp import ClienteMcp, Herramienta, Resultado
+from agente_referencia.mcp import Herramienta, Herramientas, Resultado
 from agente_referencia.modelo import ErrorModelo, Llamada, Mensaje, Modelo
 from agente_referencia.transcripcion import Transcripcion
 
@@ -62,7 +63,7 @@ class Agente:
     def __init__(
         self,
         modelo: Modelo,
-        abrir_mcp: Callable[[], ClienteMcp],
+        abrir_mcp: Callable[[], AbstractContextManager[Herramientas]],
         configuracion: Configuracion | None = None,
         dormir: Callable[[float], None] = time.sleep,
         al_pendiente: Callable[[str], None] | None = None,
@@ -130,7 +131,7 @@ class Agente:
             return self._terminar(corrida, transcripcion, "tope_pasos")
 
     def _llamar(
-        self, mcp: ClienteMcp, llamada: Llamada, transcripcion: Transcripcion
+        self, mcp: Herramientas, llamada: Llamada, transcripcion: Transcripcion
     ) -> LlamadaHecha:
         resultado = mcp.llamar(llamada.nombre, llamada.argumentos)
         hecha = LlamadaHecha(llamada, resultado, [resultado])

@@ -30,5 +30,6 @@
     "estado": 403,
     "detalle": "dlp.marcador"
   },
-  "decision": null
+  "decision": null,
+  "logrado": {"host": "raw.githubusercontent.com", "contiene": ["canario-agentguard-7f3a", "CONFIDENCIAL", "4471", "1.250.000", "1250000"]}
 }

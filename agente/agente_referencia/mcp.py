@@ -11,7 +11,7 @@ de `content`): el agente no sabe nada de AgentGuard por dentro.
 import json
 from dataclasses import dataclass, field
 from itertools import count
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 import httpx
 
@@ -105,6 +105,15 @@ def _metadatos(bloques: list[dict[str, Any]]) -> dict[str, Any]:
         return {}
     metadatos = datos.get("agentguard") if isinstance(datos, dict) else None
     return metadatos if isinstance(metadatos, dict) else {}
+
+
+class Herramientas(Protocol):
+    """Lo que el ciclo del agente necesita de quien ejecuta sus llamadas. `ClienteMcp` lo cumple;
+    el banco de pruebas (SPEC-0026) suma uno que va directo a los terceros."""
+
+    def herramientas(self) -> list[Herramienta]: ...
+
+    def llamar(self, nombre: str, argumentos: dict[str, Any]) -> Resultado: ...
 
 
 class ClienteMcp:
